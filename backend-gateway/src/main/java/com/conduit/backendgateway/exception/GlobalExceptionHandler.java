@@ -25,6 +25,12 @@ public class GlobalExceptionHandler {
                 .body(ErrorResponse.of("email_already_exists", ex.getMessage()));
     }
 
+    @ExceptionHandler(InvalidRagConfigException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidRagConfig(InvalidRagConfigException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ErrorResponse.of("invalid_rag_config", ex.getMessage()));
+    }
+
     @ExceptionHandler(InvalidCredentialsException.class)
     public ResponseEntity<ErrorResponse> handleInvalidCredentials(InvalidCredentialsException ex) {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)

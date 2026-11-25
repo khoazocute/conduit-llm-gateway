@@ -3,6 +3,7 @@
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AgentForm, agentToFormValues, type AgentFormValues } from "@/components/agent-form";
+import { RagConfigForm } from "@/components/rag-config-form";
 import { useAuth } from "@/context/auth-context";
 import { ApiClientError, apiFetch } from "@/lib/api/client";
 import type { Agent } from "@/lib/api/types";
@@ -85,6 +86,7 @@ export default function EditAgentPage() {
         onSubmit={handleSubmit}
         errorMessage={submitError}
       />
+      <RagConfigForm agentId={agent.id} token={accessToken} />
     </div>
   );
 }

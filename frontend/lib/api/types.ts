@@ -183,3 +183,34 @@ export interface PurchasedAgentListResponse {
   items: PurchasedAgent[];
   page: PageMeta;
 }
+
+/** TASK-79 (Flyway V4): RAG config of an agent. Must match backend RagConfigOptions. */
+export type KbType = "vector" | "graph";
+
+/** Provisional names - must equal the strings the ai-service chunker accepts. */
+export const CHUNKING_METHODS = ["fixed", "recursive", "sentence", "semantic"] as const;
+export type ChunkingMethod = (typeof CHUNKING_METHODS)[number];
+
+/** Linear pipeline steps (TASK-80), in execution order. */
+export const PIPELINE_STEPS = ["analyze_query", "retrieve", "build_context", "call_llm"] as const;
+export type PipelineStepName = (typeof PIPELINE_STEPS)[number];
+
+export interface RagPipelineStep {
+  step: PipelineStepName;
+  enabled: boolean;
+}
+
+export interface RagConfig {
+  kb_type: KbType;
+  chunking: { method: ChunkingMethod; params: { chunk_size?: number; overlap?: number } };
+  top_k: number;
+  pipeline: RagPipelineStep[];
+}
+
+export interface RagConfigResponse {
+  agent_id: string;
+  /** null = the agent does not use RAG. */
+  rag_config: RagConfig | null;
+  /** System-wide pgvector index method, read-only for creators. */
+  index_method: string;
+}

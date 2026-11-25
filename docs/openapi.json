@@ -159,6 +159,58 @@
           "reject_reason": { "type": "string" }
         }
       },
+      "RagPipelineStep": {
+        "type": "object",
+        "required": ["step", "enabled"],
+        "properties": {
+          "step": { "type": "string", "enum": ["analyze_query", "retrieve", "build_context", "call_llm"] },
+          "enabled": { "type": "boolean" }
+        }
+      },
+      "RagChunking": {
+        "type": "object",
+        "required": ["method"],
+        "properties": {
+          "method": { "type": "string", "enum": ["fixed", "recursive", "sentence", "semantic"], "description": "Ten tam thoi, chot theo ai-service (nhanh Khoa)" },
+          "params": {
+            "type": "object",
+            "additionalProperties": true,
+            "properties": {
+              "chunk_size": { "type": "integer", "minimum": 100, "maximum": 4000 },
+              "overlap": { "type": "integer", "minimum": 0, "description": "Nho hon chunk_size" }
+            }
+          }
+        }
+      },
+      "RagConfigRequest": {
+        "type": "object",
+        "description": "TASK-79. Khong co truong index: index pgvector la cau hinh cap he thong. pipeline thieu buoc nao thi dien mac dinh.",
+        "required": ["kb_type", "chunking"],
+        "properties": {
+          "kb_type": { "type": "string", "enum": ["vector", "graph"] },
+          "chunking": { "$ref": "#/components/schemas/RagChunking" },
+          "top_k": { "type": "integer", "minimum": 1, "maximum": 20, "default": 5 },
+          "pipeline": { "type": "array", "items": { "$ref": "#/components/schemas/RagPipelineStep" } }
+        }
+      },
+      "RagConfig": {
+        "type": "object",
+        "description": "Luu o cot jsonb agents.rag_config (Flyway V4). pipeline luon du 4 buoc theo thu tu chay.",
+        "properties": {
+          "kb_type": { "type": "string", "enum": ["vector", "graph"] },
+          "chunking": { "$ref": "#/components/schemas/RagChunking" },
+          "top_k": { "type": "integer" },
+          "pipeline": { "type": "array", "items": { "$ref": "#/components/schemas/RagPipelineStep" } }
+        }
+      },
+      "RagConfigResponse": {
+        "type": "object",
+        "properties": {
+          "agent_id": { "type": "string", "format": "uuid" },
+          "rag_config": { "allOf": [{ "$ref": "#/components/schemas/RagConfig" }], "nullable": true, "description": "null = agent khong dung RAG" },
+          "index_method": { "type": "string", "description": "none | ivfflat | hnsw - cap he thong, chi doc" }
+        }
+      },
       "AgentListResponse": {
         "type": "object",
         "properties": {
@@ -572,6 +624,46 @@
         "responses": {
           "200": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Agent" } } } },
           "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/agents/{agentId}/rag-config": {
+      "get": {
+        "tags": ["Agents"],
+        "summary": "Xem cau hinh RAG cua agent (TASK-79) - chi chu agent hoac admin",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "agentId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": {
+          "200": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RagConfigResponse" } } } },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      },
+      "put": {
+        "tags": ["Agents"],
+        "summary": "Dat cau hinh RAG (vector/graph, chunking, top_k, pipeline) - chu agent hoac admin, moi trang thai agent",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "agentId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RagConfigRequest" } } } },
+        "responses": {
+          "200": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RagConfigResponse" } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      },
+      "delete": {
+        "tags": ["Agents"],
+        "summary": "Tat RAG cho agent (rag_config = null) - chu agent hoac admin",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "agentId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": {
+          "204": { "description": "No Content" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
         }
       }
     },

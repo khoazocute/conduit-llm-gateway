@@ -1,0 +1,214 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { ApiClientError, apiFetch } from "@/lib/api/client";
+import {
+  CHUNKING_METHODS,
+  PIPELINE_STEPS,
+  type ChunkingMethod,
+  type KbType,
+  type PipelineStepName,
+  type RagConfig,
+  type RagConfigResponse,
+} from "@/lib/api/types";
+
+const STEP_LABELS: Record<PipelineStepName, string> = {
+  analyze_query: "Analyze question",
+  retrieve: "Retrieve from knowledge base",
+  build_context: "Build reference context",
+  call_llm: "Call LLM",
+};
+
+const DEFAULT_STEPS: Record<PipelineStepName, boolean> = {
+  analyze_query: false,
+  retrieve: true,
+  build_context: true,
+  call_llm: true,
+};
+
+interface RagConfigFormProps {
+  agentId: string;
+  token: string | null;
+}
+
+/**
+ * TASK-79: creator picks (a) vector or graph knowledge base, (b) chunking method, and toggles the
+ * linear pipeline steps. Saved separately from the agent form via PUT /agents/{id}/rag-config,
+ * allowed in any agent status. The pgvector index is system-wide and shown read-only.
+ */
+export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
+  const [loaded, setLoaded] = useState<RagConfigResponse | null>(null);
+  const [kbType, setKbType] = useState<KbType>("vector");
+  const [method, setMethod] = useState<ChunkingMethod>("recursive");
+  const [chunkSize, setChunkSize] = useState("800");
+  const [overlap, setOverlap] = useState("100");
+  const [topK, setTopK] = useState("5");
+  const [steps, setSteps] = useState<Record<PipelineStepName, boolean>>(DEFAULT_STEPS);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+
+  function applyConfig(cfg: RagConfig | null) {
+    if (!cfg) return;
+    setKbType(cfg.kb_type);
+    setMethod(cfg.chunking.method);
+    setChunkSize(String(cfg.chunking.params.chunk_size ?? ""));
+    setOverlap(String(cfg.chunking.params.overlap ?? ""));
+    setTopK(String(cfg.top_k));
+    setSteps(Object.fromEntries(cfg.pipeline.map((s) => [s.step, s.enabled])) as Record<PipelineStepName, boolean>);
+  }
+
+  useEffect(() => {
+    if (!token) return;
+    apiFetch<RagConfigResponse>(`/agents/${agentId}/rag-config`, { token })
+      .then((res) => {
+        setLoaded(res);
+        applyConfig(res.rag_config);
+      })
+      .catch(() => setMessage({ kind: "error", text: "Could not load RAG config." }));
+  }, [agentId, token]);
+
+  function errorText(err: unknown, fallback: string) {
+    return err instanceof ApiClientError ? err.apiError.message : fallback;
+  }
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setMessage(null);
+    const params: { chunk_size?: number; overlap?: number } = {};
+    if (chunkSize !== "") params.chunk_size = Number(chunkSize);
+    if (overlap !== "") params.overlap = Number(overlap);
+    try {
+      const res = await apiFetch<RagConfigResponse>(`/agents/${agentId}/rag-config`, {
+        method: "PUT",
+        token,
+        body: {
+          kb_type: kbType,
+          chunking: { method, params },
+          top_k: Number(topK),
+          pipeline: PIPELINE_STEPS.map((step) => ({ step, enabled: steps[step] })),
+        },
+      });
+      setLoaded(res);
+      applyConfig(res.rag_config);
+      setMessage({ kind: "ok", text: "RAG config saved." });
+    } catch (err) {
+      setMessage({ kind: "error", text: errorText(err, "Failed to save RAG config.") });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDisable() {
+    setSaving(true);
+    setMessage(null);
+    try {
+      await apiFetch<void>(`/agents/${agentId}/rag-config`, { method: "DELETE", token });
+      setLoaded((prev) => (prev ? { ...prev, rag_config: null } : prev));
+      setMessage({ kind: "ok", text: "RAG disabled for this agent." });
+    } catch (err) {
+      setMessage({ kind: "error", text: errorText(err, "Failed to disable RAG.") });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const enabled = loaded?.rag_config != null;
+
+  return (
+    <form onSubmit={handleSave} className="card stack-md" style={{ marginTop: 24, maxWidth: 760 }}>
+      <div className="row">
+        <span className="mono faint">03</span>
+        <span style={{ fontWeight: 500 }}>Knowledge base (RAG)</span>
+        <span className="spacer" />
+        <span className={`badge ${enabled ? "badge-accent" : ""}`}>{enabled ? "enabled" : "off"}</span>
+      </div>
+      <p className="faint" style={{ fontSize: "var(--t-2)", margin: 0 }}>
+        Can be changed in any status. Documents already uploaded are not re-chunked automatically.
+      </p>
+
+      <div>
+        <div className="label">Knowledge base type</div>
+        <div className="seg">
+          {(["vector", "graph"] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              className={kbType === t ? "is-active" : ""}
+              onClick={() => setKbType(t)}
+            >
+              {t === "vector" ? "Vector DB (pgvector)" : "Graph DB (Neo4j)"}
+            </button>
+          ))}
+        </div>
+        {kbType === "graph" && (
+          <div className="mono" style={{ fontSize: "var(--t-1)", marginTop: 6, color: "var(--warn)" }}>
+            Graph ingestion is still in development; the setting is saved but documents are not indexed as a graph yet.
+          </div>
+        )}
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr 1fr 1fr", gap: 14 }}>
+        <div>
+          <div className="label">Chunking method</div>
+          <select className="select" value={method} onChange={(e) => setMethod(e.target.value as ChunkingMethod)}>
+            {CHUNKING_METHODS.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <div className="label">Chunk size</div>
+          <input className="input" type="number" min={100} max={4000} value={chunkSize} onChange={(e) => setChunkSize(e.target.value)} />
+        </div>
+        <div>
+          <div className="label">Overlap</div>
+          <input className="input" type="number" min={0} value={overlap} onChange={(e) => setOverlap(e.target.value)} />
+        </div>
+        <div>
+          <div className="label">Top-k</div>
+          <input className="input" type="number" min={1} max={20} value={topK} onChange={(e) => setTopK(e.target.value)} required />
+        </div>
+      </div>
+
+      <div className="faint mono" style={{ fontSize: "var(--t-1)" }}>
+        Index: <span className="dim">{loaded?.index_method ?? "-"}</span> (system-wide, chosen by the platform -
+        pgvector indexes the whole embedding column, not one agent)
+      </div>
+
+      <div>
+        <div className="label">Pipeline (runs in this order)</div>
+        <div className="stack-sm">
+          {PIPELINE_STEPS.map((step, i) => (
+            <label key={step} className="row" style={{ cursor: "pointer" }}>
+              <input
+                type="checkbox"
+                checked={steps[step]}
+                onChange={(e) => setSteps((prev) => ({ ...prev, [step]: e.target.checked }))}
+              />
+              <span className="mono faint">{i + 1}.</span>
+              <span>{STEP_LABELS[step]}</span>
+            </label>
+          ))}
+        </div>
+      </div>
+
+      {message && (
+        <p style={{ margin: 0, color: message.kind === "ok" ? "var(--accent)" : "var(--danger)" }}>{message.text}</p>
+      )}
+
+      <div className="row">
+        <button type="submit" className="btn btn-primary" disabled={saving || !loaded}>
+          {saving ? "Saving..." : "Save RAG config"}
+        </button>
+        {enabled && (
+          <button type="button" className="btn btn-danger" disabled={saving} onClick={handleDisable}>
+            Disable RAG
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}

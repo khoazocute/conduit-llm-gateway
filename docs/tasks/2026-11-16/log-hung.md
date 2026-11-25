@@ -99,4 +99,19 @@ Yêu cầu của thầy: mọi hình phải được dẫn chiếu và diễn gi
 - Ảnh chụp giao diện Hình 5.2, 5.3, 5.6 hiện email cá nhân của Khoa; nên che hoặc chụp lại bằng tài khoản demo.
 - Hình 4.12 (ERD) là bản gốc, chưa có cột version (credit_wallets) và instructions (agents); đoạn diễn giải đã ghi rõ.
 
+## 25/11/2026: chốt hợp đồng RAG với Khoa, TASK-79 phần lưu cấu hình (Flyway V4)
+
+| Việc | Kết quả | File | Khoa cần làm |
+|---|---|---|---|
+| Chốt hợp đồng chung | Ghi vào `tasks.md` mục 7: JSON `rag_config`, V4/V5, index cấp hệ thống, cách đánh giá chunking và index, bộ đề TASK-81 | `docs/tasks/2026-11-16/tasks.md` | Gửi tên đúng 4 phương pháp chunking; ghi bản đăng ký đánh giá trước khi chạy |
+| Flyway V4 | Cột `agents.rag_config jsonb` + CHECK `kb_type`; NULL = không dùng RAG | `V4__add_agent_rag_config.sql` | V5 đặt sau V4 |
+| API cấu hình RAG | `GET/PUT/DELETE /agents/{id}/rag-config`, chủ agent hoặc admin, mọi trạng thái agent; kiểm `kb_type`, `chunking.method`, `chunk_size`, `overlap`, `top_k`, bước pipeline; trả kèm `index_method` chỉ đọc | `AgentRagConfigService`, `AgentRagConfigController`, `domain/rag/*`, `docs/openapi.json` | Đọc `agents.rag_config` khi nạp tài liệu và truy hồi |
+| Form creator | Khối "Knowledge base (RAG)" ở trang sửa agent: vector/graph, chunking, chunk size, overlap, top-k, index chỉ đọc, 4 bước pipeline bật/tắt, nút tắt RAG | `frontend/components/rag-config-form.tsx` | - |
+| Test | Unit `AgentRagConfigServiceTest` 8 ca; `./mvnw test` 97/97 pass (Flyway chạy V4, Hibernate validate pass); `e2e_test.sh` thêm 17 kiểm RAG, tất cả pass; lint, `tsc`, `next build` pass | `AgentRagConfigServiceTest.java`, `scripts/e2e_test.sh` | Chạy lại khi review |
+
+- Chưa nối `rag_config` vào `ChatService`: nhánh `dangkhoa` đang sửa `ChatService` (TASK-57b), nối sau khi merge để khỏi xung đột. Hiện chat vẫn dùng `app.rag.top-k` chung của Khoa.
+- Không sửa `application.yml` (Khoa đã thêm khối `app.rag`), `index_method` đọc bằng giá trị mặc định trong code.
+- `e2e_test.sh` trên DB cục bộ có 1 kiểm cũ trượt: "public listing includes published agent", vì DB cục bộ đã có 22 agent published nên agent mới rơi sang trang 2. Không liên quan V4; DB sạch ở CI không gặp.
+- Ổ C: hết chỗ (0 GB) trong lúc chạy test: npm cache và thư mục tạm nằm ở C:, phải chuyển thư mục tạm sang F:.
+
 ## Review - Khoa (chưa)
