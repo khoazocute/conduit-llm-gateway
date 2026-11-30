@@ -111,7 +111,7 @@ public class KnowledgeBaseService {
                 if (ragConfig == null) {
                     ingestionService.process(knowledgeBaseId, fileName, data);
                 } else {
-                    ingestionService.process(knowledgeBaseId, fileName, data, ragConfig.chunking());
+                    ingestionService.process(knowledgeBaseId, fileName, data, ragConfig);
                 }
             });
         } catch (RejectedExecutionException e) {

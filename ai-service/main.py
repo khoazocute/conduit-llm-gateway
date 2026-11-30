@@ -6,6 +6,7 @@ import os
 from fastapi import Body, FastAPI, File, Form, Header, HTTPException, UploadFile
 
 from chunking import DEFAULT_METHOD, Chunk, chunk
+from graph import GraphError, GraphStore, extract_graph
 from ingest import DocumentError, EmbeddingError, embed, extract_text
 from query_analysis import QueryAnalysisError, rewrite_query
 
@@ -146,6 +147,123 @@ def analyze_query(
     except QueryAnalysisError as exc:
         logger.warning("Query analysis failed: %s", exc)
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+_graph_store_cache: GraphStore | None = None
+
+
+def _graph_store() -> GraphStore:
+    """Kết nối Neo4j một lần (lazy: ai-service vẫn chạy khi không có Neo4j, chỉ /graph/* báo 503)."""
+    global _graph_store_cache
+    if _graph_store_cache is None:
+        from neo4j import GraphDatabase
+
+        driver = GraphDatabase.driver(
+            _setting("NEO4J_URI", "bolt://localhost:7687"),
+            auth=(_setting("NEO4J_USER", "neo4j"), _setting("NEO4J_PASSWORD", "conduit-dev-neo4j")),
+        )
+        store = GraphStore(driver)
+        store.ensure_schema()
+        _graph_store_cache = store
+    return _graph_store_cache
+
+
+def _store_or_503() -> GraphStore:
+    try:
+        return _graph_store()
+    except Exception as exc:  # noqa: BLE001 - mọi lỗi kết nối/xác thực Neo4j
+        logger.warning("Neo4j unavailable: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Graph database unavailable") from exc
+
+
+def _require_id(value: str, name: str) -> str:
+    if not value or len(value) > 64 or not all(ch.isalnum() or ch == "-" for ch in value):
+        raise HTTPException(status_code=422, detail=f"Field '{name}' must be a UUID-like id")
+    return value
+
+
+@app.post("/graph/ingest")
+def graph_ingest(
+    file: UploadFile = File(...),
+    agent_id: str = Form(...),
+    knowledge_base_id: str = Form(...),
+    method: str = Form(DEFAULT_METHOD),
+    params: str = Form("{}"),
+    x_internal_token: str | None = Header(default=None),
+) -> dict:
+    """TASK-78: đọc file -> chia đoạn (chunker chung) -> mỗi đoạn trích thực thể/quan hệ bằng LLM ->
+    ghi Neo4j. Tốn phí 1 lượt gpt-4o-mini cho mỗi đoạn; token trả về để backend ghi log chi phí."""
+    _require_internal_token(x_internal_token)
+    agent_id = _require_id(agent_id, "agent_id")
+    knowledge_base_id = _require_id(knowledge_base_id, "knowledge_base_id")
+    text = _read_document(file)
+    parsed = _parse_params(method, params)
+    chunks, embedder = _chunk_document(text, method, parsed)
+    max_chunks = _int_setting("MAX_GRAPH_CHUNKS", 100)
+    if len(chunks) > max_chunks:
+        raise HTTPException(status_code=422, detail=f"File produces {len(chunks)} chunks, graph limit is {max_chunks}")
+    store = _store_or_503()
+    model = _setting("GRAPH_EXTRACT_MODEL", "gpt-4o-mini")
+    totals = {"entities": 0, "relations": 0, "prompt_tokens": 0, "completion_tokens": 0, "failed_chunks": 0}
+    try:
+        for c in chunks:
+            try:
+                graph = extract_graph(
+                    c.text,
+                    base_url=_setting("LITELLM_BASE_URL", "http://localhost:4000/v1"),
+                    api_key=_setting("LITELLM_MASTER_KEY", "sk-1234"),
+                    model=model,
+                )
+            except GraphError as exc:
+                # Đoạn lỗi vẫn được lưu (không có thực thể): truy hồi qua đoạn lân cận vẫn dùng được.
+                logger.warning("Graph extraction failed for chunk %d: %s", c.index, exc)
+                graph = {"entities": [], "relations": [], "prompt_tokens": 0, "completion_tokens": 0}
+                totals["failed_chunks"] += 1
+            store.ingest_chunk(agent_id=agent_id, kb_id=knowledge_base_id, source=file.filename or "",
+                               index=c.index, text=c.text, graph=graph)
+            totals["entities"] += len(graph["entities"])
+            totals["relations"] += len(graph["relations"])
+            totals["prompt_tokens"] += graph.get("prompt_tokens") or 0
+            totals["completion_tokens"] += graph.get("completion_tokens") or 0
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001 - lỗi ghi Neo4j giữa chừng: dọn phần đã ghi
+        logger.warning("Graph ingest failed: %s", type(exc).__name__)
+        try:
+            store.delete_kb(agent_id=agent_id, kb_id=knowledge_base_id)
+        except Exception:  # noqa: BLE001
+            logger.error("Could not clean up partial graph for kb=%s", knowledge_base_id)
+        raise HTTPException(status_code=502, detail="Graph ingest failed") from exc
+    if totals["failed_chunks"] == len(chunks):
+        store.delete_kb(agent_id=agent_id, kb_id=knowledge_base_id)
+        raise HTTPException(status_code=502, detail="Entity extraction failed for every chunk")
+    logger.info("Graph ingested file=%s agent=%s chunks=%d %s", file.filename, agent_id, len(chunks), totals)
+    return {"source": file.filename, "method": method, "model": model, "chunks": len(chunks),
+            "chunking_prompt_tokens": embedder.prompt_tokens, **totals}
+
+
+@app.post("/graph/query")
+def graph_query(
+    payload: dict = Body(...),
+    x_internal_token: str | None = Header(default=None),
+) -> dict:
+    """TASK-78: truy hồi từ đồ thị cho MỘT agent. Không gọi LLM. Trả cùng dạng với truy hồi vector."""
+    _require_internal_token(x_internal_token)
+    agent_id = _require_id(str(payload.get("agent_id") or ""), "agent_id")
+    question = payload.get("question")
+    if not isinstance(question, str) or not question.strip():
+        raise HTTPException(status_code=422, detail="Field 'question' must be a non-empty string")
+    top_k = payload.get("top_k", 5)
+    if isinstance(top_k, bool) or not isinstance(top_k, int) or not 1 <= top_k <= 20:
+        raise HTTPException(status_code=422, detail="Field 'top_k' must be an integer between 1 and 20")
+    question = " ".join(question.split())[: _int_setting("MAX_QUERY_CHARS", 2000)]
+    store = _store_or_503()
+    try:
+        chunks = store.query(agent_id=agent_id, question=question, top_k=top_k)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Graph query failed: %s", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="Graph query failed") from exc
+    return {"chunks": chunks}
 
 
 @app.post("/chunk")

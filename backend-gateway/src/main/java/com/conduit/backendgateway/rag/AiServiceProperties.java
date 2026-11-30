@@ -14,4 +14,14 @@ public class AiServiceProperties {
     private String token = "";
     private Duration connectTimeout = Duration.ofSeconds(5);
     private Duration readTimeout = Duration.ofSeconds(120);
+    // TASK-78: trich quan he goi LLM tung doan (toi da 100 doan) nen lau hon nhieu so voi embedding.
+    private Duration graphIngestReadTimeout = Duration.ofMinutes(10);
+
+    public Duration getGraphIngestReadTimeout() {
+        return graphIngestReadTimeout;
+    }
+
+    public void setGraphIngestReadTimeout(Duration graphIngestReadTimeout) {
+        this.graphIngestReadTimeout = graphIngestReadTimeout;
+    }
 }

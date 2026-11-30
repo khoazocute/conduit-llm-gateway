@@ -3,9 +3,11 @@ package com.conduit.backendgateway.service;
 import com.conduit.backendgateway.domain.KnowledgeBase;
 import com.conduit.backendgateway.domain.enums.KbStatus;
 import com.conduit.backendgateway.rag.AiServiceClient;
+import com.conduit.backendgateway.domain.rag.KbType;
 import com.conduit.backendgateway.domain.rag.RagConfig;
 import com.conduit.backendgateway.rag.ChunkEmbeddingResult;
 import com.conduit.backendgateway.rag.ChunkingParams;
+import com.conduit.backendgateway.rag.GraphIngestResult;
 import com.conduit.backendgateway.repository.KnowledgeBaseRepository;
 import java.util.List;
 import java.util.UUID;
@@ -41,8 +43,14 @@ public class KnowledgeBaseIngestionService {
         process(knowledgeBaseId, fileName, data, null);
     }
 
-    // TASK-80: chia doan theo cau hinh RAG cua agent (chunking == null -> mac dinh cua ai-service).
-    public void process(UUID knowledgeBaseId, String fileName, byte[] data, RagConfig.Chunking chunking) {
+    // TASK-80/78: nap theo cau hinh RAG cua agent (config == null -> vector, mac dinh cua ai-service).
+    // kb_type = graph -> do thi Neo4j, KHONG ghi kb_chunks.
+    public void process(UUID knowledgeBaseId, String fileName, byte[] data, RagConfig config) {
+        if (config != null && config.kbType() == KbType.graph) {
+            processGraph(knowledgeBaseId, fileName, data, config.chunking());
+            return;
+        }
+        RagConfig.Chunking chunking = config == null ? null : config.chunking();
         try {
             ChunkEmbeddingResult result = chunking == null
                     ? aiServiceClient.chunkAndEmbed(fileName, data)
@@ -66,6 +74,28 @@ public class KnowledgeBaseIngestionService {
                     knowledgeBaseId, chunks.size(), result.model(), result.promptTokens());
         } catch (RuntimeException e) {
             log.warn("Knowledge base ingestion failed: kb={}", knowledgeBaseId, e);
+            markFailed(knowledgeBaseId);
+        }
+    }
+
+    private void processGraph(UUID knowledgeBaseId, String fileName, byte[] data, RagConfig.Chunking chunking) {
+        try {
+            KnowledgeBase kb = knowledgeBaseRepository.findById(knowledgeBaseId)
+                    .orElseThrow(() -> new IllegalStateException("Knowledge base not found: " + knowledgeBaseId));
+            GraphIngestResult result = aiServiceClient.graphIngest(fileName, data, kb.getAgentId(),
+                    knowledgeBaseId, chunking.method(),
+                    ChunkingParams.forAiService(chunking.method(), chunking.params()));
+            if (result == null || result.chunks() == null || result.chunks() == 0) {
+                throw new IllegalStateException("ai-service wrote no graph chunks");
+            }
+            transactionTemplate.executeWithoutResult(status -> setStatus(knowledgeBaseId, KbStatus.ready));
+            // Chi phi trich quan he (1 luot gpt-4o-mini moi doan) chi ghi log, giong embedding.
+            log.info("Knowledge graph ready: kb={} chunks={} entities={} relations={} failed_chunks={} model={}"
+                            + " prompt_tokens={} completion_tokens={}",
+                    knowledgeBaseId, result.chunks(), result.entities(), result.relations(),
+                    result.failedChunks(), result.model(), result.promptTokens(), result.completionTokens());
+        } catch (RuntimeException e) {
+            log.warn("Knowledge graph ingestion failed: kb={}", knowledgeBaseId, e);
             markFailed(knowledgeBaseId);
         }
     }

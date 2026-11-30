@@ -116,6 +116,63 @@ class KnowledgeBaseIngestionServiceTest {
                 .isInstanceOf(IllegalStateException.class);
     }
 
+    // --- TASK-80/78: nap theo rag_config ---
+
+    private static com.conduit.backendgateway.domain.rag.RagConfig config(
+            com.conduit.backendgateway.domain.rag.KbType type, String method, java.util.Map<String, Object> params) {
+        return new com.conduit.backendgateway.domain.rag.RagConfig(type,
+                new com.conduit.backendgateway.domain.rag.RagConfig.Chunking(method, params), 5, List.of());
+    }
+
+    @Test
+    void vectorConfigChunksWithTheAgentsMethodAndAiServiceParamNames() {
+        when(aiServiceClient.chunkAndEmbed(eq("a.txt"), any(), eq("recursive"), any())).thenReturn(
+                new ChunkEmbeddingResult("m", 1, List.of(new ChunkEmbeddingResult.Chunk(0, "doan", vector(0.1)))));
+
+        service.process(kbId, "a.txt", new byte[] {1}, config(com.conduit.backendgateway.domain.rag.KbType.vector,
+                "recursive", java.util.Map.of("chunk_size", 800, "overlap", 100)));
+
+        verify(aiServiceClient).chunkAndEmbed("a.txt", new byte[] {1}, "recursive",
+                java.util.Map.of("size", 800, "overlap", 100));
+        verify(repository).insertChunk(eq(kbId), eq("doan"), eq(0), anyString());
+        assertThat(kb.getStatus()).isEqualTo(KbStatus.ready);
+    }
+
+    @Test
+    void graphConfigIngestsIntoTheGraphForTheKnowledgeBasesOwnAgentAndWritesNoPgvectorChunks() {
+        UUID agentId = UUID.randomUUID();
+        kb.setAgentId(agentId);
+        when(aiServiceClient.graphIngest(eq("a.txt"), any(), eq(agentId), eq(kbId), eq("structure"), any()))
+                .thenReturn(new com.conduit.backendgateway.rag.GraphIngestResult(6, 20, 9, 0, "gpt-4o-mini", 900, 300));
+
+        service.process(kbId, "a.txt", new byte[] {1}, config(com.conduit.backendgateway.domain.rag.KbType.graph,
+                "structure", java.util.Map.of("chunk_size", 900, "min_size", 200)));
+
+        verify(aiServiceClient).graphIngest("a.txt", new byte[] {1}, agentId, kbId, "structure",
+                java.util.Map.of("size", 900, "min_size", 200));
+        verify(repository, never()).insertChunk(any(), anyString(), anyInt(), anyString());
+        verify(aiServiceClient, never()).chunkAndEmbed(anyString(), any());
+        assertThat(kb.getStatus()).isEqualTo(KbStatus.ready);
+    }
+
+    @Test
+    void graphIngestFailureOrEmptyResultMarksTheFileFailed() {
+        kb.setAgentId(UUID.randomUUID());
+        when(aiServiceClient.graphIngest(anyString(), any(), any(), any(), anyString(), any()))
+                .thenThrow(new IllegalStateException("502"));
+        service.process(kbId, "a.txt", new byte[] {1}, config(com.conduit.backendgateway.domain.rag.KbType.graph,
+                "fixed", java.util.Map.of()));
+        assertThat(kb.getStatus()).isEqualTo(KbStatus.failed);
+
+        kb.setStatus(KbStatus.processing);
+        // doReturn: stub lai ma khong goi mock dang ne loi (when(...) se ne IllegalStateException cu).
+        org.mockito.Mockito.doReturn(new com.conduit.backendgateway.rag.GraphIngestResult(0, 0, 0, 0, "m", 0, 0))
+                .when(aiServiceClient).graphIngest(anyString(), any(), any(), any(), anyString(), any());
+        service.process(kbId, "a.txt", new byte[] {1}, config(com.conduit.backendgateway.domain.rag.KbType.graph,
+                "fixed", java.util.Map.of()));
+        assertThat(kb.getStatus()).isEqualTo(KbStatus.failed);
+    }
+
     private static String literal(double value) {
         return KnowledgeBaseIngestionService.toVectorLiteral(vector(value));
     }

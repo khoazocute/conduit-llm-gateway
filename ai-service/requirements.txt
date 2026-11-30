@@ -3,3 +3,4 @@ uvicorn[standard]>=0.30
 python-multipart>=0.0.20
 pypdf>=6.9,<7
 httpx>=0.28
+neo4j>=5.26,<6

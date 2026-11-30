@@ -11,6 +11,19 @@ public interface AiServiceClient {
         return chunkAndEmbed(fileName, data);
     }
 
+    // TASK-78: nap tai lieu vao do thi (Neo4j): chia doan -> trich thuc the/quan he -> ghi do thi.
+    // agentId lay tu dong knowledge_bases (server), khong tu noi dung nguoi dung.
+    default GraphIngestResult graphIngest(
+            String fileName, byte[] data, java.util.UUID agentId, java.util.UUID knowledgeBaseId,
+            String method, java.util.Map<String, Object> params) {
+        throw new UnsupportedOperationException("graphIngest is not supported by this client");
+    }
+
+    // TASK-78: truy hoi tu do thi cho MOT agent (khong goi LLM).
+    default GraphQueryResult graphQuery(java.util.UUID agentId, String question, int topK) {
+        throw new UnsupportedOperationException("graphQuery is not supported by this client");
+    }
+
     // TASK-57b: embedding cau hoi chat de truy hoi kb_chunks.
     QueryEmbedding embedQuery(String text);
 

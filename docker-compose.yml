@@ -92,7 +92,21 @@ services:
       - seaweedfs-data:/data
       - ./storage/seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
 
+  # TASK-78 (RAG, D21 (a)): graph database cho nhanh "do thi tri thuc". Community 5.x, ghim ban co dinh.
+  # Mat khau dev lay tu NEO4J_PASSWORD trong .env (>= 8 ky tu), mac dinh chi dung cho dev.
+  neo4j:
+    image: neo4j:5.26.0-community
+    container_name: conduit-neo4j
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:-conduit-dev-neo4j}
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+    volumes:
+      - neo4j-data:/data
+
 volumes:
+  neo4j-data:
   postgres-data:
   bifrost-data:
   pgadmin-data:

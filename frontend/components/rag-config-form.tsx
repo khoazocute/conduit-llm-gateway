@@ -149,7 +149,9 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
         </div>
         {kbType === "graph" && (
           <div className="mono" style={{ fontSize: "var(--t-1)", marginTop: 6, color: "var(--warn)" }}>
-            Graph ingestion is still in development; the setting is saved but documents are not indexed as a graph yet.
+            Graph ingestion extracts entities and relations with one gpt-4o-mini call per chunk (slower to upload, up to
+            100 chunks per file). Chat retrieves the chunks that mention the entities in the question or their
+            neighbours.
           </div>
         )}
       </div>

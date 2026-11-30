@@ -13,6 +13,7 @@ import org.springframework.web.client.RestClient;
 public class HttpAiServiceClient implements AiServiceClient {
 
     private final RestClient restClient;
+    private final RestClient graphIngestClient;
     private final String token;
 
     public HttpAiServiceClient(AiServiceProperties properties) {
@@ -22,6 +23,13 @@ public class HttpAiServiceClient implements AiServiceClient {
         this.restClient = RestClient.builder()
                 .baseUrl(properties.getBaseUrl())
                 .requestFactory(requestFactory)
+                .build();
+        SimpleClientHttpRequestFactory graphFactory = new SimpleClientHttpRequestFactory();
+        graphFactory.setConnectTimeout(properties.getConnectTimeout());
+        graphFactory.setReadTimeout(properties.getGraphIngestReadTimeout());
+        this.graphIngestClient = RestClient.builder()
+                .baseUrl(properties.getBaseUrl())
+                .requestFactory(graphFactory)
                 .build();
         this.token = properties.getToken();
     }
@@ -52,6 +60,43 @@ public class HttpAiServiceClient implements AiServiceClient {
                 .body(form)
                 .retrieve()
                 .body(ChunkEmbeddingResult.class);
+    }
+
+    @Override
+    public GraphIngestResult graphIngest(
+            String fileName, byte[] data, java.util.UUID agentId, java.util.UUID knowledgeBaseId,
+            String method, Map<String, Object> params) {
+        MultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
+        form.add("file", new ByteArrayResource(data) {
+            @Override
+            public String getFilename() {
+                return fileName;
+            }
+        });
+        form.add("agent_id", agentId.toString());
+        form.add("knowledge_base_id", knowledgeBaseId.toString());
+        if (method != null) {
+            form.add("method", method);
+            form.add("params", toJson(params == null ? Map.of() : params));
+        }
+        return graphIngestClient.post()
+                .uri("/graph/ingest")
+                .header("X-Internal-Token", token)
+                .contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(form)
+                .retrieve()
+                .body(GraphIngestResult.class);
+    }
+
+    @Override
+    public GraphQueryResult graphQuery(java.util.UUID agentId, String question, int topK) {
+        return restClient.post()
+                .uri("/graph/query")
+                .header("X-Internal-Token", token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("agent_id", agentId.toString(), "question", question, "top_k", topK))
+                .retrieve()
+                .body(GraphQueryResult.class);
     }
 
     private static String toJson(Map<String, Object> params) {
