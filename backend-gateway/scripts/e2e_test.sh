@@ -265,6 +265,76 @@ RESP=$(curl -s -w "\n%{http_code}" "$BASE/agents/mine" -H "Authorization: Bearer
 split_body_code "$RESP"
 echo "$BODY" | grep -q "$INSTR_SECRET" && check "D8: owner GET /agents/mine includes instructions" "true" "true" "" || check "D8: owner GET /agents/mine includes instructions" "true" "false" "$BODY"
 
+# --- 18c. TASK-79 (Flyway V4): rag_config - chi chu agent/admin, o moi trang thai (agent dang published) ---
+RAG_URL="$BASE/agents/$AGENT_ID/rag-config"
+RESP=$(curl -s -w "\n%{http_code}" "$RAG_URL" -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+check "RAG: owner GET rag-config (chua cau hinh) -> 200" "200" "$CODE" "$BODY"
+echo "$BODY" | grep -q '"rag_config":null' && check "RAG: chua cau hinh -> rag_config null" "true" "true" "" || check "RAG: chua cau hinh -> rag_config null" "true" "false" "$BODY"
+
+RAG_BODY='{"kb_type":"vector","chunking":{"method":"recursive","params":{"chunk_size":800,"overlap":100}},"top_k":4,"pipeline":[{"step":"analyze_query","enabled":true}]}'
+RESP=$(http PUT "$RAG_URL" "$RAG_BODY" -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+check "RAG: owner PUT rag-config tren agent published -> 200" "200" "$CODE" "$BODY"
+echo "$BODY" | grep -q '"step":"call_llm","enabled":true' && check "RAG: pipeline duoc dien du buoc mac dinh" "true" "true" "" || check "RAG: pipeline duoc dien du buoc mac dinh" "true" "false" "$BODY"
+echo "$BODY" | grep -q '"index_method"' && check "RAG: tra index_method cap he thong" "true" "true" "" || check "RAG: tra index_method cap he thong" "true" "false" "$BODY"
+
+RESP=$(curl -s -w "\n%{http_code}" "$RAG_URL" -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+echo "$BODY" | grep -q '"method":"recursive"' && check "RAG: GET lai thay cau hinh da luu (jsonb)" "true" "true" "" || check "RAG: GET lai thay cau hinh da luu (jsonb)" "true" "false" "$BODY"
+
+RESP=$(curl -s -w "\n%{http_code}" "$RAG_URL" -H "Authorization: Bearer $ADMIN_ACCESS")
+split_body_code "$RESP"
+check "RAG: admin GET rag-config -> 200" "200" "$CODE" "$BODY"
+
+RESP=$(curl -s -w "\n%{http_code}" "$RAG_URL" -H "Authorization: Bearer $SELF_CREATOR_ACCESS")
+split_body_code "$RESP"
+check "RAG: creator khac GET rag-config (ABAC) -> 403" "403" "$CODE" "$BODY"
+RESP=$(http PUT "$RAG_URL" "$RAG_BODY" -H "Authorization: Bearer $SELF_CREATOR_ACCESS")
+split_body_code "$RESP"
+check "RAG: creator khac PUT rag-config (ABAC) -> 403" "403" "$CODE" "$BODY"
+RESP=$(curl -s -w "\n%{http_code}" "$RAG_URL" -H "Authorization: Bearer $BUYER_ACCESS")
+split_body_code "$RESP"
+check "RAG: nguoi mua GET rag-config -> 403" "403" "$CODE" "$BODY"
+RESP=$(curl -s -w "\n%{http_code}" "$RAG_URL")
+split_body_code "$RESP"
+check "RAG: an danh GET rag-config -> 401" "401" "$CODE" "$BODY"
+
+RESP=$(http PUT "$RAG_URL" '{"kb_type":"sql","chunking":{"method":"recursive"}}' -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+check "RAG: kb_type sai -> 400" "400" "$CODE" "$BODY"
+RESP=$(http PUT "$RAG_URL" '{"kb_type":"vector","chunking":{"method":"magic"}}' -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+check "RAG: chunking.method sai -> 400" "400" "$CODE" "$BODY"
+RESP=$(http PUT "$RAG_URL" '{"kb_type":"vector"}' -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+check "RAG: thieu chunking -> 400" "400" "$CODE" "$BODY"
+
+# TASK-80: ten phuong phap khop ai-service, tham so theo phuong phap, rang buoc pipeline
+RESP=$(http PUT "$RAG_URL" '{"kb_type":"vector","chunking":{"method":"sentence"}}' -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+check "RAG: chunking.method 'sentence' (cu, khong con) -> 400" "400" "$CODE" "$BODY"
+RESP=$(http PUT "$RAG_URL" '{"kb_type":"vector","chunking":{"method":"semantic","params":{"overlap":100}}}' -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+check "RAG: semantic khong co overlap -> 400" "400" "$CODE" "$BODY"
+RESP=$(http PUT "$RAG_URL" '{"kb_type":"vector","chunking":{"method":"fixed"},"pipeline":[{"step":"retrieve","enabled":false}]}' -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+check "RAG: build_context bat ma retrieve tat -> 400" "400" "$CODE" "$BODY"
+RESP=$(http PUT "$RAG_URL" '{"kb_type":"vector","chunking":{"method":"structure","params":{"chunk_size":800,"min_size":200}},"pipeline":[{"step":"call_llm","enabled":false}]}' -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+check "RAG: structure + chi truy hoi (call_llm tat) -> 200" "200" "$CODE" "$BODY"
+
+RESP=$(curl -s -w "\n%{http_code}" "$BASE/agents/$AGENT_ID")
+split_body_code "$RESP"
+echo "$BODY" | grep -q 'rag_config\|kb_type' && check "RAG: GET /agents/{id} cong khai khong lo rag_config" "absent" "present" "$BODY" || check "RAG: GET /agents/{id} cong khai khong lo rag_config" "absent" "absent" ""
+
+RESP=$(curl -s -w "\n%{http_code}" -X DELETE "$RAG_URL" -H "Authorization: Bearer $ADMIN_ACCESS")
+split_body_code "$RESP"
+check "RAG: admin DELETE rag-config -> 204" "204" "$CODE" "$BODY"
+RESP=$(curl -s -w "\n%{http_code}" "$RAG_URL" -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+echo "$BODY" | grep -q '"rag_config":null' && check "RAG: sau DELETE -> rag_config null" "true" "true" "" || check "RAG: sau DELETE -> rag_config null" "true" "false" "$BODY"
+
 # --- 19. PATCH published agent by owner -> 409 ---
 RESP=$(curl -s -w "\n%{http_code}" -X PATCH "$BASE/agents/$AGENT_ID" \
   -H "Authorization: Bearer $CREATOR_ACCESS" -H "Content-Type: application/json" \

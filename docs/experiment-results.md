@@ -804,3 +804,20 @@ gộp của 240 lượt (bước 1), nên kết luận chọn LiteLLM **không �
 điểm này, nên phải nêu chủ động khi trình bày, cùng với mục 7.6 (kết luận đổi theo ngưỡng) và 15.2
 (LiteLLM thắng nhờ ưu tiên chi phí). Diễn đạt lại bước 1 cho người đọc: *proxy phải đạt ít nhất 80% số
 bài kiểm tra chuẩn, gộp 4 loại năng lực, mỗi loại 60 lượt*.
+
+## 17. Phân tích bổ sung sau phản biện 24/11 (30/11/2026)
+
+Không dùng để chọn lại proxy. Dữ liệu và script: `experiments/analysis/cluster_bootstrap.py`,
+`rq3_paired.py`, `experiments/scripts/fault_matrix.py`.
+
+- **Bootstrap theo cụm câu** (80 câu, 10.000 lần): CI 95% tỷ lệ đạt gộp LiteLLM [75,8; 91,3],
+  Bifrost [80,4; 94,2], Portkey [85,8; 97,5]. Hiệu số ghép cặp LiteLLM − Portkey −8,3 điểm
+  [−15,8; −1,3] (khác 0); LiteLLM − Bifrost −3,8 [−10,4; 2,1]; Bifrost − Portkey −4,6 [−10,8; 1,3].
+- **Ngưỡng:** 80% theo từng bộ đề chỉ Bifrost và Portkey đạt cả bốn; 85% gộp: Bifrost, Portkey; 90%: Portkey.
+- **Embedding của Bifrost:** khoảng 0,0000017 USD/lượt (cận trên, 85 token), +0,3% chi phí.
+- **RQ3 ghép cặp** (30/11, 100 lượt/đường, 400 lượt có phí, 0 lỗi): proxy OpenAI −23,6 ms [−72,6; 14,0],
+  Anthropic −3,2 ms [−16,5; 8,1] (không khác 0); tầng ứng dụng +26,3 ms [23,4; 29,4]. Lần 20 lượt (23/11)
+  chủ yếu là nhiễu mạng.
+- **Ma trận lỗi** (LiteLLM, nhà cung cấp OpenAI giả, 5 câu × 4 loại, claude-haiku thật ≈ 0,013 USD):
+  phục hồi 20/20; thời gian trung vị 500: 1,7 s; 503: 1,7 s (1 lượt 46,8 s); 429: 45,8 s; treo: 136,9 s (> 45 s
+  của backend).

@@ -98,9 +98,35 @@ vào cuối `log-*.md` của người kia như các tuần trước.
 
 ---
 
-## 7. Hợp đồng đã chốt (điền ngày 21/11)
+## 7. Hợp đồng đã chốt (điền ngày 25/11)
 
-_(chưa chốt)_
+- **Cấu hình RAG của agent** = cột `agents.rag_config jsonb` (Flyway **V4**, Hùng). NULL = agent không dùng RAG.
+  API: `GET/PUT/DELETE /agents/{id}/rag-config`, chỉ chủ agent hoặc admin, ở mọi trạng thái agent.
+  ```json
+  { "kb_type": "vector" | "graph",
+    "chunking": { "method": "...", "params": { "chunk_size": 800, "overlap": 100 } },
+    "top_k": 5,
+    "pipeline": [ { "step": "analyze_query" | "retrieve" | "build_context" | "call_llm", "enabled": true } ] }
+  ```
+  Pipeline lưu đủ 4 bước theo thứ tự chạy; bước không gửi thì lấy mặc định (`analyze_query` tắt, còn lại bật).
+- **Tên phương pháp chunking (chốt 30/11, khớp ai-service):** `fixed`, `recursive`, `structure`, `semantic` (khai ở
+  `RagConfigOptions` và `frontend/lib/api/types.ts`). Tham số trong `rag_config.chunking.params` dùng tên phía Conduit
+  (`chunk_size`, `overlap`, `min_size`, `buffer`, `breakpoint_percentile`); backend đổi sang tên ai-service khi gọi
+  (`ChunkingParams.forAiService`: `chunk_size` thành `size`, riêng `semantic` thành `max_size` và không có `overlap`).
+- **Pipeline (TASK-80, chốt 30/11):** `analyze_query` (mặc định tắt; 1 lượt gpt-4o-mini viết lại câu hỏi, chỉ ghi log token,
+  không trừ credit) → `retrieve` (vector hoặc graph theo `kb_type`, `top_k` theo agent) → `build_context` (khung "ngữ cảnh
+  tham khảo") → `call_llm`. Tắt `call_llm` thì chat chỉ liệt kê nguồn đoạn tìm được (không lộ nội dung), credit 0, không gọi
+  nhà cung cấp. `build_context` bật thì `retrieve` phải bật.
+- **Index pgvector ở cấp hệ thống**, không nằm trong `rag_config` và không cho creator chọn: pgvector tạo index cho cả
+  cột `kb_chunks.embedding`, không tách theo agent được. Giá trị hiện hành trả về ở `index_method` (chỉ đọc), đặt qua
+  `app.rag.index-method` (mặc định `none` tới khi có kết quả đánh giá index). Báo cáo phải nêu lý do này vì thầy nói
+  "chọn chunking hoặc index".
+- **Flyway:** Hùng V4 (`agents`), Khoa V5 (`kb_chunks`).
+- **Đánh giá:** chunking và index đo trên bộ đề riêng, mỗi lần chỉ đổi 1 yếu tố. Chunking chạy quét toàn bộ (không
+  index) trên Qasper, ConditionalQA, NQ, UIT-ViQuAD với Recall@k, MRR. Index (none/IVFFlat/HNSW) giữ cố định 1 cách
+  chunking, chạy trên BEIR-FiQA, đo recall so với quét toàn bộ và độ trễ truy hồi. Ghi bản đăng ký vào `log-khoa.md`
+  trước khi chạy; Hùng duyệt chi phí (embedding < $1, TASK-77 ≈ $0,05) sau khi có bản đăng ký.
+- **TASK-81** (vector so với graph) dùng chung 20-30 câu Qasper lấy từ tập câu hỏi của phần chunking.
 
 ---
 

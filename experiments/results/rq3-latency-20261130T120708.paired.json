@@ -1,0 +1,50 @@
+{
+  "proxy_openai": {
+    "n_pairs": 100,
+    "mean_delta_ms": -23.6,
+    "mean_ci95": [
+      -72.6,
+      14.0
+    ],
+    "median_delta_ms": -23.3,
+    "median_ci95": [
+      -33.7,
+      10.4
+    ],
+    "p95_a_ms": 847.1,
+    "p95_b_ms": 827.5,
+    "p95_a_minus_p95_b_ms": 19.5
+  },
+  "proxy_anthropic": {
+    "n_pairs": 100,
+    "mean_delta_ms": -3.2,
+    "mean_ci95": [
+      -16.5,
+      8.1
+    ],
+    "median_delta_ms": 0.2,
+    "median_ci95": [
+      -8.3,
+      5.4
+    ],
+    "p95_a_ms": 691.4,
+    "p95_b_ms": 705.3,
+    "p95_a_minus_p95_b_ms": -14.0
+  },
+  "app_layer": {
+    "n_pairs": 100,
+    "mean_delta_ms": 26.3,
+    "mean_ci95": [
+      23.4,
+      29.4
+    ],
+    "median_delta_ms": 23.7,
+    "median_ci95": [
+      20.9,
+      27.3
+    ],
+    "p95_a_ms": 103.2,
+    "p95_b_ms": 49.7,
+    "p95_a_minus_p95_b_ms": 53.5
+  }
+}

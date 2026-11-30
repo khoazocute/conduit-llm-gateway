@@ -99,4 +99,35 @@ Yêu cầu của thầy: mọi hình phải được dẫn chiếu và diễn gi
 - Ảnh chụp giao diện Hình 5.2, 5.3, 5.6 hiện email cá nhân của Khoa; nên che hoặc chụp lại bằng tài khoản demo.
 - Hình 4.12 (ERD) là bản gốc, chưa có cột version (credit_wallets) và instructions (agents); đoạn diễn giải đã ghi rõ.
 
+## 25/11/2026: chốt hợp đồng RAG với Khoa, TASK-79 phần lưu cấu hình (Flyway V4)
+
+| Việc | Kết quả | File | Khoa cần làm |
+|---|---|---|---|
+| Chốt hợp đồng chung | Ghi vào `tasks.md` mục 7: JSON `rag_config`, V4/V5, index cấp hệ thống, cách đánh giá chunking và index, bộ đề TASK-81 | `docs/tasks/2026-11-16/tasks.md` | Gửi tên đúng 4 phương pháp chunking; ghi bản đăng ký đánh giá trước khi chạy |
+| Flyway V4 | Cột `agents.rag_config jsonb` + CHECK `kb_type`; NULL = không dùng RAG | `V4__add_agent_rag_config.sql` | V5 đặt sau V4 |
+| API cấu hình RAG | `GET/PUT/DELETE /agents/{id}/rag-config`, chủ agent hoặc admin, mọi trạng thái agent; kiểm `kb_type`, `chunking.method`, `chunk_size`, `overlap`, `top_k`, bước pipeline; trả kèm `index_method` chỉ đọc | `AgentRagConfigService`, `AgentRagConfigController`, `domain/rag/*`, `docs/openapi.json` | Đọc `agents.rag_config` khi nạp tài liệu và truy hồi |
+| Form creator | Khối "Knowledge base (RAG)" ở trang sửa agent: vector/graph, chunking, chunk size, overlap, top-k, index chỉ đọc, 4 bước pipeline bật/tắt, nút tắt RAG | `frontend/components/rag-config-form.tsx` | - |
+| Test | Unit `AgentRagConfigServiceTest` 8 ca; `./mvnw test` 97/97 pass (Flyway chạy V4, Hibernate validate pass); `e2e_test.sh` thêm 17 kiểm RAG, tất cả pass; lint, `tsc`, `next build` pass | `AgentRagConfigServiceTest.java`, `scripts/e2e_test.sh` | Chạy lại khi review |
+
+- Chưa nối `rag_config` vào `ChatService`: nhánh `dangkhoa` đang sửa `ChatService` (TASK-57b), nối sau khi merge để khỏi xung đột. Hiện chat vẫn dùng `app.rag.top-k` chung của Khoa.
+- Không sửa `application.yml` (Khoa đã thêm khối `app.rag`), `index_method` đọc bằng giá trị mặc định trong code.
+- `e2e_test.sh` trên DB cục bộ có 1 kiểm cũ trượt: "public listing includes published agent", vì DB cục bộ đã có 22 agent published nên agent mới rơi sang trang 2. Không liên quan V4; DB sạch ở CI không gặp.
+- Ổ C: hết chỗ (0 GB) trong lúc chạy test: npm cache và thư mục tạm nằm ở C:, phải chuyển thư mục tạm sang F:.
+
+## 30/11/2026: TASK-80 (pipeline), TASK-78 (graph), merge dangkhoa
+
+| Việc | Kết quả | File | Khoa cần làm |
+|---|---|---|---|
+| Push TASK-79, merge `origin/dangkhoa` vào `lhung` | Không xung đột; sau merge Python 96/96, Java 128/128 | - | Merge `main` vào `dangkhoa` rồi mở PR (hiện tụt sau `main`) |
+| TASK-80 nối `rag_config` vào luồng chạy | Nạp tài liệu chia đoạn theo cấu hình agent (`ChunkingParams` đổi tên tham số sang ai-service); `top_k` theo agent; tên phương pháp khớp ai-service (`structure` thay `sentence`); `overlap` < size/2 như ai-service; `build_context` cần `retrieve` | `AgentRagConfigService`, `KnowledgeBaseService`, `KnowledgeBaseIngestionService`, `KnowledgeRetrievalService`, `ChunkingParams` | Đọc `ChunkingParams`, kiểm tên tham số khớp `METHOD_PARAMS` |
+| TASK-80 pipeline tuyến tính | `RagPipeline` (analyze_query, retrieve, build_context, call_llm); tắt `call_llm` thì chat chỉ trả nguồn, credit 0, không gọi nhà cung cấp; `analyze_query` qua ai-service `POST /analyze-query`, lỗi thì dùng câu gốc | `RagPipeline`, `ChatService`, `ai-service/query_analysis.py` | - |
+| TASK-78 đường graph | Neo4j 5.26 trong `docker-compose.yml`; ai-service `graph.py` (`POST /graph/ingest`, `/graph/query`); nút nào cũng có `agent_id`, mọi MATCH lọc `agent_id`, id Chunk gồm `agent_id` | `ai-service/graph.py`, `GraphRetrievalService`, `docker-compose.yml` | Dùng `POST /chunk` hoặc `chunk()` của Khoa nguyên trạng, không cần sửa |
+| Test | Java 150/150, Python 129/129 (gồm 6 test Neo4j thật: xếp hạng, láng giềng, cách ly agent, kb_id trùng, xóa), `e2e_test.sh` 87/87, `tsc`, `eslint` sạch | `RagPipelineTest`, `GraphRetrievalServiceTest`, `test_graph.py`, `test_query_analysis.py` | Chạy lại khi review |
+| Chạy thật graph (đã được duyệt, 8 lượt có phí) | 4 đoạn nạp thành 30 thực thể, 22 quan hệ (860 token vào, 1.383 ra, khoảng 0,001 USD); 3 câu có trong tài liệu trả lời đúng, câu ngoài tài liệu trả lời không có thông tin; agent B không thấy đoạn của A; tắt `call_llm` thì credit 0 | `experiments/scripts/graph_demo_e2e.py` | - |
+
+- Tài liệu demo chỉ 4 đoạn nên top_k=4 lấy hết; chưa chứng minh được khả năng chọn lọc của graph trên tài liệu lớn. Xếp hạng được kiểm bằng test Neo4j thật; so sánh vector với graph (TASK-81) vẫn chưa làm.
+- SeaweedFS 4.51 không chạy được trên máy này (`exec format error` dù kéo lại ảnh sạch), nên bước upload qua backend (S3) không chạy trong demo; nhánh upload sang ingest được kiểm bằng test đơn vị. Khoa ghi trong `docker-compose.yml` là đã kiểm bản này ngày 14/11/2026 trên máy Khoa.
+- Khoa đã thêm `recordAbandonedBillingTurn` (TASK-70): lượt đã gọi LLM mà ghi ví thất bại 8 lần nay được ghi `usage_logs` status=error. Mục 6.3 của bản nháp đã sửa cho khớp (phần này mới có ở `dangkhoa` và `lhung`, chưa vào `main`).
+- Graph chưa có: xóa đồ thị khi xóa tài liệu (`delete_kb` có nhưng backend chưa gọi), chuẩn hóa tiếng Việt không dấu khi so khớp thực thể, giới hạn 100 đoạn mỗi file.
+
 ## Review - Khoa (chưa)

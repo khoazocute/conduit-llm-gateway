@@ -1,0 +1,109 @@
+{
+  "n_prompts": 80,
+  "n_calls": 720,
+  "bootstrap_resamples": 10000,
+  "seed": 20261130,
+  "pooled": {
+    "litellm": {
+      "rate": 0.8375,
+      "ci95_cluster": [
+        0.7583333333333333,
+        0.9125
+      ]
+    },
+    "bifrost": {
+      "rate": 0.875,
+      "ci95_cluster": [
+        0.8041666666666667,
+        0.9416666666666667
+      ]
+    },
+    "portkey": {
+      "rate": 0.9208333333333333,
+      "ci95_cluster": [
+        0.8583333333333333,
+        0.975
+      ]
+    }
+  },
+  "paired_diff_cluster": {
+    "litellm-bifrost": {
+      "diff": -0.03749999999999998,
+      "ci95": [
+        -0.10416666666666663,
+        0.02083333333333337
+      ]
+    },
+    "litellm-portkey": {
+      "diff": -0.08333333333333326,
+      "ci95": [
+        -0.15833333333333333,
+        -0.012499999999999956
+      ]
+    },
+    "bifrost-portkey": {
+      "diff": -0.04583333333333328,
+      "ci95": [
+        -0.10833333333333328,
+        0.012499999999999956
+      ]
+    }
+  },
+  "per_benchmark": {
+    "litellm": {
+      "gsm8k": 0.75,
+      "humaneval": 0.95,
+      "ifeval": 0.85,
+      "mmlu": 0.8
+    },
+    "bifrost": {
+      "gsm8k": 0.85,
+      "humaneval": 0.95,
+      "ifeval": 0.8,
+      "mmlu": 0.9
+    },
+    "portkey": {
+      "gsm8k": 0.9,
+      "humaneval": 0.9333333333333333,
+      "ifeval": 0.9,
+      "mmlu": 0.95
+    }
+  },
+  "threshold_sensitivity": {
+    "0.8": {
+      "pass_pooled": [
+        "litellm",
+        "bifrost",
+        "portkey"
+      ],
+      "pass_every_benchmark": [
+        "bifrost",
+        "portkey"
+      ]
+    },
+    "0.85": {
+      "pass_pooled": [
+        "bifrost",
+        "portkey"
+      ],
+      "pass_every_benchmark": [
+        "portkey"
+      ]
+    },
+    "0.9": {
+      "pass_pooled": [
+        "portkey"
+      ],
+      "pass_every_benchmark": [
+        "portkey"
+      ]
+    }
+  },
+  "bifrost_embedding_cost": {
+    "assumption": "token ~ so ky tu / 4 (can tren, tieng Anh), gia 0,02 USD / 1 trieu token",
+    "mean_prompt_tokens": 84.675,
+    "embedding_usd_per_call": 1.6935e-06,
+    "mean_cost_per_query_usd": 0.0005615863445378151,
+    "increase_pct": 0.3015564777298402
+  }
+}

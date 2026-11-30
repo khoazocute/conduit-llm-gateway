@@ -6,6 +6,7 @@ import com.conduit.backendgateway.adapter.ChatTurn;
 import com.conduit.backendgateway.adapter.ProxyChatClient;
 import com.conduit.backendgateway.adapter.ProxyChatException;
 import com.conduit.backendgateway.domain.Agent;
+import com.conduit.backendgateway.rag.ReferenceContext;
 import com.conduit.backendgateway.domain.Conversation;
 import com.conduit.backendgateway.domain.Message;
 import com.conduit.backendgateway.domain.ModelPricing;
@@ -55,6 +56,7 @@ public class ChatService {
     private final RoutingDecisionRepository routingDecisionRepository;
     private final ChatProxyProperties chatProxyProperties;
     private final AgentRepository agentRepository;
+    private final RagPipeline ragPipeline;
     // Self-injection so @Transactional billing below goes through the Spring
     // AOP proxy (see CreditService for the same pattern/reasoning).
     private final ChatService self;
@@ -69,6 +71,7 @@ public class ChatService {
             RoutingDecisionRepository routingDecisionRepository,
             ChatProxyProperties chatProxyProperties,
             AgentRepository agentRepository,
+            RagPipeline ragPipeline,
             @Lazy ChatService self) {
         this.conversationService = conversationService;
         this.messageRepository = messageRepository;
@@ -79,6 +82,7 @@ public class ChatService {
         this.routingDecisionRepository = routingDecisionRepository;
         this.chatProxyProperties = chatProxyProperties;
         this.agentRepository = agentRepository;
+        this.ragPipeline = ragPipeline;
         this.self = self;
     }
 
@@ -110,10 +114,22 @@ public class ChatService {
         // TASK-66 (D8): instructions cua agent thanh luot "system" o DAU danh sach. Rong/NULL thi
         // request y het luc do thuc nghiem. Khong lam lech dinh tuyen Portkey: promptLength() chi
         // dem tin nhan user cuoi. instructions ton token moi luot va tinh vao credit nguoi dung.
-        String instructions = agentRepository.findById(conversation.getAgentId())
-                .map(Agent::getInstructions)
-                .orElse(null);
-        List<ChatTurn> turns = ChatTurn.withSystemPrompt(instructions, history);
+        Agent agent = agentRepository.findById(conversation.getAgentId()).orElse(null);
+        String instructions = agent == null ? null : agent.getInstructions();
+        // TASK-57b/80 (RAG): doan tai lieu cua DUNG agent cua hoi thoai, thanh luot "ngu canh tham khao"
+        // ngay truoc cau hoi, theo pipeline cau hinh cua agent (RagPipeline). Agent khong co tai lieu
+        // hoac khong co rag_config -> khong them gi, request y het truoc day.
+        RagPipeline.Result rag = ragPipeline.run(
+                conversation.getAgentId(), agent == null ? null : agent.getRagConfig(), content);
+        if (!rag.callLlm()) {
+            // Pipeline tat buoc call_llm: khong goi nha cung cap -> khong co usage thuong nguon, khong
+            // tru credit, khong ghi usage_logs (CLAUDE.md muc 5). Chi tra nguon cac doan tim duoc.
+            Message retrievalOnly = recordRetrievalOnlyTurn(conversationId, ReferenceContext.citations(rag.chunks()));
+            emitSuccess(emitter, retrievalOnly.getContent(), retrievalOnly);
+            return;
+        }
+        List<ChatTurn> turns = ChatTurn.withSystemPrompt(
+                instructions, ChatTurn.withReferenceContext(rag.referenceContext(), history));
 
         String model = chatProxyProperties.effectiveDefaultModel();
         RoutingProxy activeProxy = RoutingProxy.valueOf(chatProxyProperties.getActiveProxy());
@@ -156,6 +172,14 @@ public class ChatService {
                 if (attempt >= BILLING_MAX_ATTEMPTS) {
                     log.warn("Billing gave up after {} optimistic-lock conflicts: user={} conversation={}",
                             attempt, userId, conversationId);
+                    // TASK-70: LLM DA tra loi (ton tien nha cung cap) nhung khong tru duoc credit.
+                    // Van ghi usage_logs status=error kem cost_upstream de chi phi khong bien mat khoi
+                    // DB (CLAUDE.md muc 5: khong tinh cho user, nhung ghi log rieng). KHONG tru vi.
+                    try {
+                        self.recordAbandonedBillingTurn(conversationId, activeProxy, result);
+                    } catch (RuntimeException logError) {
+                        log.error("Could not record abandoned billing turn: conversation={}", conversationId, logError);
+                    }
                     throw e;
                 }
                 // Cho ngau nhien, tang dan: retry ngay lap tuc thi cac luong tranh chap dam vao nhau
@@ -269,6 +293,58 @@ public class ChatService {
         routingDecisionRepository.saveAndFlush(routingDecision);
     }
 
+    // TASK-70: luot LLM da tra loi nhung bo cuoc tru credit (qua BILLING_MAX_ATTEMPTS lan xung dot vi).
+    // Ghi tin nhan (khong noi dung - nguoi dung nhan loi, khong nhan cau tra loi), usage_logs
+    // status=error kem cost_upstream that, routing_decisions (CLAUDE.md muc 2: moi luot goi phai ghi).
+    // credit_charged/revenue_credit = 0: KHONG tru vi nguoi dung.
+    @Transactional
+    protected void recordAbandonedBillingTurn(UUID conversationId, RoutingProxy activeProxy, ChatCompletionResult result) {
+        Message assistantMessage = new Message();
+        assistantMessage.setConversationId(conversationId);
+        assistantMessage.setRole(MessageRole.assistant);
+        assistantMessage.setContent(null);
+        assistantMessage.setModelUsed(result.model());
+        assistantMessage.setLatencyMs(result.latencyMs());
+        assistantMessage = messageRepository.saveAndFlush(assistantMessage);
+
+        LlmProvider provider = inferProvider(result.model());
+        BigDecimal costUpstream = upstreamCost(provider, result.model(), result.tokenInput(), result.tokenOutput());
+
+        UsageLog usageLog = new UsageLog();
+        usageLog.setMessageId(assistantMessage.getId());
+        usageLog.setProvider(provider);
+        usageLog.setModel(result.model());
+        usageLog.setTokenInput(result.tokenInput());
+        usageLog.setTokenOutput(result.tokenOutput());
+        usageLog.setCostUpstream(costUpstream);
+        usageLog.setRevenueCredit(BigDecimal.ZERO);
+        usageLog.setLatencyMs(result.latencyMs());
+        usageLog.setStatus(UsageStatus.error);
+        usageLogRepository.saveAndFlush(usageLog);
+
+        RoutingDecision routingDecision = new RoutingDecision();
+        routingDecision.setMessageId(assistantMessage.getId());
+        routingDecision.setProxyName(activeProxy);
+        routingDecision.setSelectedModel(result.model());
+        routingDecision.setPredictedCost(costUpstream);
+        routingDecision.setTokenInput(result.tokenInput());
+        routingDecision.setTokenOutput(result.tokenOutput());
+        routingDecision.setLatencyMs(result.latencyMs());
+        routingDecisionRepository.saveAndFlush(routingDecision);
+    }
+
+    // Cung cong thuc cost_upstream voi recordSuccessfulTurn: token x gia theo tung dong model_pricing.
+    private BigDecimal upstreamCost(LlmProvider provider, String model, Integer tokenInput, Integer tokenOutput) {
+        BigDecimal cost = BigDecimal.ZERO;
+        if (tokenInput != null) {
+            cost = cost.add(unitPrice(provider, model, UnitType.token_input).multiply(BigDecimal.valueOf(tokenInput)));
+        }
+        if (tokenOutput != null) {
+            cost = cost.add(unitPrice(provider, model, UnitType.token_output).multiply(BigDecimal.valueOf(tokenOutput)));
+        }
+        return cost;
+    }
+
     // Luu y: ModelPricingRepository.findFirstByProviderAndModelAndEffectiveFrom...
     // KHONG loc theo unit_type (token_input/token_output la 2 dong rieng), nen
     // khong the dung truc tiep de tra ve dung dong - phai tu loc bang
@@ -309,6 +385,18 @@ public class ChatService {
             return LlmProvider.google;
         }
         return LlmProvider.openai;
+    }
+
+    // TASK-80: luot tra loi cua pipeline "chi truy hoi" (call_llm tat). credit_charged = 0.
+    private Message recordRetrievalOnlyTurn(UUID conversationId, String content) {
+        Message message = new Message();
+        message.setConversationId(conversationId);
+        message.setRole(MessageRole.assistant);
+        message.setContent(content);
+        message.setModelUsed("retrieval-only");
+        message.setCreditCharged(0);
+        message.setLatencyMs(0);
+        return messageRepository.saveAndFlush(message);
     }
 
     private void emitSuccess(SseEmitter emitter, String content, Message assistantMessage) {

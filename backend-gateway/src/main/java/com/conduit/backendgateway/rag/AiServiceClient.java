@@ -1,0 +1,34 @@
+package com.conduit.backendgateway.rag;
+
+// Goi ai-service (Python, CLAUDE.md muc 3) de chia doan + embedding. ai-service tu goi LiteLLM.
+public interface AiServiceClient {
+
+    ChunkEmbeddingResult chunkAndEmbed(String fileName, byte[] data);
+
+    // TASK-80: nhu tren nhung chia doan theo cau hinh RAG cua agent (method + params, ten cua ai-service).
+    default ChunkEmbeddingResult chunkAndEmbed(
+            String fileName, byte[] data, String method, java.util.Map<String, Object> params) {
+        return chunkAndEmbed(fileName, data);
+    }
+
+    // TASK-78: nap tai lieu vao do thi (Neo4j): chia doan -> trich thuc the/quan he -> ghi do thi.
+    // agentId lay tu dong knowledge_bases (server), khong tu noi dung nguoi dung.
+    default GraphIngestResult graphIngest(
+            String fileName, byte[] data, java.util.UUID agentId, java.util.UUID knowledgeBaseId,
+            String method, java.util.Map<String, Object> params) {
+        throw new UnsupportedOperationException("graphIngest is not supported by this client");
+    }
+
+    // TASK-78: truy hoi tu do thi cho MOT agent (khong goi LLM).
+    default GraphQueryResult graphQuery(java.util.UUID agentId, String question, int topK) {
+        throw new UnsupportedOperationException("graphQuery is not supported by this client");
+    }
+
+    // TASK-57b: embedding cau hoi chat de truy hoi kb_chunks.
+    QueryEmbedding embedQuery(String text);
+
+    // TASK-80: buoc "phan tich cau hoi" - viet lai cau hoi thanh truy van tim kiem (1 luot gpt-4o-mini).
+    default QueryRewrite analyzeQuery(String text) {
+        throw new UnsupportedOperationException("analyzeQuery is not supported by this client");
+    }
+}

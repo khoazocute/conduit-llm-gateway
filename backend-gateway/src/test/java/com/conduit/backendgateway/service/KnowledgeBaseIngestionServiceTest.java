@@ -1,0 +1,179 @@
+package com.conduit.backendgateway.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.conduit.backendgateway.domain.KnowledgeBase;
+import com.conduit.backendgateway.domain.enums.KbStatus;
+import com.conduit.backendgateway.rag.AiServiceClient;
+import com.conduit.backendgateway.rag.ChunkEmbeddingResult;
+import com.conduit.backendgateway.repository.KnowledgeBaseRepository;
+import java.util.Collections;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** TASK-57a: buoc chay nen. Moi loi phai dua file ve failed va khong ghi doan nao. */
+class KnowledgeBaseIngestionServiceTest {
+
+    private final KnowledgeBaseRepository repository = mock(KnowledgeBaseRepository.class);
+    private final AiServiceClient aiServiceClient = mock(AiServiceClient.class);
+    private final PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
+    private final UUID kbId = UUID.randomUUID();
+    private final KnowledgeBase kb = new KnowledgeBase();
+
+    private KnowledgeBaseIngestionService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new KnowledgeBaseIngestionService(repository, aiServiceClient,
+                new TransactionTemplate(transactionManager));
+        kb.setId(kbId);
+        kb.setStatus(KbStatus.processing);
+        when(repository.findById(kbId)).thenReturn(Optional.of(kb));
+        when(repository.insertChunk(any(), anyString(), anyInt(), anyString())).thenReturn(1);
+    }
+
+    private static List<Double> vector(double value) {
+        return Collections.nCopies(KnowledgeBaseIngestionService.EMBEDDING_DIMENSIONS, value);
+    }
+
+    @Test
+    void chunksAreWrittenInOrderThenFileBecomesReady() {
+        when(aiServiceClient.chunkAndEmbed("a.txt", new byte[] {1})).thenReturn(new ChunkEmbeddingResult(
+                "text-embedding-3-small", 12, List.of(
+                        new ChunkEmbeddingResult.Chunk(0, "doan mot", vector(0.25)),
+                        new ChunkEmbeddingResult.Chunk(1, "doan hai", vector(-0.5)))));
+
+        service.process(kbId, "a.txt", new byte[] {1});
+
+        InOrder order = inOrder(repository);
+        order.verify(repository).insertChunk(eq(kbId), eq("doan mot"), eq(0), eq(literal(0.25)));
+        order.verify(repository).insertChunk(eq(kbId), eq("doan hai"), eq(1), eq(literal(-0.5)));
+        order.verify(repository).save(kb);
+        assertThat(kb.getStatus()).isEqualTo(KbStatus.ready);
+    }
+
+    @Test
+    void aiServiceFailureMarksFileFailedWithoutWritingChunks() {
+        when(aiServiceClient.chunkAndEmbed(anyString(), any())).thenThrow(new IllegalStateException("502"));
+
+        service.process(kbId, "a.txt", new byte[] {1});
+
+        verify(repository, never()).insertChunk(any(), anyString(), anyInt(), anyString());
+        assertThat(kb.getStatus()).isEqualTo(KbStatus.failed);
+    }
+
+    @Test
+    void wrongDimensionOrEmptyResultIsRejectedBeforeWriting() {
+        for (ChunkEmbeddingResult bad : List.of(
+                new ChunkEmbeddingResult("m", 1, List.of(new ChunkEmbeddingResult.Chunk(0, "x", List.of(0.1, 0.2)))),
+                new ChunkEmbeddingResult("m", 1, List.of(new ChunkEmbeddingResult.Chunk(0, " ", vector(0.1)))),
+                new ChunkEmbeddingResult("m", 0, List.of()))) {
+            kb.setStatus(KbStatus.processing);
+            when(aiServiceClient.chunkAndEmbed(anyString(), any())).thenReturn(bad);
+
+            service.process(kbId, "a.txt", new byte[] {1});
+
+            assertThat(kb.getStatus()).isEqualTo(KbStatus.failed);
+        }
+        verify(repository, never()).insertChunk(any(), anyString(), anyInt(), anyString());
+    }
+
+    @Test
+    void failureHalfwayRollsBackTheTransactionAndMarksFailed() {
+        when(aiServiceClient.chunkAndEmbed(anyString(), any())).thenReturn(new ChunkEmbeddingResult("m", 1, List.of(
+                new ChunkEmbeddingResult.Chunk(0, "a", vector(0.1)),
+                new ChunkEmbeddingResult.Chunk(1, "b", vector(0.1)))));
+        when(repository.insertChunk(eq(kbId), eq("b"), eq(1), anyString()))
+                .thenThrow(new IllegalStateException("db down"));
+
+        service.process(kbId, "a.txt", new byte[] {1});
+
+        verify(transactionManager).rollback(any());
+        assertThat(kb.getStatus()).isEqualTo(KbStatus.failed);
+    }
+
+    @Test
+    void vectorLiteralUsesPgvectorTextFormatAndRejectsNonFiniteValues() {
+        assertThat(KnowledgeBaseIngestionService.toVectorLiteral(List.of(0.5, -1.0, 1.0E-4)))
+                .isEqualTo("[0.5,-1.0,1.0E-4]");
+        assertThatThrownBy(() -> KnowledgeBaseIngestionService.toVectorLiteral(List.of(Double.NaN)))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    // --- TASK-80/78: nap theo rag_config ---
+
+    private static com.conduit.backendgateway.domain.rag.RagConfig config(
+            com.conduit.backendgateway.domain.rag.KbType type, String method, java.util.Map<String, Object> params) {
+        return new com.conduit.backendgateway.domain.rag.RagConfig(type,
+                new com.conduit.backendgateway.domain.rag.RagConfig.Chunking(method, params), 5, List.of());
+    }
+
+    @Test
+    void vectorConfigChunksWithTheAgentsMethodAndAiServiceParamNames() {
+        when(aiServiceClient.chunkAndEmbed(eq("a.txt"), any(), eq("recursive"), any())).thenReturn(
+                new ChunkEmbeddingResult("m", 1, List.of(new ChunkEmbeddingResult.Chunk(0, "doan", vector(0.1)))));
+
+        service.process(kbId, "a.txt", new byte[] {1}, config(com.conduit.backendgateway.domain.rag.KbType.vector,
+                "recursive", java.util.Map.of("chunk_size", 800, "overlap", 100)));
+
+        verify(aiServiceClient).chunkAndEmbed("a.txt", new byte[] {1}, "recursive",
+                java.util.Map.of("size", 800, "overlap", 100));
+        verify(repository).insertChunk(eq(kbId), eq("doan"), eq(0), anyString());
+        assertThat(kb.getStatus()).isEqualTo(KbStatus.ready);
+    }
+
+    @Test
+    void graphConfigIngestsIntoTheGraphForTheKnowledgeBasesOwnAgentAndWritesNoPgvectorChunks() {
+        UUID agentId = UUID.randomUUID();
+        kb.setAgentId(agentId);
+        when(aiServiceClient.graphIngest(eq("a.txt"), any(), eq(agentId), eq(kbId), eq("structure"), any()))
+                .thenReturn(new com.conduit.backendgateway.rag.GraphIngestResult(6, 20, 9, 0, "gpt-4o-mini", 900, 300));
+
+        service.process(kbId, "a.txt", new byte[] {1}, config(com.conduit.backendgateway.domain.rag.KbType.graph,
+                "structure", java.util.Map.of("chunk_size", 900, "min_size", 200)));
+
+        verify(aiServiceClient).graphIngest("a.txt", new byte[] {1}, agentId, kbId, "structure",
+                java.util.Map.of("size", 900, "min_size", 200));
+        verify(repository, never()).insertChunk(any(), anyString(), anyInt(), anyString());
+        verify(aiServiceClient, never()).chunkAndEmbed(anyString(), any());
+        assertThat(kb.getStatus()).isEqualTo(KbStatus.ready);
+    }
+
+    @Test
+    void graphIngestFailureOrEmptyResultMarksTheFileFailed() {
+        kb.setAgentId(UUID.randomUUID());
+        when(aiServiceClient.graphIngest(anyString(), any(), any(), any(), anyString(), any()))
+                .thenThrow(new IllegalStateException("502"));
+        service.process(kbId, "a.txt", new byte[] {1}, config(com.conduit.backendgateway.domain.rag.KbType.graph,
+                "fixed", java.util.Map.of()));
+        assertThat(kb.getStatus()).isEqualTo(KbStatus.failed);
+
+        kb.setStatus(KbStatus.processing);
+        // doReturn: stub lai ma khong goi mock dang ne loi (when(...) se ne IllegalStateException cu).
+        org.mockito.Mockito.doReturn(new com.conduit.backendgateway.rag.GraphIngestResult(0, 0, 0, 0, "m", 0, 0))
+                .when(aiServiceClient).graphIngest(anyString(), any(), any(), any(), anyString(), any());
+        service.process(kbId, "a.txt", new byte[] {1}, config(com.conduit.backendgateway.domain.rag.KbType.graph,
+                "fixed", java.util.Map.of()));
+        assertThat(kb.getStatus()).isEqualTo(KbStatus.failed);
+    }
+
+    private static String literal(double value) {
+        return KnowledgeBaseIngestionService.toVectorLiteral(vector(value));
+    }
+}

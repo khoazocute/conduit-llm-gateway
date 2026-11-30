@@ -1,0 +1,622 @@
+[
+  {
+    "mode": "429",
+    "item": "gsm8k_01",
+    "http": 200,
+    "model_group": "claude-haiku",
+    "model": "claude-haiku-4-5-20251001",
+    "answered": true,
+    "usage": {
+      "completion_tokens": 133,
+      "prompt_tokens": 58,
+      "total_tokens": 191,
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "text_tokens": 133
+      },
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "text_tokens": 58,
+        "cache_creation_tokens": 0,
+        "cache_creation_token_details": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 0
+        }
+      },
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "inference_geo": "not_available"
+    },
+    "elapsed_s": 10.1,
+    "upstream_attempts": 1
+  },
+  {
+    "mode": "429",
+    "item": "gsm8k_03",
+    "http": 200,
+    "model_group": "claude-haiku",
+    "model": "claude-haiku-4-5-20251001",
+    "answered": true,
+    "usage": {
+      "completion_tokens": 86,
+      "prompt_tokens": 41,
+      "total_tokens": 127,
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "text_tokens": 86
+      },
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "text_tokens": 41,
+        "cache_creation_tokens": 0,
+        "cache_creation_token_details": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 0
+        }
+      },
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "inference_geo": "not_available"
+    },
+    "elapsed_s": 45.77,
+    "upstream_attempts": 1
+  },
+  {
+    "mode": "429",
+    "item": "gsm8k_06",
+    "http": 200,
+    "model_group": "claude-haiku",
+    "model": "claude-haiku-4-5-20251001",
+    "answered": true,
+    "usage": {
+      "completion_tokens": 135,
+      "prompt_tokens": 105,
+      "total_tokens": 240,
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "text_tokens": 135
+      },
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "text_tokens": 105,
+        "cache_creation_tokens": 0,
+        "cache_creation_token_details": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 0
+        }
+      },
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "inference_geo": "not_available"
+    },
+    "elapsed_s": 46.86,
+    "upstream_attempts": 2
+  },
+  {
+    "mode": "429",
+    "item": "gsm8k_08",
+    "http": 200,
+    "model_group": "claude-haiku",
+    "model": "claude-haiku-4-5-20251001",
+    "answered": true,
+    "usage": {
+      "completion_tokens": 130,
+      "prompt_tokens": 42,
+      "total_tokens": 172,
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "text_tokens": 130
+      },
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "text_tokens": 42,
+        "cache_creation_tokens": 0,
+        "cache_creation_token_details": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 0
+        }
+      },
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "inference_geo": "not_available"
+    },
+    "elapsed_s": 10.37,
+    "upstream_attempts": 2
+  },
+  {
+    "mode": "429",
+    "item": "gsm8k_12",
+    "http": 200,
+    "model_group": "claude-haiku",
+    "model": "claude-haiku-4-5-20251001",
+    "answered": true,
+    "usage": {
+      "completion_tokens": 121,
+      "prompt_tokens": 54,
+      "total_tokens": 175,
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "text_tokens": 121
+      },
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "text_tokens": 54,
+        "cache_creation_tokens": 0,
+        "cache_creation_token_details": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 0
+        }
+      },
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "inference_geo": "not_available"
+    },
+    "elapsed_s": 46.81,
+    "upstream_attempts": 2
+  },
+  {
+    "mode": "500",
+    "item": "gsm8k_01",
+    "http": 200,
+    "model_group": "claude-haiku",
+    "model": "claude-haiku-4-5-20251001",
+    "answered": true,
+    "usage": {
+      "completion_tokens": 133,
+      "prompt_tokens": 58,
+      "total_tokens": 191,
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "text_tokens": 133
+      },
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "text_tokens": 58,
+        "cache_creation_tokens": 0,
+        "cache_creation_token_details": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 0
+        }
+      },
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "inference_geo": "not_available"
+    },
+    "elapsed_s": 1.76,
+    "upstream_attempts": 3
+  },
+  {
+    "mode": "500",
+    "item": "gsm8k_03",
+    "http": 200,
+    "model_group": "claude-haiku",
+    "model": "claude-haiku-4-5-20251001",
+    "answered": true,
+    "usage": {
+      "completion_tokens": 86,
+      "prompt_tokens": 41,
+      "total_tokens": 127,
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "text_tokens": 86
+      },
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "text_tokens": 41,
+        "cache_creation_tokens": 0,
+        "cache_creation_token_details": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 0
+        }
+      },
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "inference_geo": "not_available"
+    },
+    "elapsed_s": 1.36,
+    "upstream_attempts": 3
+  },
+  {
+    "mode": "500",
+    "item": "gsm8k_06",
+    "http": 200,
+    "model_group": "claude-haiku",
+    "model": "claude-haiku-4-5-20251001",
+    "answered": true,
+    "usage": {
+      "completion_tokens": 135,
+      "prompt_tokens": 105,
+      "total_tokens": 240,
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "text_tokens": 135
+      },
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "text_tokens": 105,
+        "cache_creation_tokens": 0,
+        "cache_creation_token_details": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 0
+        }
+      },
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "inference_geo": "not_available"
+    },
+    "elapsed_s": 1.74,
+    "upstream_attempts": 3
+  },
+  {
+    "mode": "500",
+    "item": "gsm8k_08",
+    "http": 200,
+    "model_group": "claude-haiku",
+    "model": "claude-haiku-4-5-20251001",
+    "answered": true,
+    "usage": {
+      "completion_tokens": 130,
+      "prompt_tokens": 42,
+      "total_tokens": 172,
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "text_tokens": 130
+      },
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "text_tokens": 42,
+        "cache_creation_tokens": 0,
+        "cache_creation_token_details": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 0
+        }
+      },
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "inference_geo": "not_available"
+    },
+    "elapsed_s": 1.69,
+    "upstream_attempts": 3
+  },
+  {
+    "mode": "500",
+    "item": "gsm8k_12",
+    "http": 200,
+    "model_group": "claude-haiku",
+    "model": "claude-haiku-4-5-20251001",
+    "answered": true,
+    "usage": {
+      "completion_tokens": 121,
+      "prompt_tokens": 54,
+      "total_tokens": 175,
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "text_tokens": 121
+      },
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "text_tokens": 54,
+        "cache_creation_tokens": 0,
+        "cache_creation_token_details": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 0
+        }
+      },
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "inference_geo": "not_available"
+    },
+    "elapsed_s": 1.69,
+    "upstream_attempts": 3
+  },
+  {
+    "mode": "503",
+    "item": "gsm8k_01",
+    "http": 200,
+    "model_group": "claude-haiku",
+    "model": "claude-haiku-4-5-20251001",
+    "answered": true,
+    "usage": {
+      "completion_tokens": 133,
+      "prompt_tokens": 58,
+      "total_tokens": 191,
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "text_tokens": 133
+      },
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "text_tokens": 58,
+        "cache_creation_tokens": 0,
+        "cache_creation_token_details": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 0
+        }
+      },
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "inference_geo": "not_available"
+    },
+    "elapsed_s": 1.73,
+    "upstream_attempts": 3
+  },
+  {
+    "mode": "503",
+    "item": "gsm8k_03",
+    "http": 200,
+    "model_group": "claude-haiku",
+    "model": "claude-haiku-4-5-20251001",
+    "answered": true,
+    "usage": {
+      "completion_tokens": 86,
+      "prompt_tokens": 41,
+      "total_tokens": 127,
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "text_tokens": 86
+      },
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "text_tokens": 41,
+        "cache_creation_tokens": 0,
+        "cache_creation_token_details": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 0
+        }
+      },
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "inference_geo": "not_available"
+    },
+    "elapsed_s": 13.09,
+    "upstream_attempts": 1
+  },
+  {
+    "mode": "503",
+    "item": "gsm8k_06",
+    "http": 200,
+    "model_group": "claude-haiku",
+    "model": "claude-haiku-4-5-20251001",
+    "answered": true,
+    "usage": {
+      "completion_tokens": 135,
+      "prompt_tokens": 105,
+      "total_tokens": 240,
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "text_tokens": 135
+      },
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "text_tokens": 105,
+        "cache_creation_tokens": 0,
+        "cache_creation_token_details": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 0
+        }
+      },
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "inference_geo": "not_available"
+    },
+    "elapsed_s": 46.82,
+    "upstream_attempts": 2
+  },
+  {
+    "mode": "503",
+    "item": "gsm8k_08",
+    "http": 200,
+    "model_group": "claude-haiku",
+    "model": "claude-haiku-4-5-20251001",
+    "answered": true,
+    "usage": {
+      "completion_tokens": 130,
+      "prompt_tokens": 42,
+      "total_tokens": 172,
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "text_tokens": 130
+      },
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "text_tokens": 42,
+        "cache_creation_tokens": 0,
+        "cache_creation_token_details": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 0
+        }
+      },
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "inference_geo": "not_available"
+    },
+    "elapsed_s": 1.69,
+    "upstream_attempts": 3
+  },
+  {
+    "mode": "503",
+    "item": "gsm8k_12",
+    "http": 200,
+    "model_group": "claude-haiku",
+    "model": "claude-haiku-4-5-20251001",
+    "answered": true,
+    "usage": {
+      "completion_tokens": 121,
+      "prompt_tokens": 54,
+      "total_tokens": 175,
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "text_tokens": 121
+      },
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "text_tokens": 54,
+        "cache_creation_tokens": 0,
+        "cache_creation_token_details": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 0
+        }
+      },
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "inference_geo": "not_available"
+    },
+    "elapsed_s": 1.69,
+    "upstream_attempts": 3
+  },
+  {
+    "mode": "timeout",
+    "item": "gsm8k_01",
+    "http": 200,
+    "model_group": "claude-haiku",
+    "model": "claude-haiku-4-5-20251001",
+    "answered": true,
+    "usage": {
+      "completion_tokens": 133,
+      "prompt_tokens": 58,
+      "total_tokens": 191,
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "text_tokens": 133
+      },
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "text_tokens": 58,
+        "cache_creation_tokens": 0,
+        "cache_creation_token_details": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 0
+        }
+      },
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "inference_geo": "not_available"
+    },
+    "elapsed_s": 136.98,
+    "upstream_attempts": 3
+  },
+  {
+    "mode": "timeout",
+    "item": "gsm8k_03",
+    "http": 200,
+    "model_group": "claude-haiku",
+    "model": "claude-haiku-4-5-20251001",
+    "answered": true,
+    "usage": {
+      "completion_tokens": 86,
+      "prompt_tokens": 41,
+      "total_tokens": 127,
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "text_tokens": 86
+      },
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "text_tokens": 41,
+        "cache_creation_tokens": 0,
+        "cache_creation_token_details": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 0
+        }
+      },
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "inference_geo": "not_available"
+    },
+    "elapsed_s": 136.47,
+    "upstream_attempts": 3
+  },
+  {
+    "mode": "timeout",
+    "item": "gsm8k_06",
+    "http": 200,
+    "model_group": "claude-haiku",
+    "model": "claude-haiku-4-5-20251001",
+    "answered": true,
+    "usage": {
+      "completion_tokens": 135,
+      "prompt_tokens": 105,
+      "total_tokens": 240,
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "text_tokens": 135
+      },
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "text_tokens": 105,
+        "cache_creation_tokens": 0,
+        "cache_creation_token_details": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 0
+        }
+      },
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "inference_geo": "not_available"
+    },
+    "elapsed_s": 136.97,
+    "upstream_attempts": 3
+  },
+  {
+    "mode": "timeout",
+    "item": "gsm8k_08",
+    "http": 200,
+    "model_group": "claude-haiku",
+    "model": "claude-haiku-4-5-20251001",
+    "answered": true,
+    "usage": {
+      "completion_tokens": 130,
+      "prompt_tokens": 42,
+      "total_tokens": 172,
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "text_tokens": 130
+      },
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "text_tokens": 42,
+        "cache_creation_tokens": 0,
+        "cache_creation_token_details": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 0
+        }
+      },
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "inference_geo": "not_available"
+    },
+    "elapsed_s": 136.89,
+    "upstream_attempts": 3
+  },
+  {
+    "mode": "timeout",
+    "item": "gsm8k_12",
+    "http": 200,
+    "model_group": "claude-haiku",
+    "model": "claude-haiku-4-5-20251001",
+    "answered": true,
+    "usage": {
+      "completion_tokens": 121,
+      "prompt_tokens": 54,
+      "total_tokens": 175,
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "text_tokens": 121
+      },
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "text_tokens": 54,
+        "cache_creation_tokens": 0,
+        "cache_creation_token_details": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 0
+        }
+      },
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "inference_geo": "not_available"
+    },
+    "elapsed_s": 136.87,
+    "upstream_attempts": 3
+  }
+]
