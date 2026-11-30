@@ -109,8 +109,14 @@ vào cuối `log-*.md` của người kia như các tuần trước.
     "pipeline": [ { "step": "analyze_query" | "retrieve" | "build_context" | "call_llm", "enabled": true } ] }
   ```
   Pipeline lưu đủ 4 bước theo thứ tự chạy; bước không gửi thì lấy mặc định (`analyze_query` tắt, còn lại bật).
-- **Tên phương pháp chunking:** tạm `fixed`, `recursive`, `sentence`, `semantic` (khai ở `RagConfigOptions` và
-  `frontend/lib/api/types.ts`). **Chờ Khoa gửi tên đúng chuỗi trong ai-service** để khớp lại.
+- **Tên phương pháp chunking (chốt 30/11, khớp ai-service):** `fixed`, `recursive`, `structure`, `semantic` (khai ở
+  `RagConfigOptions` và `frontend/lib/api/types.ts`). Tham số trong `rag_config.chunking.params` dùng tên phía Conduit
+  (`chunk_size`, `overlap`, `min_size`, `buffer`, `breakpoint_percentile`); backend đổi sang tên ai-service khi gọi
+  (`ChunkingParams.forAiService`: `chunk_size` thành `size`, riêng `semantic` thành `max_size` và không có `overlap`).
+- **Pipeline (TASK-80, chốt 30/11):** `analyze_query` (mặc định tắt; 1 lượt gpt-4o-mini viết lại câu hỏi, chỉ ghi log token,
+  không trừ credit) → `retrieve` (vector hoặc graph theo `kb_type`, `top_k` theo agent) → `build_context` (khung "ngữ cảnh
+  tham khảo") → `call_llm`. Tắt `call_llm` thì chat chỉ liệt kê nguồn đoạn tìm được (không lộ nội dung), credit 0, không gọi
+  nhà cung cấp. `build_context` bật thì `retrieve` phải bật.
 - **Index pgvector ở cấp hệ thống**, không nằm trong `rag_config` và không cho creator chọn: pgvector tạo index cho cả
   cột `kb_chunks.embedding`, không tách theo agent được. Giá trị hiện hành trả về ở `index_method` (chỉ đọc), đặt qua
   `app.rag.index-method` (mặc định `none` tới khi có kết quả đánh giá index). Báo cáo phải nêu lý do này vì thầy nói

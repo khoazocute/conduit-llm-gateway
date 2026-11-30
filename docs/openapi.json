@@ -171,13 +171,16 @@
         "type": "object",
         "required": ["method"],
         "properties": {
-          "method": { "type": "string", "enum": ["fixed", "recursive", "sentence", "semantic"], "description": "Ten tam thoi, chot theo ai-service (nhanh Khoa)" },
+          "method": { "type": "string", "enum": ["fixed", "recursive", "structure", "semantic"], "description": "Trung ten phuong phap cua ai-service (chunking.METHOD_PARAMS)" },
           "params": {
             "type": "object",
             "additionalProperties": true,
             "properties": {
-              "chunk_size": { "type": "integer", "minimum": 100, "maximum": 4000 },
-              "overlap": { "type": "integer", "minimum": 0, "description": "Nho hon chunk_size" }
+              "chunk_size": { "type": "integer", "minimum": 100, "maximum": 4000, "description": "fixed/recursive/structure: size; semantic: max_size" },
+              "overlap": { "type": "integer", "minimum": 0, "description": "Nho hon chunk_size/2 (nhu ai-service). Chi fixed, recursive, structure; semantic khong co overlap" },
+              "min_size": { "type": "integer", "minimum": 0, "description": "Chi structure, semantic; khong lon hon chunk_size" },
+              "buffer": { "type": "integer", "minimum": 0, "maximum": 5, "description": "Chi semantic" },
+              "breakpoint_percentile": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 100, "description": "Chi semantic" }
             }
           }
         }
