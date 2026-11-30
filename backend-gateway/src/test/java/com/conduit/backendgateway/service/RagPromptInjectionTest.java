@@ -115,10 +115,10 @@ class RagPromptInjectionTest {
         // Cung cach ChatServiceTest: ban `inner` dong vai proxy `self` (ghi luot loi).
         ChatService inner = new ChatService(conversationService, messageRepository, proxyChatClient,
                 mock(CreditService.class), mock(ModelPricingRepository.class), mock(UsageLogRepository.class),
-                mock(RoutingDecisionRepository.class), properties, agentRepository, retrieval, null);
+                mock(RoutingDecisionRepository.class), properties, agentRepository, new RagPipeline(retrieval, mock(GraphRetrievalService.class), aiServiceClient), null);
         chatService = new ChatService(conversationService, messageRepository, proxyChatClient,
                 mock(CreditService.class), mock(ModelPricingRepository.class), mock(UsageLogRepository.class),
-                mock(RoutingDecisionRepository.class), properties, agentRepository, retrieval, inner);
+                mock(RoutingDecisionRepository.class), properties, agentRepository, new RagPipeline(retrieval, mock(GraphRetrievalService.class), aiServiceClient), inner);
     }
 
     @Test

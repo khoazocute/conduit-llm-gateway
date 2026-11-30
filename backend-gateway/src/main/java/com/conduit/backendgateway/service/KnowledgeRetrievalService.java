@@ -38,12 +38,19 @@ public class KnowledgeRetrievalService {
     }
 
     public String referenceContextFor(UUID agentId, String question) {
-        if (agentId == null || question == null || question.isBlank() || topK <= 0) {
-            return null;
+        return ReferenceContext.format(retrieve(agentId, question, null));
+    }
+
+    // TASK-80: truy hoi top-k doan (topKOverride = rag_config.top_k cua agent, null -> app.rag.top-k).
+    // Rong khi khong co tai lieu san sang hoac truy hoi loi; chat van chay, chi khong co ngu canh.
+    public List<RetrievedChunk> retrieve(UUID agentId, String question, Integer topKOverride) {
+        int k = topKOverride != null ? topKOverride : topK;
+        if (agentId == null || question == null || question.isBlank() || k <= 0) {
+            return List.of();
         }
         try {
             if (!knowledgeBaseRepository.hasReadyChunks(agentId)) {
-                return null;
+                return List.of();
             }
             QueryEmbedding query = aiServiceClient.embedQuery(question);
             if (query == null || query.embedding() == null
@@ -51,15 +58,15 @@ public class KnowledgeRetrievalService {
                 throw new IllegalStateException("ai-service returned an invalid query embedding");
             }
             List<RetrievedChunk> chunks = knowledgeBaseRepository.findNearestChunks(
-                    agentId, KnowledgeBaseIngestionService.toVectorLiteral(query.embedding()), topK);
+                    agentId, KnowledgeBaseIngestionService.toVectorLiteral(query.embedding()), k);
             // Chi phi embedding cau hoi hien chi ghi log (giong luc nap tai lieu) - xem log-khoa.
             log.info("RAG retrieval: agent={} chunks={} model={} prompt_tokens={} distances={}",
                     agentId, chunks.size(), query.model(), query.promptTokens(),
                     chunks.stream().map(RetrievedChunk::getDistance).toList());
-            return ReferenceContext.format(chunks);
+            return chunks;
         } catch (RuntimeException e) {
             log.warn("RAG retrieval failed, answering without reference context: agent={}", agentId, e);
-            return null;
+            return List.of();
         }
     }
 }

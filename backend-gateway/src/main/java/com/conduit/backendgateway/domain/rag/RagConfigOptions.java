@@ -11,10 +11,20 @@ public final class RagConfigOptions {
     }
 
     /**
-     * Phuong phap chunking (D21 (b)). TAM THOI - phai trung dung chuoi ma ai-service cua Khoa
-     * nhan; cap nhat khi Khoa gui ten chinh thuc (docs/tasks/2026-11-16/tasks.md muc 7).
+     * Phuong phap chunking (D21 (b)). Trung dung chuoi ma ai-service (chunking.METHOD_PARAMS) nhan.
      */
-    public static final Set<String> CHUNKING_METHODS = Set.of("fixed", "recursive", "sentence", "semantic");
+    public static final Set<String> CHUNKING_METHODS = Set.of("fixed", "recursive", "structure", "semantic");
+
+    /**
+     * Khoa tham so cho phep trong chunking.params theo tung phuong phap (ten phia Conduit; backend
+     * doi sang ten cua ai-service o ChunkingParams.forAiService). Khoa la se bi tu choi o day thay
+     * vi de ai-service tra 422 luc nap tai lieu.
+     */
+    public static final Map<String, Set<String>> CHUNKING_PARAMS = Map.of(
+            "fixed", Set.of("chunk_size", "overlap"),
+            "recursive", Set.of("chunk_size", "overlap"),
+            "structure", Set.of("chunk_size", "overlap", "min_size"),
+            "semantic", Set.of("chunk_size", "min_size", "breakpoint_percentile", "buffer"));
 
     /** Cac buoc pipeline tuyen tinh (TASK-80), theo DUNG thu tu chay. */
     public static final List<String> PIPELINE_STEPS =

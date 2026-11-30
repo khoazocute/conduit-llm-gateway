@@ -50,4 +50,21 @@ public final class ReferenceContext {
         }
         return neutralise(value).replace("\"", "'").replace("<", "(").replace(">", ")");
     }
+
+    /**
+     * Che do "chi truy hoi" (pipeline tat call_llm): chi liet ke NGUON cac doan tim duoc, KHONG tra
+     * noi dung doan - tai lieu la cua creator, nguoi mua khong duoc doc nguyen van qua duong nay.
+     */
+    public static String citations(List<RetrievedChunk> chunks) {
+        if (chunks == null || chunks.isEmpty()) {
+            return "Không tìm thấy đoạn tài liệu liên quan.";
+        }
+        StringBuilder sb = new StringBuilder("Các đoạn tài liệu liên quan tìm được:");
+        for (RetrievedChunk chunk : chunks) {
+            sb.append("\n- ").append(attribute(chunk.getSourceFile()))
+                    .append(", đoạn ").append(chunk.getChunkIndex());
+        }
+        return sb.toString();
+    }
 }
+

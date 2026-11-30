@@ -77,7 +77,7 @@ public class AgentRagConfigService {
             throw new InvalidRagConfigException("chunking.method must be one of "
                     + RagConfigOptions.CHUNKING_METHODS.stream().sorted().toList());
         }
-        Map<String, Object> params = normalizeParams(request.chunking().params());
+        Map<String, Object> params = normalizeParams(method, request.chunking().params());
 
         int topK = request.topK() == null ? RagConfigOptions.TOP_K_DEFAULT : request.topK();
         if (topK < RagConfigOptions.TOP_K_MIN || topK > RagConfigOptions.TOP_K_MAX) {
@@ -89,21 +89,42 @@ public class AgentRagConfigService {
                 normalizePipeline(request.pipeline()));
     }
 
-    private static Map<String, Object> normalizeParams(Map<String, Object> raw) {
+    private static Map<String, Object> normalizeParams(String method, Map<String, Object> raw) {
         Map<String, Object> params = raw == null ? new LinkedHashMap<>() : new LinkedHashMap<>(raw);
         if (params.size() > RagConfigOptions.MAX_PARAMS) {
             throw new InvalidRagConfigException("chunking.params has too many keys");
         }
+        Set<String> allowed = RagConfigOptions.CHUNKING_PARAMS.get(method);
+        for (String key : params.keySet()) {
+            if (!allowed.contains(key)) {
+                throw new InvalidRagConfigException("chunking.params." + key + " is not supported by method '"
+                        + method + "', allowed: " + allowed.stream().sorted().toList());
+            }
+        }
         Integer chunkSize = intParam(params, "chunk_size");
         Integer overlap = intParam(params, "overlap");
+        Integer minSize = intParam(params, "min_size");
+        Integer buffer = intParam(params, "buffer");
         if (chunkSize != null
                 && (chunkSize < RagConfigOptions.CHUNK_SIZE_MIN || chunkSize > RagConfigOptions.CHUNK_SIZE_MAX)) {
             throw new InvalidRagConfigException("chunking.params.chunk_size must be between "
                     + RagConfigOptions.CHUNK_SIZE_MIN + " and " + RagConfigOptions.CHUNK_SIZE_MAX);
         }
-        if (overlap != null && (overlap < 0 || (chunkSize != null && overlap >= chunkSize))) {
+        // ai-service (chunking._validate_size_overlap) tu choi overlap >= size/2.
+        if (overlap != null && (overlap < 0 || (chunkSize != null && overlap >= chunkSize / 2))) {
             throw new InvalidRagConfigException(
-                    "chunking.params.overlap must be >= 0 and smaller than chunk_size");
+                    "chunking.params.overlap must be >= 0 and smaller than half of chunk_size");
+        }
+        if (minSize != null && (minSize < 0 || (chunkSize != null && minSize > chunkSize))) {
+            throw new InvalidRagConfigException(
+                    "chunking.params.min_size must be >= 0 and not larger than chunk_size");
+        }
+        if (buffer != null && (buffer < 0 || buffer > 5)) {
+            throw new InvalidRagConfigException("chunking.params.buffer must be between 0 and 5");
+        }
+        Object percentile = params.get("breakpoint_percentile");
+        if (percentile != null && !(percentile instanceof Number n && n.doubleValue() > 0 && n.doubleValue() < 100)) {
+            throw new InvalidRagConfigException("chunking.params.breakpoint_percentile must be a number in (0, 100)");
         }
         return params;
     }
@@ -133,6 +154,9 @@ public class AgentRagConfigService {
                 }
                 enabled.put(step.step(), step.enabled());
             }
+        }
+        if (enabled.get("build_context") && !enabled.get("retrieve")) {
+            throw new InvalidRagConfigException("pipeline step build_context needs retrieve to be enabled");
         }
         List<RagConfig.PipelineStep> pipeline = new ArrayList<>();
         for (String step : RagConfigOptions.PIPELINE_STEPS) {

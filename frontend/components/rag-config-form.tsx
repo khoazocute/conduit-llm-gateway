@@ -6,6 +6,7 @@ import {
   CHUNKING_METHODS,
   PIPELINE_STEPS,
   type ChunkingMethod,
+  type ChunkingParams,
   type KbType,
   type PipelineStepName,
   type RagConfig,
@@ -67,6 +68,8 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
       .catch(() => setMessage({ kind: "error", text: "Could not load RAG config." }));
   }, [agentId, token]);
 
+  const usesOverlap = method !== "semantic";
+
   function errorText(err: unknown, fallback: string) {
     return err instanceof ApiClientError ? err.apiError.message : fallback;
   }
@@ -75,9 +78,10 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
     e.preventDefault();
     setSaving(true);
     setMessage(null);
-    const params: { chunk_size?: number; overlap?: number } = {};
+    const params: ChunkingParams = {};
     if (chunkSize !== "") params.chunk_size = Number(chunkSize);
-    if (overlap !== "") params.overlap = Number(overlap);
+    // Semantic chunking has no overlap (the backend rejects it).
+    if (usesOverlap && overlap !== "") params.overlap = Number(overlap);
     try {
       const res = await apiFetch<RagConfigResponse>(`/agents/${agentId}/rag-config`, {
         method: "PUT",
@@ -124,7 +128,9 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
         <span className={`badge ${enabled ? "badge-accent" : ""}`}>{enabled ? "enabled" : "off"}</span>
       </div>
       <p className="faint" style={{ fontSize: "var(--t-2)", margin: 0 }}>
-        Can be changed in any status. Documents already uploaded are not re-chunked automatically.
+        Can be changed in any status. Documents already uploaded are NOT re-chunked or re-indexed
+        automatically: after changing the chunking method or the knowledge base type, upload the
+        documents again.
       </p>
 
       <div>
@@ -165,7 +171,15 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
         </div>
         <div>
           <div className="label">Overlap</div>
-          <input className="input" type="number" min={0} value={overlap} onChange={(e) => setOverlap(e.target.value)} />
+          <input
+            className="input"
+            type="number"
+            min={0}
+            value={usesOverlap ? overlap : ""}
+            disabled={!usesOverlap}
+            placeholder={usesOverlap ? "" : "n/a"}
+            onChange={(e) => setOverlap(e.target.value)}
+          />
         </div>
         <div>
           <div className="label">Top-k</div>
@@ -180,6 +194,11 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
 
       <div>
         <div className="label">Pipeline (runs in this order)</div>
+        <p className="faint" style={{ fontSize: "var(--t-1)", margin: "0 0 6px" }}>
+          Turning off &ldquo;Call LLM&rdquo; makes the chat only list the sources found (no answer, no credit charged).
+          &ldquo;Analyze question&rdquo; rewrites the question into a search query (one extra gpt-4o-mini call, logged, not
+          charged to the user).
+        </p>
         <div className="stack-sm">
           {PIPELINE_STEPS.map((step, i) => (
             <label key={step} className="row" style={{ cursor: "pointer" }}>

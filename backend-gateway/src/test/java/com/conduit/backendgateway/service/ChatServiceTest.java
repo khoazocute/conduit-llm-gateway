@@ -70,6 +70,9 @@ class ChatServiceTest {
     private final AgentRepository agentRepository = mock(AgentRepository.class);
     // Mac dinh mock tra null = agent khong co tai lieu RAG -> request nhu truoc 57b.
     private final KnowledgeRetrievalService knowledgeRetrievalService = mock(KnowledgeRetrievalService.class);
+    // RagPipeline THAT (agent khong co rag_config -> duong cu): chi mock phan truy hoi phia duoi.
+    private final RagPipeline ragPipeline = new RagPipeline(
+            knowledgeRetrievalService, mock(GraphRetrievalService.class), mock(com.conduit.backendgateway.rag.AiServiceClient.class));
     private final Agent agent = new Agent();
 
     private ChatService chatService;
@@ -114,7 +117,7 @@ class ChatServiceTest {
     private ChatService newChatService(ChatService self) {
         return new ChatService(conversationService, messageRepository, proxyChatClient, creditService,
                 modelPricingRepository, usageLogRepository, routingDecisionRepository, properties,
-                agentRepository, knowledgeRetrievalService, self);
+                agentRepository, ragPipeline, self);
     }
 
     @Test
@@ -253,6 +256,34 @@ class ChatServiceTest {
         ArgumentCaptor<Message> saved = ArgumentCaptor.forClass(Message.class);
         verify(messageRepository, org.mockito.Mockito.atLeastOnce()).saveAndFlush(saved.capture());
         assertThat(saved.getAllValues()).extracting(Message::getContent).doesNotContain("CONTEXT");
+    }
+
+    @Test
+    void pipelineWithCallLlmOffAnswersWithSourcesOnlyAndNeverCallsTheProviderOrCharges() {
+        // TASK-80: tat buoc call_llm -> khong goi nha cung cap, khong tru credit, khong ghi usage_logs;
+        // cau tra loi chi liet ke NGUON (ten file, so doan), khong lo noi dung tai lieu cua creator.
+        agent.setRagConfig(new com.conduit.backendgateway.domain.rag.RagConfig(
+                com.conduit.backendgateway.domain.rag.KbType.vector,
+                new com.conduit.backendgateway.domain.rag.RagConfig.Chunking("fixed", Map.of()), 5,
+                List.of(new com.conduit.backendgateway.domain.rag.RagConfig.PipelineStep("call_llm", false))));
+        com.conduit.backendgateway.repository.KnowledgeBaseRepository.RetrievedChunk hit =
+                mock(com.conduit.backendgateway.repository.KnowledgeBaseRepository.RetrievedChunk.class);
+        when(hit.getSourceFile()).thenReturn("chinh-sach.txt");
+        when(hit.getChunkIndex()).thenReturn(2);
+        when(hit.getChunkText()).thenReturn("NOI DUNG RIENG CUA CREATOR");
+        when(knowledgeRetrievalService.retrieve(agent.getId(), "hello", 5)).thenReturn(List.of(hit));
+
+        chatService.sendMessage(CONVERSATION, USER, "hello", emitter);
+
+        verify(proxyChatClient, never()).complete(any(), any());
+        org.mockito.Mockito.verifyNoInteractions(creditService, usageLogRepository, routingDecisionRepository);
+        assertThat(emitter.events).anyMatch(e -> e.contains("chinh-sach.txt") && e.contains("đoạn 2"));
+        assertThat(emitter.events).noneMatch(e -> e.contains("NOI DUNG RIENG CUA CREATOR"));
+        ArgumentCaptor<Message> saved = ArgumentCaptor.forClass(Message.class);
+        verify(messageRepository, org.mockito.Mockito.atLeastOnce()).saveAndFlush(saved.capture());
+        assertThat(saved.getAllValues()).anyMatch(m -> m.getRole() == MessageRole.assistant
+                && m.getCreditCharged() != null && m.getCreditCharged() == 0
+                && "retrieval-only".equals(m.getModelUsed()));
     }
 
     @Test

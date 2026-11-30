@@ -187,8 +187,8 @@ export interface PurchasedAgentListResponse {
 /** TASK-79 (Flyway V4): RAG config of an agent. Must match backend RagConfigOptions. */
 export type KbType = "vector" | "graph";
 
-/** Provisional names - must equal the strings the ai-service chunker accepts. */
-export const CHUNKING_METHODS = ["fixed", "recursive", "sentence", "semantic"] as const;
+/** Must equal the strings the ai-service chunker accepts (chunking.METHOD_PARAMS). */
+export const CHUNKING_METHODS = ["fixed", "recursive", "structure", "semantic"] as const;
 export type ChunkingMethod = (typeof CHUNKING_METHODS)[number];
 
 /** Linear pipeline steps (TASK-80), in execution order. */
@@ -200,9 +200,18 @@ export interface RagPipelineStep {
   enabled: boolean;
 }
 
+/** Params per method (backend RagConfigOptions.CHUNKING_PARAMS): semantic has no overlap. */
+export interface ChunkingParams {
+  chunk_size?: number;
+  overlap?: number;
+  min_size?: number;
+  buffer?: number;
+  breakpoint_percentile?: number;
+}
+
 export interface RagConfig {
   kb_type: KbType;
-  chunking: { method: ChunkingMethod; params: { chunk_size?: number; overlap?: number } };
+  chunking: { method: ChunkingMethod; params: ChunkingParams };
   top_k: number;
   pipeline: RagPipelineStep[];
 }

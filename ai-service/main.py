@@ -7,6 +7,7 @@ from fastapi import Body, FastAPI, File, Form, Header, HTTPException, UploadFile
 
 from chunking import DEFAULT_METHOD, Chunk, chunk
 from ingest import DocumentError, EmbeddingError, embed, extract_text
+from query_analysis import QueryAnalysisError, rewrite_query
 
 logger = logging.getLogger("ai-service")
 
@@ -122,6 +123,29 @@ def embed_query(
     text = " ".join(text.split())[: _int_setting("MAX_QUERY_CHARS", 2000)]
     model, vectors, prompt_tokens = _embed([text])
     return {"model": model, "prompt_tokens": prompt_tokens, "embedding": vectors[0]}
+
+
+@app.post("/analyze-query")
+def analyze_query(
+    payload: dict = Body(...),
+    x_internal_token: str | None = Header(default=None),
+) -> dict:
+    """TASK-80: viết lại câu hỏi chat thành truy vấn tìm kiếm (bước analyze_query của pipeline RAG).
+    Chỉ backend gọi. Token chỉ được trả về để backend ghi log chi phí, không trừ credit người dùng."""
+    _require_internal_token(x_internal_token)
+    text = payload.get("text")
+    if not isinstance(text, str) or not text.strip():
+        raise HTTPException(status_code=422, detail="Field 'text' must be a non-empty string")
+    try:
+        return rewrite_query(
+            text,
+            base_url=_setting("LITELLM_BASE_URL", "http://localhost:4000/v1"),
+            api_key=_setting("LITELLM_MASTER_KEY", "sk-1234"),
+            model=_setting("ANALYZE_QUERY_MODEL", "gpt-4o-mini"),
+        )
+    except QueryAnalysisError as exc:
+        logger.warning("Query analysis failed: %s", exc)
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
 @app.post("/chunk")

@@ -28,7 +28,17 @@ public class HttpAiServiceClient implements AiServiceClient {
 
     @Override
     public ChunkEmbeddingResult chunkAndEmbed(String fileName, byte[] data) {
+        return chunkAndEmbed(fileName, data, null, null);
+    }
+
+    @Override
+    public ChunkEmbeddingResult chunkAndEmbed(
+            String fileName, byte[] data, String method, Map<String, Object> params) {
         MultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
+        if (method != null) {
+            form.add("method", method);
+            form.add("params", toJson(params == null ? Map.of() : params));
+        }
         form.add("file", new ByteArrayResource(data) {
             @Override
             public String getFilename() {
@@ -42,6 +52,25 @@ public class HttpAiServiceClient implements AiServiceClient {
                 .body(form)
                 .retrieve()
                 .body(ChunkEmbeddingResult.class);
+    }
+
+    private static String toJson(Map<String, Object> params) {
+        try {
+            return new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(params);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalArgumentException("chunking params are not serialisable", e);
+        }
+    }
+
+    @Override
+    public QueryRewrite analyzeQuery(String text) {
+        return restClient.post()
+                .uri("/analyze-query")
+                .header("X-Internal-Token", token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("text", text))
+                .retrieve()
+                .body(QueryRewrite.class);
     }
 
     @Override

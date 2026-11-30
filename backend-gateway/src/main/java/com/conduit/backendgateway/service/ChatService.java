@@ -6,6 +6,7 @@ import com.conduit.backendgateway.adapter.ChatTurn;
 import com.conduit.backendgateway.adapter.ProxyChatClient;
 import com.conduit.backendgateway.adapter.ProxyChatException;
 import com.conduit.backendgateway.domain.Agent;
+import com.conduit.backendgateway.rag.ReferenceContext;
 import com.conduit.backendgateway.domain.Conversation;
 import com.conduit.backendgateway.domain.Message;
 import com.conduit.backendgateway.domain.ModelPricing;
@@ -55,7 +56,7 @@ public class ChatService {
     private final RoutingDecisionRepository routingDecisionRepository;
     private final ChatProxyProperties chatProxyProperties;
     private final AgentRepository agentRepository;
-    private final KnowledgeRetrievalService knowledgeRetrievalService;
+    private final RagPipeline ragPipeline;
     // Self-injection so @Transactional billing below goes through the Spring
     // AOP proxy (see CreditService for the same pattern/reasoning).
     private final ChatService self;
@@ -70,7 +71,7 @@ public class ChatService {
             RoutingDecisionRepository routingDecisionRepository,
             ChatProxyProperties chatProxyProperties,
             AgentRepository agentRepository,
-            KnowledgeRetrievalService knowledgeRetrievalService,
+            RagPipeline ragPipeline,
             @Lazy ChatService self) {
         this.conversationService = conversationService;
         this.messageRepository = messageRepository;
@@ -81,7 +82,7 @@ public class ChatService {
         this.routingDecisionRepository = routingDecisionRepository;
         this.chatProxyProperties = chatProxyProperties;
         this.agentRepository = agentRepository;
-        this.knowledgeRetrievalService = knowledgeRetrievalService;
+        this.ragPipeline = ragPipeline;
         this.self = self;
     }
 
@@ -113,14 +114,22 @@ public class ChatService {
         // TASK-66 (D8): instructions cua agent thanh luot "system" o DAU danh sach. Rong/NULL thi
         // request y het luc do thuc nghiem. Khong lam lech dinh tuyen Portkey: promptLength() chi
         // dem tin nhan user cuoi. instructions ton token moi luot va tinh vao credit nguoi dung.
-        String instructions = agentRepository.findById(conversation.getAgentId())
-                .map(Agent::getInstructions)
-                .orElse(null);
-        // TASK-57b (RAG): doan tai lieu cua DUNG agent cua hoi thoai, thanh luot "ngu canh tham khao"
-        // ngay truoc cau hoi. Agent khong co tai lieu -> null -> request y het truoc day.
-        String referenceContext = knowledgeRetrievalService.referenceContextFor(conversation.getAgentId(), content);
+        Agent agent = agentRepository.findById(conversation.getAgentId()).orElse(null);
+        String instructions = agent == null ? null : agent.getInstructions();
+        // TASK-57b/80 (RAG): doan tai lieu cua DUNG agent cua hoi thoai, thanh luot "ngu canh tham khao"
+        // ngay truoc cau hoi, theo pipeline cau hinh cua agent (RagPipeline). Agent khong co tai lieu
+        // hoac khong co rag_config -> khong them gi, request y het truoc day.
+        RagPipeline.Result rag = ragPipeline.run(
+                conversation.getAgentId(), agent == null ? null : agent.getRagConfig(), content);
+        if (!rag.callLlm()) {
+            // Pipeline tat buoc call_llm: khong goi nha cung cap -> khong co usage thuong nguon, khong
+            // tru credit, khong ghi usage_logs (CLAUDE.md muc 5). Chi tra nguon cac doan tim duoc.
+            Message retrievalOnly = recordRetrievalOnlyTurn(conversationId, ReferenceContext.citations(rag.chunks()));
+            emitSuccess(emitter, retrievalOnly.getContent(), retrievalOnly);
+            return;
+        }
         List<ChatTurn> turns = ChatTurn.withSystemPrompt(
-                instructions, ChatTurn.withReferenceContext(referenceContext, history));
+                instructions, ChatTurn.withReferenceContext(rag.referenceContext(), history));
 
         String model = chatProxyProperties.effectiveDefaultModel();
         RoutingProxy activeProxy = RoutingProxy.valueOf(chatProxyProperties.getActiveProxy());
@@ -376,6 +385,18 @@ public class ChatService {
             return LlmProvider.google;
         }
         return LlmProvider.openai;
+    }
+
+    // TASK-80: luot tra loi cua pipeline "chi truy hoi" (call_llm tat). credit_charged = 0.
+    private Message recordRetrievalOnlyTurn(UUID conversationId, String content) {
+        Message message = new Message();
+        message.setConversationId(conversationId);
+        message.setRole(MessageRole.assistant);
+        message.setContent(content);
+        message.setModelUsed("retrieval-only");
+        message.setCreditCharged(0);
+        message.setLatencyMs(0);
+        return messageRepository.saveAndFlush(message);
     }
 
     private void emitSuccess(SseEmitter emitter, String content, Message assistantMessage) {

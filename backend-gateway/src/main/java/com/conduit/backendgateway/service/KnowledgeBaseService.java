@@ -2,6 +2,7 @@ package com.conduit.backendgateway.service;
 
 import com.conduit.backendgateway.domain.Agent;
 import com.conduit.backendgateway.domain.KnowledgeBase;
+import com.conduit.backendgateway.domain.rag.RagConfig;
 import com.conduit.backendgateway.domain.enums.KbStatus;
 import com.conduit.backendgateway.dto.knowledgebase.KnowledgeBaseResponse;
 import com.conduit.backendgateway.exception.ForbiddenActionException;
@@ -74,7 +75,7 @@ public class KnowledgeBaseService {
     }
 
     public KnowledgeBaseResponse upload(UUID agentId, UUID currentUserId, MultipartFile file) {
-        requireOwnedAgent(agentId, currentUserId);
+        Agent ownedAgent = requireOwnedAgent(agentId, currentUserId);
 
         String fileName = cleanFileName(file.getOriginalFilename());
         String extension = extensionOf(fileName);
@@ -104,7 +105,15 @@ public class KnowledgeBaseService {
 
         UUID knowledgeBaseId = kb.getId();
         try {
-            executor.execute(() -> ingestionService.process(knowledgeBaseId, fileName, data));
+            // TASK-80: agent co rag_config thi chia doan theo cau hinh do; khong co thi nhu cu.
+            RagConfig ragConfig = ownedAgent.getRagConfig();
+            executor.execute(() -> {
+                if (ragConfig == null) {
+                    ingestionService.process(knowledgeBaseId, fileName, data);
+                } else {
+                    ingestionService.process(knowledgeBaseId, fileName, data, ragConfig.chunking());
+                }
+            });
         } catch (RejectedExecutionException e) {
             log.warn("Ingestion queue full, knowledge base marked failed: kb={}", knowledgeBaseId);
             ingestionService.markFailed(knowledgeBaseId);
@@ -120,12 +129,13 @@ public class KnowledgeBaseService {
                 .toList();
     }
 
-    private void requireOwnedAgent(UUID agentId, UUID currentUserId) {
+    private Agent requireOwnedAgent(UUID agentId, UUID currentUserId) {
         Agent agent = agentRepository.findById(agentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Agent not found"));
         if (!agent.getCreatorId().equals(currentUserId)) {
             throw new ForbiddenActionException("You do not own this agent");
         }
+        return agent;
     }
 
     // Chi giu ten file (bo duong dan trinh duyet co the gui kem), gioi han do dai cot.

@@ -3,7 +3,9 @@ package com.conduit.backendgateway.service;
 import com.conduit.backendgateway.domain.KnowledgeBase;
 import com.conduit.backendgateway.domain.enums.KbStatus;
 import com.conduit.backendgateway.rag.AiServiceClient;
+import com.conduit.backendgateway.domain.rag.RagConfig;
 import com.conduit.backendgateway.rag.ChunkEmbeddingResult;
+import com.conduit.backendgateway.rag.ChunkingParams;
 import com.conduit.backendgateway.repository.KnowledgeBaseRepository;
 import java.util.List;
 import java.util.UUID;
@@ -36,8 +38,16 @@ public class KnowledgeBaseIngestionService {
     }
 
     public void process(UUID knowledgeBaseId, String fileName, byte[] data) {
+        process(knowledgeBaseId, fileName, data, null);
+    }
+
+    // TASK-80: chia doan theo cau hinh RAG cua agent (chunking == null -> mac dinh cua ai-service).
+    public void process(UUID knowledgeBaseId, String fileName, byte[] data, RagConfig.Chunking chunking) {
         try {
-            ChunkEmbeddingResult result = aiServiceClient.chunkAndEmbed(fileName, data);
+            ChunkEmbeddingResult result = chunking == null
+                    ? aiServiceClient.chunkAndEmbed(fileName, data)
+                    : aiServiceClient.chunkAndEmbed(fileName, data, chunking.method(),
+                            ChunkingParams.forAiService(chunking.method(), chunking.params()));
             List<ChunkEmbeddingResult.Chunk> chunks = validate(result);
             // Ghi het cac doan va doi trang thai trong MOT transaction: hoac du doan + ready,
             // hoac khong co doan nao.

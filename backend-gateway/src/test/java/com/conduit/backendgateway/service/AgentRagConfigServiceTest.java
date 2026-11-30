@@ -66,8 +66,10 @@ class AgentRagConfigServiceTest {
 
     private static RagConfigRequest request(String kbType, String method, Integer topK,
             List<RagConfigRequest.PipelineStep> pipeline) {
-        return new RagConfigRequest(kbType,
-                new RagConfigRequest.Chunking(method, Map.of("chunk_size", 800, "overlap", 100)), topK, pipeline);
+        // semantic khong co overlap (ai-service chunking.METHOD_PARAMS).
+        Map<String, Object> params = method.equals("semantic")
+                ? Map.of("chunk_size", 800) : Map.of("chunk_size", 800, "overlap", 100);
+        return new RagConfigRequest(kbType, new RagConfigRequest.Chunking(method, params), topK, pipeline);
     }
 
     @Test
@@ -169,5 +171,56 @@ class AgentRagConfigServiceTest {
                 new RagConfigRequest.Chunking("fixed", Map.of("chunk_size", "big")), 5, null);
         assertThatThrownBy(() -> AgentRagConfigService.normalize(notInt))
                 .isInstanceOf(InvalidRagConfigException.class).hasMessageContaining("integer");
+    }
+
+    @Test
+    void overlapMustBeBelowHalfOfChunkSize_likeAiService() {
+        RagConfigRequest half = new RagConfigRequest("vector",
+                new RagConfigRequest.Chunking("fixed", Map.of("chunk_size", 500, "overlap", 250)), 5, null);
+        assertThatThrownBy(() -> AgentRagConfigService.normalize(half))
+                .isInstanceOf(InvalidRagConfigException.class).hasMessageContaining("half");
+
+        RagConfigRequest ok = new RagConfigRequest("vector",
+                new RagConfigRequest.Chunking("fixed", Map.of("chunk_size", 500, "overlap", 249)), 5, null);
+        assertThat(AgentRagConfigService.normalize(ok).chunking().params()).containsEntry("overlap", 249);
+    }
+
+    @Test
+    void paramsNotSupportedByTheMethodAreRejected() {
+        RagConfigRequest semanticOverlap = new RagConfigRequest("vector",
+                new RagConfigRequest.Chunking("semantic", Map.of("overlap", 100)), 5, null);
+        assertThatThrownBy(() -> AgentRagConfigService.normalize(semanticOverlap))
+                .isInstanceOf(InvalidRagConfigException.class).hasMessageContaining("not supported");
+
+        RagConfigRequest unknown = new RagConfigRequest("vector",
+                new RagConfigRequest.Chunking("fixed", Map.of("foo", 1)), 5, null);
+        assertThatThrownBy(() -> AgentRagConfigService.normalize(unknown))
+                .isInstanceOf(InvalidRagConfigException.class).hasMessageContaining("foo");
+    }
+
+    @Test
+    void nativeParamsOfStructureAndSemanticAreAccepted() {
+        RagConfigRequest structure = new RagConfigRequest("vector",
+                new RagConfigRequest.Chunking("structure", Map.of("chunk_size", 800, "min_size", 200)), 5, null);
+        assertThat(AgentRagConfigService.normalize(structure).chunking().params()).containsEntry("min_size", 200);
+
+        RagConfigRequest semantic = new RagConfigRequest("vector",
+                new RagConfigRequest.Chunking("semantic", Map.of("breakpoint_percentile", 90, "buffer", 1)), 5, null);
+        assertThat(AgentRagConfigService.normalize(semantic).chunking().params())
+                .containsEntry("breakpoint_percentile", 90);
+    }
+
+    @Test
+    void buildContextNeedsRetrieve() {
+        RagConfigRequest bad = request("vector", "fixed", 5,
+                List.of(new RagConfigRequest.PipelineStep("retrieve", false)));
+        assertThatThrownBy(() -> AgentRagConfigService.normalize(bad))
+                .isInstanceOf(InvalidRagConfigException.class).hasMessageContaining("build_context");
+
+        RagConfigRequest retrievalOnly = request("vector", "fixed", 5, List.of(
+                new RagConfigRequest.PipelineStep("build_context", false),
+                new RagConfigRequest.PipelineStep("call_llm", false)));
+        assertThat(AgentRagConfigService.normalize(retrievalOnly).pipeline())
+                .extracting(RagConfig.PipelineStep::enabled).containsExactly(false, true, false, false);
     }
 }

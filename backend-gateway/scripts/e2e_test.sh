@@ -310,6 +310,20 @@ RESP=$(http PUT "$RAG_URL" '{"kb_type":"vector"}' -H "Authorization: Bearer $CRE
 split_body_code "$RESP"
 check "RAG: thieu chunking -> 400" "400" "$CODE" "$BODY"
 
+# TASK-80: ten phuong phap khop ai-service, tham so theo phuong phap, rang buoc pipeline
+RESP=$(http PUT "$RAG_URL" '{"kb_type":"vector","chunking":{"method":"sentence"}}' -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+check "RAG: chunking.method 'sentence' (cu, khong con) -> 400" "400" "$CODE" "$BODY"
+RESP=$(http PUT "$RAG_URL" '{"kb_type":"vector","chunking":{"method":"semantic","params":{"overlap":100}}}' -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+check "RAG: semantic khong co overlap -> 400" "400" "$CODE" "$BODY"
+RESP=$(http PUT "$RAG_URL" '{"kb_type":"vector","chunking":{"method":"fixed"},"pipeline":[{"step":"retrieve","enabled":false}]}' -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+check "RAG: build_context bat ma retrieve tat -> 400" "400" "$CODE" "$BODY"
+RESP=$(http PUT "$RAG_URL" '{"kb_type":"vector","chunking":{"method":"structure","params":{"chunk_size":800,"min_size":200}},"pipeline":[{"step":"call_llm","enabled":false}]}' -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+check "RAG: structure + chi truy hoi (call_llm tat) -> 200" "200" "$CODE" "$BODY"
+
 RESP=$(curl -s -w "\n%{http_code}" "$BASE/agents/$AGENT_ID")
 split_body_code "$RESP"
 echo "$BODY" | grep -q 'rag_config\|kb_type' && check "RAG: GET /agents/{id} cong khai khong lo rag_config" "absent" "present" "$BODY" || check "RAG: GET /agents/{id} cong khai khong lo rag_config" "absent" "absent" ""
