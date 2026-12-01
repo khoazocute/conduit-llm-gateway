@@ -63,7 +63,7 @@ CONFIGS = {
     "semantic_p95": ("semantic", {"breakpoint_percentile": 95, "buffer": 1, "min_size": 200, "max_size": 1000}, "extra"),
 }
 SIMPLICITY = ["fixed", "recursive", "structure", "semantic"]  # luật 2: hòa thì chọn cách đứng trước
-DATASETS = ["qasper", "conditionalqa", "nq", "viquad"]
+DATASETS = ["qasper", "conditionalqa", "nq", "mlqa"]  # mlqa thay viquad: đăng ký bổ sung 02/12 (log-khoa.md)
 
 
 # ---------------------------------------------------------------------------------------------

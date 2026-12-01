@@ -144,6 +144,24 @@ Chung cho cả 3 phần:
   thì lấy vị trí gần vị trí gốc nhất; không tìm thấy → loại câu hỏi (báo số lượng).
 - **Phương án dự phòng (chốt trước):** nếu không tải được UIT-ViQuAD 1.0 từ trang chính thức của UIT trong 3 ngày,
   dùng các câu **có đáp án** của UIT-ViQuAD 2.0 (VLSP 2021). Ghi rõ đã dùng bản nào.
+- **Đăng ký bổ sung 02/12 (trước khi có kết quả thật nào): thay UIT-ViQuAD bằng MLQA tiếng Việt.**
+  - *Lý do:*
+    - ViQuAD 1.0 phải ký thỏa thuận với tác giả và chưa có trả lời.
+    - Bản ViQuAD 2.0 tìm được (`train_formatted.json`) **không xác minh được nguồn**, nên không dùng.
+  - *Bộ thay thế:* MLQA (Lewis và cộng sự, ACL 2020; nằm trong bộ chuẩn XTREME).
+    - Nguồn chính thức: `https://dl.fbaipublicfiles.com/MLQA/MLQA_V1.zip`.
+    - Giấy phép: CC BY-SA 3.0.
+    - File dùng: `test-context-vi-question-vi.json`, gồm 5.495 câu.
+    - Văn bản là Wikipedia tiếng Việt. Câu hỏi do người dịch từ tiếng Anh, **không phải người Việt tự đặt** — đây là hạn chế phải ghi khi báo cáo.
+  - *Cách dựng tài liệu:* giống cách đã đăng ký cho ViQuAD.
+    - Các đoạn của cùng một bài nối bằng dòng trống, không có tiêu đề.
+    - Bằng chứng là khoảng đáp án.
+  - *Lọc tài liệu:* **chỉ giữ bài dài ≥ 3.000 ký tự** (đo sau `normalize`, tức ≥ 3 lần size 1000).
+    - Lý do: trung vị độ dài một bài MLQA chỉ khoảng 790 ký tự. Bài ngắn hơn 1000 ký tự cho ra đúng 1 đoạn với mọi phương án, nên kết quả hòa giả tạo.
+    - Kết quả lọc: 3.319 câu bị loại, còn 2.176 câu hợp lệ. Lấy mẫu 200 câu (seed 42) trên 139 tài liệu, trung vị 7.119 ký tự.
+    - Lưu ý: các đoạn trong một bài MLQA **không liền nhau** (MLQA chỉ lấy câu có bản song ngữ), nên văn bản ghép lại thiếu mạch. `semantic` có thể bị thiệt — ghi khi báo cáo.
+  - *Giả thuyết:* H4 áp cho MLQA thay ViQuAD. Luật chọn, chỉ số và tham số giữ nguyên.
+  - *Chi phí ước tính (chế độ count):* 4.358.254 token, khoảng $0,087. Con số này cao hơn ước tính ~$0,03 cho ViQuAD vì tiếng Việt tốn nhiều token. Tổng TASK-76 + index vẫn dưới $1.
 
 **Mô phỏng một agent:** mỗi câu hỏi được tìm trong tập đoạn của **10 tài liệu**: tài liệu của chính câu hỏi + 9
 tài liệu khác cùng bộ (chọn ngẫu nhiên, seed 42), giống một agent có 10 file. Truy hồi chính xác (quét toàn bộ,

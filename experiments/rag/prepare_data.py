@@ -230,7 +230,48 @@ def load_nq():
     return docs, questions, dropped, total, files
 
 
-LOADERS = {"qasper": load_qasper, "conditionalqa": load_conditionalqa, "nq": load_nq}
+MLQA_MIN_DOC_CHARS = 3000  # đăng ký 02/12: >= 3 lần size 1000, để các cách chunking có chỗ khác nhau
+
+
+def load_mlqa():
+    """MLQA (ACL 2020), ngữ cảnh + câu hỏi tiếng Việt, tập test. Thay UIT-ViQuAD (đăng ký bổ sung 02/12)."""
+    path = RAW / "mlqa" / "MLQA_V1" / "test" / "test-context-vi-question-vi.json"
+    data = json.loads(path.read_text(encoding="utf-8"))["data"]
+    docs, questions, dropped, total = {}, [], {}, 0
+
+    def drop(reason, n=1):
+        dropped[reason] = dropped.get(reason, 0) + n
+
+    for art in data:
+        # Các đoạn của cùng một bài nối bằng dòng trống, không có tiêu đề (giống cách đã đăng ký cho ViQuAD).
+        offsets, raw_parts, pos = [], [], 0
+        for p in art["paragraphs"]:
+            offsets.append(pos)
+            raw_parts.append(p["context"])
+            pos += len(p["context"]) + 2
+        raw_text = "\n\n".join(raw_parts)
+        text = normalize(raw_text)
+        n_q = sum(len(p["qas"]) for p in art["paragraphs"])
+        total += n_q
+        if len(text) < MLQA_MIN_DOC_CHARS:
+            drop("doc_shorter_than_3000_chars", n_q)
+            continue
+        doc_id = art["title"]
+        docs[doc_id] = text
+        for off, p in zip(offsets, art["paragraphs"]):
+            for qa in p["qas"]:
+                ans = qa["answers"][0]
+                hint = len(normalize(raw_text[: off + ans["answer_start"]]))
+                span = locate(text, ans["text"], hint)
+                if span is None:
+                    drop("evidence_not_found")
+                    continue
+                questions.append({"qid": qa["id"], "doc_id": doc_id, "question": qa["question"],
+                                  "evidence": [{"start": span[0], "end": span[1]}]})
+    return docs, questions, dropped, total, [path]
+
+
+LOADERS = {"qasper": load_qasper, "conditionalqa": load_conditionalqa, "nq": load_nq, "mlqa": load_mlqa}
 
 
 def sample_and_pool(questions: list[dict]) -> list[dict]:

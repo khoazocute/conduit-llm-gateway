@@ -4,7 +4,7 @@
 cho TASK-81, Qasper giấy phép CC BY 4.0). Tải đúng các file dưới đây rồi chạy:
 
 ```bash
-experiments/rag/.venv/Scripts/python -I experiments/rag/prepare_data.py qasper conditionalqa nq
+experiments/rag/.venv/Scripts/python -I experiments/rag/prepare_data.py qasper conditionalqa nq mlqa
 ```
 
 Kiểm mã SHA-256 trước khi dùng: khác mã = khác dữ liệu so với lần chạy đã báo cáo.
@@ -15,7 +15,8 @@ Kiểm mã SHA-256 trước khi dùng: khác mã = khác dữ liệu so với l�
 | ConditionalQA (ACL 2022) | `https://raw.githubusercontent.com/haitian-sun/ConditionalQA/master/v1_0/{dev,documents}.json` | `dev.json`, `documents.json` | `a06cfe3e…71bb`… xem `prepared/conditionalqa/report.json` | theo repo tác giả |
 | Natural Questions (TACL 2019) | Hugging Face `google-research-datasets/natural_questions`, `default/validation-0000{0..6}-of-00007.parquet` (kho `storage.googleapis.com` cũ trả 403) | 7 file parquet | xem `prepared/nq/report.json` | CC BY-SA 3.0 |
 | BEIR-FiQA (NeurIPS 2021 D&B) | `https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets/fiqa.zip` | giải nén ra `fiqa/` | `32c7df99…ad02` (zip) | theo BEIR |
-| UIT-ViQuAD 1.0 (COLING 2020) | Phải email tác giả (kietnv@uit.edu.vn) ký thỏa thuận sử dụng; dự phòng đã đăng ký: UIT-ViQuAD 2.0 (câu có đáp án) | — | — | chỉ dùng cho nghiên cứu |
+| MLQA, tiếng Việt (ACL 2020) — thay UIT-ViQuAD từ 02/12 | `https://dl.fbaipublicfiles.com/MLQA/MLQA_V1.zip` | giải nén `MLQA_V1/test/test-context-vi-question-vi.json` vào `raw/mlqa/` | `4783e233…c098` (json), `246e8089…2baac8` (zip) | CC BY-SA 3.0 |
+| ~~UIT-ViQuAD 1.0 (COLING 2020)~~ | Không dùng: phải ký thỏa thuận với tác giả; bản 2.0 tìm được không xác minh được nguồn (log-khoa.md, đăng ký bổ sung 02/12) | — | — | — |
 
 Mã băm đầy đủ của mọi file nằm trong `prepared/<bộ>/report.json` (trường `source_sha256`) sau khi chạy
 `prepare_data.py`, và được chép vào `docs/tasks/2026-11-16/log-khoa.md`.
