@@ -142,7 +142,7 @@ RECURSIVE_SEPARATORS: tuple[str, ...] = ("\n\n", "\n", ". ", "? ", "! ", " ")
 def _recursive_spans(
     text: str, start: int, end: int, size: int, overlap: int, separators: tuple[str, ...]
 ) -> list[tuple[int, int]]:
-    """Thuật toán của LangChain `RecursiveCharacterTextSplitter._split_text`, giữ vị trí ký tự.
+    """Theo thuật toán LangChain `RecursiveCharacterTextSplitter._split_text` (gần giống), giữ vị trí ký tự.
 
     1. Chọn dấu tách THÔ NHẤT có mặt trong khoảng, tách thành các mảnh cùng cấp.
     2. Mảnh vừa `size` -> để dành; các mảnh để dành LIỀN NHAU được gộp lại (`_merge_spans`).
@@ -200,7 +200,7 @@ def chunk_recursive(
     overlap: int = 150,
     separators: tuple[str, ...] = RECURSIVE_SEPARATORS,
 ) -> list[Chunk]:
-    """Level 2 (Kamradt) = thuật toán `RecursiveCharacterTextSplitter` của LangChain (`_recursive_spans`).
+    """Level 2 (Kamradt), gần giống `RecursiveCharacterTextSplitter` của LangChain (`_recursive_spans`).
 
     Tách bằng dấu tách thô nhất (đoạn văn), gộp các mảnh liền nhau cùng cấp cho gần `size`; chỉ mảnh
     nào quá dài mới bị tách tiếp bằng dấu mịn hơn (dòng -> câu -> từ), và được cắt RIÊNG.
@@ -532,6 +532,25 @@ DEFAULT_METHOD = "fixed"
 # Trần độ dài đoạn: text-embedding-3-small nhận tối đa 8.191 token mỗi đầu vào; 8.000 ký tự an toàn
 # cả với tiếng Việt (nhiều token hơn trên mỗi ký tự so với tiếng Anh).
 MAX_CHUNK_CHARS = 8000
+# Mặc định của chữ ký các hàm chunk_*.
+DEFAULT_OVERLAP = 150
+DEFAULT_MIN_SIZE = 200
+
+
+def _scale_defaults(method: str, params: dict) -> None:
+    """Người dùng chỉ đặt kích thước đoạn thì `overlap` / `min_size` MẶC ĐỊNH co theo cho hợp lệ.
+
+    Không có bước này, `size` = 200 (không gửi overlap) bị từ chối vì overlap mặc định 150 >= 200/2,
+    và `size` = 150 với structure/semantic bị từ chối vì min_size mặc định 200 > 150 — dù form cấu hình
+    cho phép kích thước từ 100. Giá trị người dùng GỬI TƯỜNG MINH thì giữ nguyên và vẫn được kiểm chặt.
+    """
+    limit = params.get("max_size" if method == "semantic" else "size")
+    if limit is None:
+        return
+    if "overlap" in METHOD_PARAMS[method] and "overlap" not in params:
+        params["overlap"] = min(DEFAULT_OVERLAP, max(0, limit // 2 - 1))
+    if "min_size" in METHOD_PARAMS[method] and "min_size" not in params:
+        params["min_size"] = min(DEFAULT_MIN_SIZE, limit)
 
 
 def chunk(
@@ -561,6 +580,7 @@ def chunk(
     for name in ("size", "max_size"):
         if params.get(name, 0) > MAX_CHUNK_CHARS:
             raise ValueError(f"Parameter '{name}' must be <= {MAX_CHUNK_CHARS}")
+    _scale_defaults(method, params)
 
     if method == "fixed":
         return chunk_fixed(text, **params)

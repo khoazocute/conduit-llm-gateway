@@ -58,6 +58,34 @@ class ChunkDispatchTest(unittest.TestCase):
     def test_integral_float_is_accepted(self):
         self.assertTrue(chunk(DOC, "fixed", {"size": 300.0, "overlap": 50}))
 
+    def test_defaults_scale_down_when_only_size_is_given(self):
+        # Form của backend cho chunk_size từ 100: chỉ gửi kích thước thì overlap/min_size mặc định
+        # phải co theo, không được làm hỏng lúc nạp tài liệu.
+        embed_fn = lambda texts: fake_embed(texts)[0]  # noqa: E731
+        cases = [("fixed", {"size": 200}, 200), ("recursive", {"size": 100}, 100),
+                 ("structure", {"size": 150, "overlap": 0}, 150), ("structure", {"size": 120}, 120),
+                 ("semantic", {"max_size": 150}, 150)]
+        for method, params, limit in cases:
+            with self.subTest(method=method, params=params):
+                chunks = chunk(DOC, method, params, embed_fn=embed_fn)
+                self.assertTrue(chunks)
+                self.assertTrue(all(len(c.text) <= limit for c in chunks))
+
+    def test_scaled_defaults_values_and_untouched_defaults(self):
+        from chunking import _scale_defaults
+        p = {"size": 200}
+        _scale_defaults("fixed", p)
+        self.assertEqual(p, {"size": 200, "overlap": 99})
+        p = {"size": 1000}
+        _scale_defaults("structure", p)
+        self.assertEqual(p, {"size": 1000, "overlap": 150, "min_size": 200})  # kích thước lớn: giữ mặc định
+        p = {}
+        _scale_defaults("recursive", p)
+        self.assertEqual(p, {})  # không gửi kích thước: không đụng gì
+        p = {"size": 200, "overlap": 30}
+        _scale_defaults("fixed", p)
+        self.assertEqual(p["overlap"], 30)  # giá trị tường minh giữ nguyên
+
     def test_rejected_inputs(self):
         cases = [
             ("agentic", {}),                               # phương pháp không có
