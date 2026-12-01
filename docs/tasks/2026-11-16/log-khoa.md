@@ -264,3 +264,53 @@ vị trí bằng chứng) vào `experiments/rag/data/task81_qasper.jsonl`.
 - "Agent 10 tài liệu" là mô phỏng; agent thật có thể có số tài liệu khác.
 - Tiếng Việt chỉ có một bộ (Wikipedia, không cấu trúc); chưa có bộ tiếng Việt có cấu trúc (quy chế, văn bản luật)
   đăng ở hội nghị có phản biện.
+
+---
+
+## 02/12: chuẩn bị dữ liệu + đếm token (CHƯA gọi API có phí)
+
+Bản đăng ký đã khóa ở commit `f870a43` (push 01/12). Dưới đây là kết quả chuẩn bị dữ liệu và các **điểm làm rõ** chốt
+**trước khi gọi API** (không đổi điều đã đăng ký, chỉ ghi rõ chỗ bản đăng ký chưa nói).
+
+**Dữ liệu** (nguồn, giấy phép, SHA-256: `experiments/rag/data/README.md`; script: `experiments/rag/prepare_data.py`)
+
+| Bộ | Câu gốc | Hợp lệ | Lý do loại | Mẫu | Tài liệu cần embedding | Tổng ký tự |
+|---|---|---|---|---|---|---|
+| Qasper (test) | 1.451 | 1.147 | 179 bằng chứng là bảng/hình; 99 không trả lời được; 26 bằng chứng là chính dòng tiêu đề mục (không có trong văn bản) | 200 | 162 | 3.654.513 |
+| ConditionalQA (dev) | 285 | 271 | 14 không trả lời được | 200 | 59 | 427.868 |
+| Natural Questions (dev) | 7.830 | 3.999 | 2.331 không có long answer; 1.497 long answer không phải đoạn văn; 3 không định vị được | 200 | 200 | 6.052.394 |
+| UIT-ViQuAD 1.0 | — | — | **Chưa có**: phải email tác giả ký thỏa thuận (gửi 02/12). Quá 04/12 chưa có → dùng bản dự phòng đã đăng ký (2.0, câu có đáp án) | — | — | — |
+| BEIR-FiQA (index) | 648 câu hỏi test | — | — | 648 | 57.638 tài liệu → 76.773 đoạn | — |
+
+Số FiQA khớp bản đăng ký (57.638 tài liệu, 648 câu hỏi). Natural Questions: kho Google cũ trả 403, tải từ tài khoản
+chính thức `google-research-datasets` trên Hugging Face (CC BY-SA 3.0).
+
+**Điểm làm rõ (chốt trước khi chạy)**
+1. **9 tài liệu "khác" của agent mô phỏng** lấy ngẫu nhiên từ tài liệu **của chính mẫu 200 câu** (seed 42), không lấy
+   ngoài mẫu — để không phải embedding thêm tài liệu không có câu hỏi.
+2. **Qasper:** câu có **bất kỳ** bằng chứng nào là bảng/hình (`FLOAT SELECTED`) thì loại cả câu. Mục con `A ::: B` viết
+   thành tiêu đề cấp sâu hơn (`### B`). Định vị bằng chứng nhiều chỗ → lấy chỗ đầu (không có vị trí gốc).
+3. **Natural Questions:** dùng long answer của **người gán nhãn đầu tiên có long answer**; long answer không mở đầu bằng
+   thẻ đoạn văn `<P>` → loại. Văn bản bỏ tiêu đề mục và bảng; giữ nguyên chữ của NQ (token cách nhau bằng dấu cách, kể
+   cả dòng "Jump to : navigation" có sẵn trong dữ liệu).
+4. **ConditionalQA:** thẻ `h1–h4` trong nội dung → tiêu đề cấp 2–5 (cấp 1 là tên trang); các ý `li` liền nhau cách
+   nhau một dòng.
+5. **TASK-81:** áp đúng luật đã đăng ký được **20 câu trên 16 bài** (không dồn được về 5–10 bài như dự tính, vì 200 câu
+   mẫu trải trên 162 bài, trung bình ~1,2 câu/bài). Giữ đúng luật, không chỉnh. File: `experiments/rag/data/task81_qasper.jsonl`.
+
+**Kiểm script trước khi chạy thật (miễn phí)**
+- Hàm tính chỉ số khớp ví dụ tính tay (Recall@1/3/5/10, MRR@10, nDCG@10, ngưỡng 50%, Recall@5000c).
+- Chạy cả pipeline với embedding giả trên Qasper + ConditionalQA: Recall@5 ≈ 2–7%, đúng mức đoán ngẫu nhiên
+  (~5 / ~230 đoạn mỗi agent) → cách tính và cách xếp hạng không có lỗi hệ thống.
+
+**Đếm token chính xác (`tiktoken` cl100k_base, chưa gọi API)**
+
+| Phần | Token | Chi phí (`text-embedding-3-small`, $0,02/1M) | Request (≤ 2.048 đầu vào, ≤ 250.000 token) |
+|---|---|---|---|
+| A. Chunking: Qasper + ConditionalQA + NQ, 7 cấu hình (4 chính + 3 phụ) + cửa sổ câu semantic + câu hỏi | 18.395.441 | **$0,368** | ~80 |
+| A. UIT-ViQuAD (ước, chưa có dữ liệu) | ~1.500.000 | ~$0,03 | ~6 |
+| B. Index: FiQA 76.773 đoạn + 648 câu hỏi | 9.619.941 | **$0,192** | ~39 |
+| **Tổng A + B** | **~29,5 triệu** | **~$0,59** (trần Hùng duyệt: $1) | **~125** |
+
+Đoạn của `semantic` đếm theo ranh giới tạm (ranh giới thật phụ thuộc embedding thật) — sai số nhỏ vì đoạn semantic
+phủ đúng bằng tài liệu. Cửa sổ câu của `semantic` được gom và gửi theo lô lớn trước khi cắt (không gửi từng tài liệu).
