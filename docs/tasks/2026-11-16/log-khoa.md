@@ -332,3 +332,64 @@ chính thức `google-research-datasets` trên Hugging Face (CC BY-SA 3.0).
 
 Đoạn của `semantic` đếm theo ranh giới tạm (ranh giới thật phụ thuộc embedding thật) — sai số nhỏ vì đoạn semantic
 phủ đúng bằng tài liệu. Cửa sổ câu của `semantic` được gom và gửi theo lô lớn trước khi cắt (không gửi từng tài liệu).
+
+**Cập nhật (02/12, sau khi đổi sang MLQA):** đếm lại cả 4 bộ = **22.753.695 token, ~$0,455**, 201.982 đầu vào
+(dòng "UIT-ViQuAD (ước)" ở bảng trên thay bằng MLQA: 4.358.254 token, ~$0,087). Tổng A + B ~$0,65, dưới trần $1.
+Smoke test LiteLLM 02/12: 1 request, 3 token, vector 1536 chiều.
+
+## Khung bảng báo cáo TASK-76 (soạn 02/12, TRƯỚC khi chạy thật — kết quả về chỉ điền số, không đổi cách trình bày)
+
+Theo yêu cầu GVHD (19/11) cho phần proxy, áp sang RAG: bảng phương án × chỉ số có **tên chuẩn**, **tách theo từng bộ
+dữ liệu** (không gộp 4 bộ thành một con số), mỗi chỉ số ghi rõ đo gì, tính thế nào, đơn vị/chiều tốt, nguồn.
+Benchmark là **bộ dữ liệu**, không phải chỉ số (viết "Recall@5 trên Qasper", không viết "chỉ số Qasper").
+
+**Bảng 1 — Định nghĩa chỉ số**
+
+| Chỉ số | Đo cái gì | Cách tính | Đơn vị, chiều tốt | Nguồn định nghĩa |
+|---|---|---|---|---|
+| **Recall@5** (chính) | Bằng chứng có được tìm thấy trong 5 đoạn đầu không | Mỗi câu: số bằng chứng có ≥ 1 đoạn liên quan trong top-5 / tổng số bằng chứng; trung bình trên 200 câu | 0–1, cao tốt | Recall cắt tại k — Manning, Raghavan, Schütze, *Introduction to Information Retrieval* (2008), ch. 8 |
+| Recall@1, @3, @10 | Như trên với k = 1, 3, 10 | Như trên | 0–1, cao tốt | Như trên |
+| **MRR@10** | Đoạn đúng đầu tiên đứng cao đến đâu | 1 / thứ hạng đoạn liên quan đầu tiên trong top-10 (0 nếu không có); trung bình | 0–1, cao tốt | Voorhees, TREC-8 QA Track (1999) |
+| **nDCG@10** | Chất lượng cả thứ tự top-10 | DCG@10 / IDCG@10, liên quan nhị phân | 0–1, cao tốt | Järvelin & Kekäläinen, ACM TOIS (2002); chỉ số chính của BEIR (Thakur và cs., 2021) |
+| Recall@5.000 ký tự | Recall khi cố định **lượng ngữ cảnh** đưa cho LLM (bù việc đoạn dài dễ chứa bằng chứng hơn) | Lấy đoạn theo thứ hạng tới khi đủ 5.000 ký tự, tính recall như trên | 0–1, cao tốt | **Nhóm tự định nghĩa** |
+| Độ trễ truy hồi (trung bình, p95) | Thời gian tìm top-10 trên tập đoạn của 1 agent mô phỏng | Quét toàn bộ bằng numpy, không gồm embedding câu hỏi | ms, thấp tốt | **Nhóm tự định nghĩa**; chỉ so tương đối giữa phương án |
+| Độ dài đoạn (trung bình / trung vị / nhỏ nhất), số đoạn mỗi tài liệu | Mô tả phương án cắt | Đếm ký tự | ký tự, mô tả (không có chiều tốt) | — |
+| Chi phí embedding | Tiền phải trả khi nạp tài liệu | token thực API trả về × $0,02/1M | USD, thấp tốt | Bảng giá OpenAI |
+| Khoảng tin cậy 95% của chênh lệch Recall@5 | Chênh lệch có phải do ngẫu nhiên không | Bootstrap ghép cặp theo câu hỏi, 10.000 lần, seed 42 | điểm Recall@5 | Efron & Tibshirani, *An Introduction to the Bootstrap* (1993) |
+
+Quy ước **"đoạn liên quan"** (nhóm tự định nghĩa, phải nêu khi báo cáo): đoạn thuộc đúng tài liệu và chứa ≥ 50% số ký
+tự của bằng chứng. Các bộ gốc chỉ gán nhãn bằng chứng, không gán nhãn đoạn.
+
+**Chưa đo** (ghi "chưa đo", không bỏ trống): chất lượng câu trả lời cuối của LLM (RAGAS faithfulness/answer relevancy,
+chấm tay) — để sau 27/11; độ trễ truy vấn thật trên pgvector — đo ở phần B (index).
+
+**Bảng 2 — Kết quả theo từng bộ** (lặp 4 lần: Qasper, ConditionalQA, Natural Questions, MLQA-vi)
+
+| Phương án | Recall@5 | KTC 95% chênh lệch so với A | MRR@10 | nDCG@10 | Recall@5.000 ký tự | Độ dài đoạn TB / trung vị | Đoạn/tài liệu | Độ trễ TB / p95 (ms) |
+|---|---|---|---|---|---|---|---|---|
+| `fixed` 1000/0 | | | | | | | | |
+| `recursive` 1000/0 | | | | | | | | |
+| `structure` 1000/0 | | | | | | | | |
+| `semantic` p90 | | | | | | | | |
+| *phụ:* `fixed` overlap 150 | | *(không vào luật chọn)* | | | | | | |
+| *phụ:* `recursive` overlap 150 | | | | | | | | |
+| *phụ:* `semantic` p95 | | | | | | | | |
+
+A = phương án chính có Recall@5 cao nhất trên bộ đó.
+
+**Bảng 3 — Áp luật đã khóa**
+
+| Bộ | A (Recall@5 cao nhất) | Tương đương A (KTC chứa 0) | Thắng (đơn giản nhất trong nhóm) |
+|---|---|---|---|
+| Qasper | | | |
+| ConditionalQA | | | |
+| Natural Questions | | | |
+| MLQA-vi | | | |
+| **Mặc định Conduit** | thắng nhiều bộ nhất; hòa → luật 1–2 trên 800 câu gộp | | |
+
+**Bảng 4 — Giả thuyết H1–H4**: đúng / sai / không kết luận được, kèm số liệu dẫn chứng.
+
+**Bảng 5 — Chi phí thực**: số request, token, USD (`run_info.json`), đối chiếu với ước tính $0,455 và log LiteLLM.
+
+**Nguồn duy nhất của số liệu:** thư mục `experiments/rag/results/chunking-real-<thời điểm>/` (`summary.csv`,
+`decision.json`, `per_question.csv`, `run_info.json`).
