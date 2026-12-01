@@ -71,6 +71,18 @@ phân vị (vd 90) trong **bản đăng ký trước**, trước khi chạy đá
 chuyển service đó sang khởi động thủ công); cổng 8000 có thể bị dự án khác chiếm — `/health` vẫn trả ok
 nên dễ nhầm là ai-service của Conduit.
 
+**I. ⚠️ (02/12, đã sửa) Tài liệu lớn làm `/chunk-embed` lỗi 502.** Phát hiện khi chạy thật TASK-76:
+- **Nguyên nhân 1:** `/chunk-embed` gửi **mọi đoạn của một tài liệu trong một request**.
+- **Nguyên nhân 2:** embedding của `semantic` chỉ chia lô theo số đầu vào (≤ 2.048), không giới hạn token.
+- **Giới hạn của OpenAI:** ≤ 300.000 token mỗi request. Số token được **ước bằng `byte UTF-8 / 4` trước khi xử lý**. Đo thật: lô 1.217.724 byte bị báo `Requested 304431 tokens`.
+- **Hệ quả:** tài liệu trên ~1,2 MB văn bản (vẫn dưới trần upload 5 MB) bị từ chối, và creator nạp tài liệu thất bại.
+- **Sửa** (`ai-service/main.py`): hàm mới `_batches` chia lô theo 2 giới hạn, ≤ 2.048 đầu vào và ≤ 600.000 byte. Hai giới hạn này chỉnh được qua biến `EMBED_BATCH_SIZE` / `EMBED_BATCH_BYTES`.
+  - Áp cho cả `/chunk-embed` lẫn embedding cửa sổ câu của `semantic`.
+  - Vector giữ đúng thứ tự.
+  - `prompt_tokens` = tổng các lô, hoặc `null` nếu có lô không báo usage.
+- **Test:** thêm 6 test. Toàn bộ ai-service: 131 pass, 1 skip (Neo4j).
+- **Phía backend:** response không đổi định dạng, backend không phải sửa.
+
 ## Cần Hùng
 
 1. **V4 / `rag_config`**: lưu ở bảng nào, cột gì, kiểu gì (jsonb?), JSON có dạng `{kb_type, chunking:
@@ -336,6 +348,16 @@ phủ đúng bằng tài liệu. Cửa sổ câu của `semantic` được gom v
 **Cập nhật (02/12, sau khi đổi sang MLQA):** đếm lại cả 4 bộ = **22.753.695 token, ~$0,455**, 201.982 đầu vào
 (dòng "UIT-ViQuAD (ước)" ở bảng trên thay bằng MLQA: 4.358.254 token, ~$0,087). Tổng A + B ~$0,65, dưới trần $1.
 Smoke test LiteLLM 02/12: 1 request, 3 token, vector 1536 chiều.
+
+**Lần chạy thật 1 (02/12) — dừng ở request 2, chưa có kết quả.**
+- Request 1 thành công: 197 câu hỏi Qasper, 1.837 token, ~$0,00004.
+- Request 2 (các đoạn Qasper) bị OpenAI trả 400 ba lần: `Requested 304431 tokens, max 300000 tokens per request`. Lỗi 400 bị từ chối trước khi xử lý nên không tính phí.
+- **Nguyên nhân:** script chia lô ≤ 250.000 token theo `tiktoken`, nhưng OpenAI đếm bằng `byte/4` nên ra 304.431.
+- **Sửa `eval_chunking.py`:**
+  - Chia lô ≤ 150.000 token `tiktoken` **và** ≤ 600.000 byte.
+  - Không thử lại khi gặp lỗi 4xx (trừ 429).
+- **Không đổi kết quả đo:** mỗi đoạn vẫn ra đúng một vector, chỉ thay số request (~100 → ~160). Phần đã gọi được giữ trong cache.
+- Lỗi này cũng có trong ai-service: xem mục Phát hiện quan trọng, điểm I.
 
 ## Khung bảng báo cáo TASK-76 (soạn 02/12, TRƯỚC khi chạy thật — kết quả về chỉ điền số, không đổi cách trình bày)
 

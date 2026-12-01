@@ -225,6 +225,66 @@ class ChunkEmbedEndpointMethodTest(EndpointTestBase):
             self.assertEqual(self.post("agentic").status_code, 422)
             fake.assert_not_called()
 
+    def test_chunks_are_embedded_in_byte_limited_batches(self):
+        # Lỗi thật 02/12: gửi mọi đoạn trong 1 request -> OpenAI 400 "max 300000 tokens per request"
+        # (OpenAI ước token = byte UTF-8 / 4). Nay chia lô theo byte, giữ đúng thứ tự vector.
+        with mock.patch.dict(os.environ, {"EMBED_BATCH_BYTES": "500"}):
+            with mock.patch.object(main, "embed", side_effect=fake_embed) as fake:
+                r = self.post("recursive", {"size": 200, "overlap": 0})
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        sent = [t for call in fake.call_args_list for t in call.args[0]]
+        self.assertGreater(fake.call_count, 1)
+        self.assertTrue(all(sum(len(t.encode()) for t in call.args[0]) <= 500 for call in fake.call_args_list))
+        self.assertEqual(sent, [c["text"] for c in body["chunks"]])
+        for c in body["chunks"]:  # vector đúng của đoạn đó (fake_embed: v[0] = số lần "RAG")
+            self.assertEqual(c["embedding"][0], float(c["text"].count("RAG")))
+        self.assertEqual(body["prompt_tokens"], len(body["chunks"]))
+
+    def test_chunks_are_embedded_in_count_limited_batches(self):
+        with mock.patch.dict(os.environ, {"EMBED_BATCH_SIZE": "2"}):
+            with mock.patch.object(main, "embed", side_effect=fake_embed) as fake:
+                r = self.post("recursive", {"size": 200, "overlap": 0})
+        self.assertEqual(r.status_code, 200)
+        n = len(r.json()["chunks"])
+        self.assertEqual(fake.call_count, (n + 1) // 2)
+        self.assertTrue(all(len(call.args[0]) <= 2 for call in fake.call_args_list))
+
+    def test_prompt_tokens_unknown_if_any_batch_lacks_usage(self):
+        replies = iter([(None, None), (None, 3)])
+
+        def partial_usage(texts, **kwargs):
+            vectors, _ = fake_embed(texts)
+            return vectors, next(replies)[1]
+
+        with mock.patch.dict(os.environ, {"EMBED_BATCH_SIZE": "1"}):
+            with mock.patch.object(main, "embed", side_effect=partial_usage):
+                r = self.post("fixed", {"size": 1000, "overlap": 0},
+                              data=("Câu một. " * 100 + "\n\n" + "Câu hai. " * 100).encode())
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(len(r.json()["chunks"]), 2)
+        self.assertIsNone(r.json()["prompt_tokens"])
+
+
+class BatchesTest(unittest.TestCase):
+    def test_counts_utf8_bytes_not_characters(self):
+        text = "ệ" * 100  # 100 ký tự, 300 byte
+        with mock.patch.dict(os.environ, {"EMBED_BATCH_BYTES": "500", "EMBED_BATCH_SIZE": "2048"}):
+            self.assertEqual([len(b) for b in main._batches([text] * 3)], [1, 1, 1])
+
+    def test_oversized_text_goes_alone_and_order_is_kept(self):
+        texts = ["a" * 10, "b" * 900, "c" * 10, "d" * 10]
+        with mock.patch.dict(os.environ, {"EMBED_BATCH_BYTES": "500", "EMBED_BATCH_SIZE": "2048"}):
+            batches = main._batches(texts)
+        self.assertEqual(batches, [["a" * 10], ["b" * 900], ["c" * 10, "d" * 10]])
+
+    def test_default_limits(self):
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("EMBED_BATCH_BYTES", None)
+            os.environ.pop("EMBED_BATCH_SIZE", None)
+            batches = main._batches(["x" * 1000] * 1500)  # 1,5 MB -> 600.000 byte/lô
+        self.assertEqual([len(b) for b in batches], [600, 600, 300])
+
 
 if __name__ == "__main__":
     unittest.main()

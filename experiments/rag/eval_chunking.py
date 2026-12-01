@@ -124,15 +124,18 @@ class Embedder:
         return [found[k] for k in keys]
 
     def _fetch(self, missing, found):
-        """Chia lô <= 2.048 đầu vào và <= 250.000 token (giới hạn API 300.000, chừa biên)."""
-        batch, batch_tokens = [], 0
+        """Chia lô <= 2.048 đầu vào, <= 150.000 token tiktoken và <= 600.000 byte UTF-8. Giới hạn API là 300.000
+        token mỗi request, nhưng OpenAI kiểm bằng ước lượng `byte / 4` trước khi xử lý (02/12: lô 249.885 token
+        tiktoken = 1.217.724 byte bị báo "Requested 304431 tokens") -> giới hạn cả hai cách đếm, chừa biên gấp đôi."""
+        batch, batch_tokens, batch_bytes = [], 0, 0
         for k, t in missing:
-            n = self.tokens(t)
-            if batch and (len(batch) >= 2048 or batch_tokens + n > 250_000):
+            n, b = self.tokens(t), len(t.encode("utf-8"))
+            if batch and (len(batch) >= 2048 or batch_tokens + n > 150_000 or batch_bytes + b > 600_000):
                 self._request(batch, found)
-                batch, batch_tokens = [], 0
+                batch, batch_tokens, batch_bytes = [], 0, 0
             batch.append((k, t))
             batch_tokens += n
+            batch_bytes += b
         if batch:
             self._request(batch, found)
 
@@ -151,6 +154,10 @@ class Embedder:
                     payload = json.loads(resp.read())
                 break
             except (urllib.error.URLError, TimeoutError) as exc:
+                if isinstance(exc, urllib.error.HTTPError) and 400 <= exc.code < 500 and exc.code != 429:
+                    # Lỗi phía yêu cầu (vd. quá 300.000 token): thử lại cũng vậy -> dừng ngay.
+                    sys.exit(f"Embedding request rejected (HTTP {exc.code}: {exc.read()[:300]!r}); stopping. "
+                             f"Cache kept: {self.calls} successful requests so far.")
                 if attempt == 2:
                     sys.exit(f"Embedding request failed 3 times ({type(exc).__name__}: {exc}); stopping. "
                              f"Cache kept: {self.calls} successful requests so far.")
