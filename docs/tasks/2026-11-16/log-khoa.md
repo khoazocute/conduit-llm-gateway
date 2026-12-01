@@ -415,3 +415,115 @@ A = phương án chính có Recall@5 cao nhất trên bộ đó.
 
 **Nguồn duy nhất của số liệu:** thư mục `experiments/rag/results/chunking-real-<thời điểm>/` (`summary.csv`,
 `decision.json`, `per_question.csv`, `run_info.json`).
+
+## Kết quả TASK-76 — chạy thật 02/12 (điền vào khung bảng ở trên)
+
+Nguồn số liệu: `experiments/rag/results/chunking-real-20261202-034033/`.
+- Chạy từ 01:53 đến 03:40.
+- Mỗi bộ 200 câu hỏi, chỉ dùng truy hồi chính xác (không index).
+- KTC = khoảng tin cậy 95% của chênh lệch (A − phương án), tính bằng bootstrap ghép cặp, 10.000 lần, seed 42.
+
+**Bảng 2 — Kết quả theo từng bộ** (phương án chính; các phương án phụ xem cuối mục)
+
+*Qasper (bài báo khoa học, có tiêu đề mục)*
+
+| Phương án | Recall@5 | KTC so với A | MRR@10 | nDCG@10 | Recall@5.000 ký tự | Độ dài đoạn TB | Số đoạn |
+|---|---|---|---|---|---|---|---|
+| `fixed` | **0,343** (A) | — | 0,267 | 0,303 | 0,370 | 976 | 3.741 |
+| `recursive` | 0,299 | [−0,016; +0,104] | 0,245 | 0,283 | 0,390 | 699 | 5.214 |
+| `structure` | 0,308 | [−0,026; +0,096] | 0,258 | 0,294 | **0,413** | 632 | 5.782 |
+| `semantic` p90 | 0,320 | [−0,033; +0,080] | 0,227 | 0,267 | 0,367 | 740 | 4.931 |
+
+*ConditionalQA (trang chính sách, có tiêu đề)*
+
+| Phương án | Recall@5 | KTC so với A | MRR@10 | nDCG@10 | Recall@5.000 ký tự | Độ dài đoạn TB | Số đoạn |
+|---|---|---|---|---|---|---|---|
+| `fixed` | 0,832 | [−0,019; +0,072] | 0,727 | 0,757 | 0,866 | 933 | 458 |
+| `recursive` | **0,857** (A) | — | 0,758 | 0,778 | 0,892 | 870 | 491 |
+| `structure` | 0,792 | **[+0,022; +0,109]** thua | 0,723 | 0,730 | **0,904** | 452 | 958 |
+| `semantic` p90 | 0,776 | **[+0,036; +0,129]** thua | 0,691 | 0,713 | 0,863 | 630 | 677 |
+
+*Natural Questions (Wikipedia tiếng Anh, bỏ tiêu đề)*
+
+| Phương án | Recall@5 | KTC so với A | MRR@10 | nDCG@10 | Recall@5.000 ký tự | Độ dài đoạn TB | Số đoạn |
+|---|---|---|---|---|---|---|---|
+| `fixed` | 0,835 | [−0,020; +0,080] | 0,613 | 0,688 | 0,870 | 982 | 6.156 |
+| `recursive` | **0,865** (A) | — | 0,605 | 0,685 | 0,885 | 761 | 7.930 |
+| `structure` | 0,855 | [−0,010; +0,030] | **0,631** | **0,704** | **0,890** | 738 | 8.178 |
+| `semantic` p90 | 0,835 | [−0,020; +0,080] | 0,550 | 0,634 | 0,855 | 729 | 8.285 |
+
+*MLQA-vi (Wikipedia tiếng Việt, bài ≥ 3.000 ký tự)*
+
+| Phương án | Recall@5 | KTC so với A | MRR@10 | nDCG@10 | Recall@5.000 ký tự | Độ dài đoạn TB | Số đoạn |
+|---|---|---|---|---|---|---|---|
+| `fixed` | 0,750 | [−0,020; +0,080] | 0,551 | 0,627 | 0,775 | 947 | 1.384 |
+| `recursive` | **0,780** (A) | — | **0,662** | **0,709** | **0,815** | 728 | 1.798 |
+| `structure` | 0,780 | [0; 0] (giống hệt) | 0,662 | 0,709 | 0,815 | 728 | 1.798 |
+| `semantic` p90 | 0,770 | [−0,035; +0,055] | 0,605 | 0,656 | 0,785 | 729 | 1.797 |
+
+Độ trễ truy hồi (quét numpy) nằm trong `summary.csv` (`latency_mean_ms`, `latency_p95_ms`). Độ trễ chỉ phụ thuộc số đoạn, nên chỉ dùng để so tương đối.
+
+**Bảng 3 — Áp luật đã khóa**
+
+| Bộ | A (Recall@5 cao nhất) | Tương đương A | Thắng |
+|---|---|---|---|
+| Qasper | `fixed` | `recursive`, `structure`, `semantic` | `fixed` |
+| ConditionalQA | `recursive` | `fixed` | `fixed` |
+| Natural Questions | `recursive` | `fixed`, `structure`, `semantic` | `fixed` |
+| MLQA-vi | `recursive` | `fixed`, `structure`, `semantic` | `fixed` |
+| **Mặc định Conduit** | | | **`fixed`** (thắng 4/4 bộ) |
+
+**Đọc kết quả cho đúng (phải nêu khi báo cáo):**
+- **`fixed` thắng vì luật hòa, không phải vì tốt hơn.** Ở 3/4 bộ, `recursive` có Recall@5 cao nhất, hơn `fixed` 2,5–3 điểm. Nhưng với 200 câu mỗi bộ thì khoảng tin cậy luôn chứa 0. Luật 2 (hòa → chọn cách đơn giản/rẻ hơn) nên trả về `fixed`.
+  - Kết luận đúng là: **không phương án nào vượt `fixed` một cách có ý nghĩa thống kê** trên cả 4 bộ.
+  - Ngược lại, chỉ có 2 chênh lệch có ý nghĩa, đều trên ConditionalQA: `structure` và `semantic` **thua** `recursive`.
+- **Đoạn của `fixed` dài nhất** (933–982 ký tự, so với 452–870 của các cách khác), nên dễ chứa bằng chứng hơn ở Recall@5. Đây đúng là thiên lệch mà bản đăng ký đã lường trước.
+- **Khi cố định 5.000 ký tự ngữ cảnh, thứ tự đảo lại.** Phân tích mô tả, **không dùng để chọn**, cùng bootstrap:
+
+| Bộ | Recall@5.000 ký tự cao nhất | `fixed` kém hơn bao nhiêu (KTC) |
+|---|---|---|
+| Qasper | `structure` 0,413 | 0,043 [−0,021; +0,108] |
+| ConditionalQA | `structure` 0,905 | 0,039 **[+0,004; +0,077]** (có ý nghĩa) |
+| Natural Questions | `structure` 0,890 | 0,020 [−0,020; +0,060] |
+| MLQA-vi | `recursive`/`structure` 0,815 | 0,040 [−0,005; +0,090] |
+
+→ Nếu tính theo cùng lượng ngữ cảnh đưa cho LLM, `structure`/`recursive` hiệu quả hơn `fixed`. Đây là gợi ý cho giao diện ("tài liệu có tiêu đề → nên chọn `structure`"), **không đổi mặc định** (luật đã khóa dùng Recall@5).
+
+**Phương án phụ (không vào luật chọn)** — Recall@5, chênh lệch so với bản overlap 0 / p90, KTC:
+
+| Bộ | `fixed` ov150 − `fixed` | `recursive` ov150 − `recursive` | `semantic` p95 − p90 |
+|---|---|---|---|
+| Qasper | +0,021 [−0,033; +0,075] | −0,010 [−0,047; +0,027] | −0,002 [−0,042; +0,038] |
+| ConditionalQA | −0,011 [−0,054; +0,032] | −0,015 [−0,051; +0,020] | −0,002 [−0,036; +0,031] |
+| Natural Questions | −0,005 [−0,055; +0,045] | −0,020 [−0,050; +0,005] | +0,030 [−0,005; +0,065] |
+| MLQA-vi | −0,005 [−0,055; +0,045] | 0,000 [−0,025; +0,030] | −0,030 [−0,060; 0,000] |
+
+→ Gối đầu 150 ký tự **không giúp** truy hồi trên bộ nào, mà còn tốn thêm 10–17% số đoạn. Phân vị 95 so với 90 cũng không khác nhau có ý nghĩa.
+
+**Bảng 4 — Giả thuyết**
+
+| | Giả thuyết | Kết quả |
+|---|---|---|
+| H1 | `fixed` có Recall@5 thấp nhất trên cả 4 bộ | **Sai.** `fixed` cao nhất trên Qasper. Trên các bộ khác nó không thấp nhất một cách có ý nghĩa. |
+| H2 | `structure` tốt nhất trên Qasper và ConditionalQA | **Sai** theo Recall@5 (trên ConditionalQA còn thua `recursive` có ý nghĩa). Nhưng `structure` cao nhất theo Recall@5.000 ký tự trên cả hai bộ. |
+| H3 | `semantic` không vượt `recursive` có ý nghĩa | **Đúng** trên cả 4 bộ. Trên ConditionalQA, `semantic` còn thua có ý nghĩa. Khớp Qu và cs. (2025). |
+| H4 | Không có tiêu đề → `structure` = `recursive` | **Đúng trên MLQA** (giống hệt). **Không kiểm đúng nghĩa trên NQ**: xem bất thường bên dưới. |
+
+**⚠️ Bất thường (không đổi kết luận): văn bản NQ còn sót dòng mục lục.** Bản đăng ký ghi NQ "bỏ tiêu đề mục". Mình đã bỏ thẻ `h1–h6`, nhưng mục lục của Wikipedia nằm trong thẻ `li` (dạng "1 History", "11 External links") nên vẫn còn. `structure` nhận các dòng này là tiêu đề đánh số, ở 184/200 tài liệu. Vì vậy trên NQ, `structure` khác `recursive` một chút (Recall@5 0,855 so với 0,865, KTC [−0,010; +0,030]), không có ý nghĩa thống kê.
+- Không sửa và chạy lại, vì việc đó đổi dữ liệu sau khi đã thấy kết quả.
+- Ghi làm hạn chế: "văn bản NQ còn mục lục".
+- Luật chọn trên NQ không bị ảnh hưởng (`fixed` thắng dù có hay không có `structure`).
+
+**Bảng 5 — Chi phí thực**
+
+| Lần chạy | Request | Token (API báo) | Chi phí |
+|---|---|---|---|
+| Lần 1 (dừng ở request 2, lỗi 400 không tính phí) | 1 | 1.837 | ~$0,00004 |
+| Lần 2 (đầy đủ) | 199 | 22.680.273 | **$0,4536** |
+| **Tổng TASK-76** | 200 | 22.682.110 | **~$0,454** (ước trước $0,455; trần Hùng duyệt cho A + B: $1) |
+
+Token đếm trước bằng `tiktoken` (22.753.695) khớp với số API báo (lệch 0,3%; phần lệch là đoạn `semantic`, có ranh giới thật phụ thuộc embedding thật). Chưa đối chiếu với dashboard OpenAI: Hùng xem giúp ở mục Usage, ngày 02/12, model `text-embedding-3-small`.
+
+**Hệ quả cho Conduit**
+- Mặc định `rag_config` giữ `fixed`, đúng luật.
+- Bản đăng ký so overlap 0, còn mặc định cũ của `/chunk-embed` (khi không gửi `method`) là `fixed` 1000/**150**. Kết quả phụ cho thấy overlap 150 không giúp gì. **Chưa đổi**: đổi giá trị mặc định là quyết định của nhóm (Khoa + Hùng).
