@@ -163,4 +163,41 @@ Yêu cầu của thầy: mọi hình phải được dẫn chiếu và diễn gi
 
 **Script:** `experiments/rag/eval_vector_graph.py` (commit trước khi chạy `real`). Kết quả: `experiments/rag/results/vector-graph-<thời điểm>/` (`summary.csv`, `per_question.csv`, `run_info.json`).
 
+## 04/12/2026: kết quả TASK-81 (vector so với graph), chạy thật theo bản đăng ký `1f5d7bd`
+
+Nguồn số liệu: `experiments/rag/results/vector-graph-real-20261204-180943/` (`summary.csv`, `per_question.csv`, `run_info.json`). 20 câu Qasper, 16 bài, 444 đoạn (`fixed` 1.000, overlap 0), truy hồi top-10, thước đo đúng định nghĩa TASK-76. Script `eval_vector_graph.py` commit `445da38` (commit sau khi bắt đầu chạy, nội dung không đổi).
+
+**Kết quả (trung bình trên 20 câu)**
+
+| Đường | Recall@1 | Recall@3 | Recall@5 (chính) | Recall@10 | MRR@10 | nDCG@10 | Recall@5.000 ký tự |
+|---|---|---|---|---|---|---|---|
+| Vector (pgvector, embedding) | 0,130 | 0,180 | **0,330** | 0,480 | 0,218 | 0,256 | 0,330 |
+| Graph (Neo4j, thực thể) | 0,000 | 0,050 | **0,100** | 0,200 | 0,043 | 0,079 | 0,150 |
+
+- Chênh lệch Recall@5 (vector trừ graph) = +0,23, khoảng tin cậy 95% bootstrap ghép cặp [−0,04; +0,50]: **chứa 0**. Recall@10: +0,28, [0,00; +0,55]: nằm sát 0.
+- Theo từng câu (Recall@5): chỉ vector tìm được 7 câu, chỉ graph tìm được 2 câu, cả hai cùng tìm được 0 câu, cả hai trượt 11 câu.
+- Theo cách đọc đã đăng ký: 20 câu chỉ đủ mô tả; khoảng tin cậy chứa 0 nên **không kết luận graph kém hơn vector**, và không chọn người thắng. Con số vector (Recall@5 0,33) khớp mức của TASK-76 trên Qasper (0,30-0,34), nên bộ chạy không bất thường.
+
+**Chi phí nạp**
+
+| | Vector | Graph |
+|---|---|---|
+| Chi phí | 0,0018 USD (90.113 token embedding) | 0,1489 USD (152.159 token vào, 210.070 token ra, 444 lượt `gpt-4o-mini`) |
+| Thời gian | 9 giây | 830,6 giây (16 bài, 4 bài song song) |
+| Kết quả nạp | 444 vector | 4.773 thực thể, 2.884 quan hệ |
+
+Tổng 0,1507 USD, dưới trần 0,25 USD đã duyệt.
+
+**Đối chiếu giả thuyết đã đăng ký**
+- G1 (graph trả rỗng ở ít nhất 1/20 câu): **sai**. Graph không trả rỗng câu nào (0/20). Không phải vì graph hiểu câu hỏi tốt: so khớp thực thể bằng từ khóa nên câu hỏi nào cũng khớp ít nhất một thực thể.
+- G2 (Recall@5 của graph thấp hơn vector): **số liệu cùng chiều (0,10 so với 0,33) nhưng khoảng tin cậy chứa 0, nên không kết luận được.**
+- G3 (chi phí nạp graph gấp trên 20 lần vector): **đúng**, khoảng 83 lần về tiền và khoảng 92 lần về thời gian.
+
+**Hạn chế (ghi vào báo cáo)**
+- 20 câu; Qasper tiếng Anh, bằng chứng ngắn (trung vị 466 ký tự); một mô hình trích, một lần chạy.
+- Graph chưa có xếp hạng theo nghĩa: điểm chỉ gồm +2 (đoạn nhắc thực thể khớp) và +1 (thực thể lân cận); khi nhiều đoạn hòa điểm thì xếp theo tên file rồi số đoạn, tức thứ tự tùy ý. **Đây là nguyên nhân có thể của Recall@1 = 0 (giả thuyết của Hùng, chưa kiểm).** Nên coi kết quả là của bản graph hiện tại, không phải của graph RAG nói chung.
+- Chưa so khớp bỏ dấu và chưa có xếp hạng lại; chưa thử kết hợp vector với graph (Could-have).
+
+**Hướng cải thiện (chưa làm, ghi vào hướng phát triển):** xếp hạng đoạn trong graph bằng embedding (kết hợp vector với graph), thêm trọng số cho thực thể hiếm (IDF), chuẩn hóa tên thực thể.
+
 ## Review - Khoa (chưa)
