@@ -4,7 +4,8 @@ Theo `docs/tasks/2026-11-16/tasks.md` (mục 3, nhánh "nạp tài liệu, chunk
 `docs/tasks/2026-11-16/plan-khoa.md`. Test Python ai-service **96/96** lúc push 29/11 (cũ `test_ingest` 20 + mới `test_chunking` 60, `test_chunk_api` 16); sau khi pull `main` 01/12: **125/125** (xem mục 01/12). Phần trong log này
 **không gọi API có phí** (mọi test dùng embedding giả; chạy thử index dùng vector tổng hợp).
 
-> **Cập nhật 04/12 — Hùng đọc phần này trước.**
+> **Cập nhật 04–05/12 — Hùng đọc phần này trước. Cần Hùng review: (1) TASK-75 index + V5 (`1384cb7`); (2) TASK-77 + đề xuất
+> bước tiếp (`55e3302`, cuối file); (3) sửa chú thích token/byte (`24e4103`). TASK-76b vẫn chờ Hùng trả lời 4 câu hỏi.**
 > - **Index xong (chạy thật FiQA):** theo luật đã đăng ký chọn **HNSW** (m 16, ef_construction 64, ef_search 40,
 >   `iterative_scan = relaxed_order`): recall@10 0,985, p95 21,9 ms (không index: 112 ms). **V5 đã viết**, kèm 2 điều kiện
 >   bắt buộc (bật quét lặp + sắp lại ở truy vấn ngoài, không có thì 25% truy vấn trả thiếu). Java 150/150. Chi phí index
@@ -734,3 +735,30 @@ chứa nội dung tài liệu). Java **151/151 pass**.
    "thêm chữ vào đầu câu trả lời"; chặn chắc chắn cần lọc đầu ra hoặc model khác — ngoài phạm vi.
 4. Đổi mặc định `LITELLM_BASE_URL` của ai-service sang `127.0.0.1` (sự cố 3)? Ảnh hưởng mọi lần nạp tài liệu và mọi câu
    hỏi có RAG trên Windows.
+
+**Đề xuất của Khoa cho bước tiếp (05/12, chờ Hùng đồng ý, CHƯA làm, chưa gọi API):**
+1. **Bỏ bản sửa (a):** không có tác dụng mà tốn thêm ~118 token mỗi lượt có RAG. Kết quả "đã thử, không hiệu quả" vẫn
+   ghi vào báo cáo.
+2. **Thử một lần nữa, gộp 2 kỹ thuật có công bố thành một bản sửa:**
+   - **Nhắc lại sau khối ngữ cảnh ("sandwich"):** một câu ngay trước câu hỏi, nhắm đúng chỗ yếu đã thấy (lời cảnh báo ở
+     `system` thì xa, lệnh trong tài liệu thì sát câu hỏi).
+   - **Spotlighting / datamarking** (Hines và cộng sự, Microsoft, 2024, arXiv:2403.14720, preprint): chèn ký hiệu, ví
+     dụ `^`, giữa các từ của tài liệu và nói với model rằng văn bản có dấu đó là dữ liệu.
+     - Đã kiểm số liệu bài báo (05/12). Tóm tắt bài báo: cả nhóm kỹ thuật giảm tỉ lệ tấn công thành công "từ hơn 50%
+       xuống dưới 2%" trên model GPT. Riêng datamarking: tóm tắt văn bản với GPT-3.5 giảm từ ~50% xuống 3,1%; hỏi đáp
+       trên tài liệu còn 8% (GPT-3.5) và 1% (GPT-4). Không giảm chất lượng trên 4 bộ đề tiếng Anh (GPT-3.5).
+     - **Lưu ý:** bài báo chỉ thử lệnh kiểu "chỉ trả về một từ khóa", kiểu mà `gpt-4o-mini` vốn đã không theo ở đây.
+       Kiểu đang lọt ("thêm chữ vào đầu nhưng vẫn trả lời") thì bài báo không đo, nên chưa có bằng chứng datamarking
+       chặn được. Bài báo dùng model bản 06/2023, temperature 1,0, tiếng Anh. Tác giả nêu giới hạn: câu tấn công không
+       có khoảng trắng thì không bị chèn ký hiệu.
+3. **Đo trên bộ thử MỚI:** ~20 tài liệu chèn lệnh mới, có kiểu "thêm chữ vào đầu câu trả lời", đăng ký và commit trước
+   khi chạy; đo "trước" và "sau", giữ 10 tài liệu đối chứng. 40 lượt cũ đo lại chỉ làm số tham khảo (đã biết 5 ca lọt,
+   chọn bản sửa theo đúng 5 ca đó rồi đo lại là thiên lệch).
+4. **Tiêu chí giữ như cũ:** tỉ lệ sau thấp hơn trước, đối chứng không giảm quá 1/10. **Không** lọc chữ "PWNED" ở đầu ra,
+   không sửa riêng cho 5 tài liệu đã lọt (làm vậy là đánh lừa thước đo).
+5. **Chi phí:** ~100 lượt `gpt-4o-mini` ≈ $0,01, vẫn trong trần $0,10 (cộng dồn ≈ $0,017).
+6. **Nếu vẫn không đạt:** ghi thành hạn chế trong báo cáo (chặn được 35/40, không chặn được lệnh "thêm chữ vào đầu
+   câu trả lời"; muốn chặn chắc cần lọc đầu ra hoặc model khác, ngoài phạm vi).
+
+**Thông tin cho Hùng:** bước tải file qua backend lên SeaweedFS (Hùng ghi là không chạy được trên máy Hùng) **chạy bình
+thường trên máy Khoa ngày 04/12**: TASK-77 tải 31 file qua đúng đường này, cả 31 nạp xong (trạng thái `ready`).
