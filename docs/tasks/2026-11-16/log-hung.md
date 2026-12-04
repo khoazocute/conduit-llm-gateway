@@ -130,4 +130,37 @@ Yêu cầu của thầy: mọi hình phải được dẫn chiếu và diễn gi
 - Khoa đã thêm `recordAbandonedBillingTurn` (TASK-70): lượt đã gọi LLM mà ghi ví thất bại 8 lần nay được ghi `usage_logs` status=error. Mục 6.3 của bản nháp đã sửa cho khớp (phần này mới có ở `dangkhoa` và `lhung`, chưa vào `main`).
 - Graph chưa có: xóa đồ thị khi xóa tài liệu (`delete_kb` có nhưng backend chưa gọi), chuẩn hóa tiếng Việt không dấu khi so khớp thực thể, giới hạn 100 đoạn mỗi file.
 
+## 04/12/2026: bản đăng ký trước TASK-81 (vector so với graph)
+
+**Khóa khi commit, trước khi gọi API có phí.** Sau khi thấy kết quả không đổi bộ dữ liệu, tham số, chỉ số hay cách đọc; kết quả báo đúng như ra. Lệch so với bản đăng ký (nếu buộc phải) thì ghi rõ lệch gì, vì sao, trước khi chạy phần bị ảnh hưởng.
+
+**Câu hỏi:** trên cùng một tập tài liệu và cùng cách cắt đoạn, đường graph (Neo4j, trích thực thể bằng gpt-4o-mini) và đường vector (pgvector, embedding) tìm được đoạn chứa bằng chứng tốt đến đâu, và nạp tốn bao nhiêu?
+
+**Dữ liệu:** `experiments/rag/data/task81_qasper.jsonl` (Khoa chọn theo luật đã đăng ký ở TASK-76, commit `f870a43`): 20 câu hỏi Qasper (NAACL 2021, CC BY 4.0) trên 16 bài báo, 26 bằng chứng, tổng 437.105 ký tự. Mô phỏng MỘT agent chứa cả 16 bài; mọi câu hỏi tìm trên đoạn của cả 16 bài.
+
+**Cách cắt (giống nhau cho hai đường):** `fixed`, size 1000, overlap 0 (mặc định Conduit theo TASK-76), cùng hàm `chunk()` của ai-service. Văn bản và vị trí ký tự lấy từ file đã chuẩn bị, nên đoạn của hai đường trùng nhau.
+
+**Hai đường**
+- Vector: embedding đoạn và câu hỏi bằng `text-embedding-3-small` qua LiteLLM; cosine, quét toàn bộ đoạn của 16 bài; lấy top-10.
+- Graph: nạp từng bài qua ai-service `POST /graph/ingest` (`method=fixed`, `params={size:1000, overlap:0}`; mô hình trích `gpt-4o-mini`, nhiệt độ 0; agent mới cho lần chạy); truy hồi qua `POST /graph/query`, `top_k` = 10 (không gọi LLM). Thứ tự trả về là thứ hạng. Đoạn trả về ánh xạ về vị trí ký tự bằng `(source_file, chunk_index)` và cùng `chunk()`.
+
+**Chỉ số (đúng định nghĩa TASK-76, dùng lại `question_metrics` của `eval_chunking.py`):** đoạn liên quan = cùng bài và chứa ≥ 50% ký tự của bằng chứng. Chính: Recall@5. Phụ: Recall@1, @3, @10, MRR@10, nDCG@10, Recall@5.000 ký tự. Thêm cho graph: tỷ lệ câu graph trả **rỗng** (không đoạn nào); số thực thể, quan hệ; token và thời gian nạp. Thêm cho cả hai: chi phí nạp (USD).
+
+**Cách đọc:** 20 câu chỉ đủ mô tả, không đủ kết luận thống kê. Báo Recall@5 và Recall@10 kèm khoảng tin cậy 95% của chênh lệch (vector trừ graph) bằng bootstrap ghép cặp theo câu hỏi (10.000 lần, seed 42), và số câu hai đường khác nhau (vector đúng graph sai, và ngược lại). **Không chọn người thắng**, không kết luận "graph tốt hơn/kém hơn" nếu khoảng tin cậy chứa 0.
+
+**Giả thuyết (ghi để kiểm, không ảnh hưởng cách báo cáo)**
+- G1: graph trả rỗng ở ít nhất 1/20 câu (câu hỏi không chứa tên thực thể khớp được).
+- G2: Recall@5 của graph thấp hơn vector (graph so khớp từ khóa, vector so khớp nghĩa).
+- G3: chi phí nạp của graph gấp trên 20 lần vector (1 lượt LLM mỗi đoạn so với embedding).
+
+**Chi phí (D1) - Hùng duyệt 04/12, trần cứng 0,25 USD**
+- Vector: khoảng 110.000 token embedding, khoảng 0,002 USD.
+- Graph: khoảng 440 lượt `gpt-4o-mini` (1 lượt mỗi đoạn), mỗi lượt khoảng 410 token vào, 350 token ra; ước khoảng 0,12 USD.
+- Chạy `--embed count` trước để đếm token embedding bằng `tiktoken` và ước chi phí graph theo số đoạn; vượt trần thì dừng và báo. Kiểm logic bằng `fake` ($0) trước khi `real`.
+- Mỗi tài liệu nạp xong thì ghi token vào `run_info.json`; lỗi giữa chừng chỉ chạy lại bài lỗi.
+
+**Hạn chế đã biết (ghi vào báo cáo):** 20 câu; Qasper tiếng Anh, bằng chứng thường ngắn (trung vị 466 ký tự) nên có lợi cho truy hồi theo đoạn; graph so khớp thực thể bằng từ khóa, không có xếp hạng nghĩa; một mô hình trích, một lần chạy; so khớp chưa bỏ dấu (không ảnh hưởng tiếng Anh).
+
+**Script:** `experiments/rag/eval_vector_graph.py` (commit trước khi chạy `real`). Kết quả: `experiments/rag/results/vector-graph-<thời điểm>/` (`summary.csv`, `per_question.csv`, `run_info.json`).
+
 ## Review - Khoa (chưa)
