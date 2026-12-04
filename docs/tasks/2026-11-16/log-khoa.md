@@ -541,3 +541,23 @@ Token đếm trước bằng `tiktoken` (22.753.695) khớp với số API báo 
 **Hệ quả cho Conduit**
 - Mặc định `rag_config` giữ `fixed`, đúng luật.
 - Bản đăng ký so overlap 0, còn mặc định cũ của `/chunk-embed` (khi không gửi `method`) là `fixed` 1000/**150**. Kết quả phụ cho thấy overlap 150 không giúp gì. **Chưa đổi**: đổi giá trị mặc định là quyết định của nhóm (Khoa + Hùng).
+
+## Review - Hùng (04/12/2026)
+
+Đã pull `dangkhoa` (đến `39d9485`), chạy lại test: ai-service 131 pass (1 bỏ qua vì cần Neo4j), Java 150 pass. Dưới đây là kết luận theo từng việc, ghi theo mức độ chắc chắn.
+
+**TASK-76 - đạt.**
+- Làm đúng quy trình: bản đăng ký khóa trước (`f870a43`), bộ đề công khai có nguồn và SHA-256, bản đăng ký bổ sung (đổi sang MLQA) ghi **trước** khi chạy thật, chi phí thực 0,454 USD khớp ước tính.
+- Mình tải lại Qasper từ nguồn chính thức, SHA-256 khớp `data/README.md`, chạy `prepare_data.py qasper`: số liệu khớp (1.451 gốc, 1.147 hợp lệ, 200 mẫu, 162 tài liệu, 3.654.513 ký tự).
+- Đọc kết quả: **4 cách cắt không phân biệt được ở Recall@5** (chênh 2-3 điểm, dưới sai số của 200 câu). Trên `per_question.csv`: 50-81% số câu cho Recall@5 giống hệt nhau giữa 4 cách (Qasper 60%, ConditionalQA 50%, NQ 80%, MLQA-vi 81%). `fixed` làm mặc định do luật hòa, không phải vì tốt hơn. Báo cáo không được viết "fixed tốt nhất".
+
+**Kiểm giả thuyết "quy tắc liên quan 50% làm oan điểm Qasper" (91/200 câu cả 4 cách đều trượt) - BỊ BÁC BỎ.**
+- Script `experiments/rag/analyze_qasper_reach.py` (không embedding, không API). Chỉ **1-1,5% câu không thể trúng** theo quy tắc (không bằng chứng nào có đoạn chứa ≥50%): `fixed` 2/200, `recursive` và `structure` 3/200.
+- Bằng chứng của nhóm trượt có độ dài gần như nhóm còn lại (trung vị 421 và 429 ký tự; 1,73 và 1,80 bằng chứng mỗi câu). Chỉ 9% bằng chứng dài hơn 1.000 ký tự.
+- Kết luận: Qasper thấp (Recall@5 khoảng 0,3) là **đề khó thật** (câu hỏi về chi tiết cụ thể, tìm bằng độ giống nghĩa), không phải lỗi thước đo. Không cần sửa luật.
+
+**Commit `e39dec9` (chia lô embedding theo byte) - đạt.** `_batches` giữ đúng thứ tự vector; một văn bản đơn lẻ vượt giới hạn byte vẫn đi được (lô một phần tử); `prompt_tokens` thành `None` khi một lô thiếu usage; 6 test mới pass. Một chỗ nhỏ: chú thích nói tiếng Việt "nhiều token/byte hơn tiếng Anh" chưa kiểm, nên sửa thành "chừa biên" hoặc đo bằng `tiktoken`.
+
+**Overlap mặc định.** Hùng đã đổi về 0 (commit `560acfa`): `chunking.py`, `main.py`, README, test; form creator mặc định `fixed`, 1.000, overlap 0 (trước là `recursive`, 800, 100). Khoa pull `lhung` về để tránh xung đột.
+
+**Việc còn lại của Khoa:** index trên FiQA (đã duyệt), TASK-77, mở PR `dangkhoa` vào `main`, TASK-76b (xem tin nhắn).
