@@ -4,7 +4,17 @@ Theo `docs/tasks/2026-11-16/tasks.md` (mục 3, nhánh "nạp tài liệu, chunk
 `docs/tasks/2026-11-16/plan-khoa.md`. Test Python ai-service **96/96** lúc push 29/11 (cũ `test_ingest` 20 + mới `test_chunking` 60, `test_chunk_api` 16); sau khi pull `main` 01/12: **125/125** (xem mục 01/12). Phần trong log này
 **không gọi API có phí** (mọi test dùng embedding giả; chạy thử index dùng vector tổng hợp).
 
-> **Cập nhật 02/12 — Hùng đọc phần này trước.**
+> **Cập nhật 04/12 — Hùng đọc phần này trước.**
+> - **Index xong (chạy thật FiQA):** theo luật đã đăng ký chọn **HNSW** (m 16, ef_construction 64, ef_search 40,
+>   `iterative_scan = relaxed_order`): recall@10 0,985, p95 21,9 ms (không index: 112 ms). **V5 đã viết**, kèm 2 điều kiện
+>   bắt buộc (bật quét lặp + sắp lại ở truy vấn ngoài, không có thì 25% truy vấn trả thiếu). Java 150/150. Chi phí index
+>   ~$0,195; TASK-76 + index ≈ $0,65 < $1. Chi tiết: mục "04/12: TASK-75 index" cuối file.
+> - **TASK-77:** bộ thử + runner đã commit **trước** bản sửa (`82679c5`), chưa chạy.
+> - **Sửa chú thích theo review:** đo bằng tiktoken thì câu cũ **đúng** (tiếng Việt 0,36 token/byte, tiếng Anh 0,21–0,24),
+>   chú thích nay ghi số đo (`24e4103`).
+> - **TASK-76b:** Khoa có 4 câu hỏi về bản đăng ký (đã nhắn), chưa chạy count.
+
+> **Cập nhật 02/12.**
 > - **TASK-76 xong:** chạy thật trên 4 bộ × 200 câu. Theo luật đã khóa, **mặc định Conduit = `fixed` (1.000 ký tự)**, thắng 4/4 bộ.
 >   - `fixed` thắng vì hòa, không phải vì tốt hơn: không phương án nào vượt `fixed` có ý nghĩa thống kê.
 >   - `semantic` tốn thêm phí mà không hơn.
@@ -27,7 +37,7 @@ Theo `docs/tasks/2026-11-16/tasks.md` (mục 3, nhánh "nạp tài liệu, chunk
 | **TASK-74** đường vector | ✅ Đã push 21/11 (tải tài liệu → chunk → embedding → `kb_chunks` → truy hồi lọc `agent_id`). Lưu ý: 2 knowledge base thử bị xóa cùng dữ liệu test khi dọn DB 23/11 (còn bản sao lưu) → hiện `knowledge_bases` = 0, demo RAG cần nạp lại tài liệu | `KnowledgeBase*Service`, `ingest.py` | — |
 | **TASK-75** 4 cách chunking | ✅ Level 1–4 theo "5 Levels of Text Splitting" (Kamradt); Level 5 (agentic, gọi LLM để chia) loại: tốn phí (D1), không tái lập, viết lại văn bản. (1) **Cố định** `chunk_fixed`: cắt theo ký tự, lùi về ranh giới từ, gối đầu ≤ `overlap`. (2) **Đệ quy** `chunk_recursive` **gần giống `RecursiveCharacterTextSplitter` của LangChain** (cùng cách: tách đoạn văn → dòng → câu → từ; chỉ gộp các mảnh liền nhau CÙNG CẤP, mảnh quá dài được cắt riêng; gối đầu bằng mảnh trọn vẹn). Mức trùng tùy cách so: Khoa so với `langchain-text-splitters` 1.2.0 dùng **cùng danh sách dấu tách và `keep_separator="end"`** trên 47 tài liệu × 3 cấu hình: **2.855/2.894 đoạn (98,7%)** trùng nguyên văn; Hùng so trên tài liệu của repo được **~90%** (30/11). Khác biệt biết được: cách đếm khoảng trắng vào giới hạn `size` (LangChain đếm cả khoảng trắng sau mỗi mảnh nên đóng đoạn sớm hơn vài ký tự; mình đếm đúng độ dài chữ trong đoạn, không vượt `size`), và dấu tách dính vào mảnh bên trái (LangChain mặc định dính bên phải). Bản đầu gộp phẳng các mảnh nên trộn đoạn văn vừa với đầu đoạn văn quá dài kế tiếp (563 đoạn bị trộn trên cùng bộ kiểm) — đã sửa, còn 0. (3) **Theo cấu trúc** `chunk_structure`: cắt tại đầu mục (Markdown `#`, Phần/Chương/Mục/Điều, mục đánh số kiểu `2.1 Data`, Abstract/Kết luận…); mục dài cắt đệ quy *bên trong mục*; mục ngắn gộp; không có đầu mục → giống hệt đệ quy; tiêu đề lưu ở `metadata.heading`/`heading_path`. (4) **Ngữ nghĩa** `chunk_semantic`: tách câu bằng cùng biểu thức với bản gốc Kamradt / `SemanticChunker` (`(?<=[.?!])\s+`, chưa xử lý chữ viết tắt — ghi vào hạn chế) → cửa sổ ±1 câu → embedding **1 lượt** → cắt khi khoảng cách cosine > phân vị 95 → gộp theo min/max. Câu dài hơn `max_size` được chia thành vài mảnh gần `max_size` (bản đầu chia thành từng từ lẻ, mỗi từ một cửa sổ embedding — đã sửa). **Bất biến cho mọi cách:** `normalize(t)[start_char:end_char] == chunk.text` (TASK-76 cần để biết đoạn nào chứa bằng chứng). `normalize()` giữ `\n`/`\n\n` (hàm cũ gộp mất ranh giới đoạn) và chuẩn hóa Unicode NFC (tiếng Việt từ PDF hay ở dạng NFD) | `ai-service/chunking.py`, `tests/test_chunking.py` (60 test) | Đọc 4 docstring; chạy `python -m unittest discover -s tests` |
 | **TASK-75** nối vào ai-service | ✅ Hàm chung `chunk(text, method, params, embed_fn)` (kiểm tham số lạ/sai kiểu/> 8.000 ký tự). **`POST /chunk`**: chỉ cắt, không embedding — **đường graph (TASK-78) gọi cái này**. **`/chunk-embed`** nhận thêm `method`, `params` (form, `params` là chuỗi JSON); không gửi → cố định `CHUNK_SIZE`/`CHUNK_OVERLAP` (1000/150) như cũ. Kết quả thêm `start_char`, `end_char`, `method`, `metadata`, `source`, `chunking_prompt_tokens`; 3 trường Java đang đọc (`index`, `text`, `embedding`) giữ nguyên → **backend không phải sửa**. Semantic chia lô embedding ≤ 2.048 đầu vào/request. Kiểm trên service thật (tài liệu `experiment-results.md`): fixed 60 đoạn, recursive 63, structure 74 | `ai-service/main.py`, `tests/test_chunk_api.py` (16 test) | Gọi `/chunk` với 1 tài liệu của mày, xem `metadata.heading` |
-| **TASK-75** index | 🟡 Script đánh giá 3 cách: quét toàn bộ / IVFFlat / HNSW, trên **DB riêng `conduit_eval`** (không đụng dữ liệu Conduit). Đo recall@k so với top-k chính xác (numpy), độ trễ server (EXPLAIN ANALYZE: TB, p50, p95), tỉ lệ trả thiếu kết quả, thời gian tạo, dung lượng; cả truy vấn toàn bảng và **lọc theo agent** (như Conduit). pgvector trong container: **0.8.6**. **Mới chạy thử trên vector tổng hợp** (xem phát hiện A, B) — chưa phải kết quả báo cáo. Chưa chọn index mặc định, chưa có V5 | `experiments/rag/eval_index.py`, `experiments/rag/results/index-synthetic-20261125-010305/` | Duyệt chi phí FiQA (mục "Cần Hùng") |
+| **TASK-75** index | ✅ **Chạy thật FiQA 04/12: chọn HNSW (m 16, ef_construction 64, ef_search 40, relaxed_order), V5 đã viết** — mục "04/12: TASK-75 index" cuối file. *(Ghi chép cũ giữ nguyên:)* 🟡 Script đánh giá 3 cách: quét toàn bộ / IVFFlat / HNSW, trên **DB riêng `conduit_eval`** (không đụng dữ liệu Conduit). Đo recall@k so với top-k chính xác (numpy), độ trễ server (EXPLAIN ANALYZE: TB, p50, p95), tỉ lệ trả thiếu kết quả, thời gian tạo, dung lượng; cả truy vấn toàn bảng và **lọc theo agent** (như Conduit). pgvector trong container: **0.8.6**. **Mới chạy thử trên vector tổng hợp** (xem phát hiện A, B) — chưa phải kết quả báo cáo. Chưa chọn index mặc định, chưa có V5 | `experiments/rag/eval_index.py`, `experiments/rag/results/index-synthetic-20261125-010305/` | Đọc mục 04/12; review V5 + `KnowledgeBaseRepository` + `application.yml` |
 | **TASK-76** chọn chunking tối ưu | ✅ **Đã chạy thật 02/12.** Mặc định Conduit = `fixed`, thắng 4/4 bộ theo luật đã khóa; chi phí $0,454. Bộ tiếng Việt đổi sang MLQA-vi. Bảng kết quả: mục "Kết quả TASK-76" cuối file; số liệu thô: `experiments/rag/results/chunking-real-20261202-034033/`. *(Nội dung dưới đây là ghi chép lúc chọn bộ dữ liệu, giữ nguyên.)* 🟡 **Chọn xong bộ dữ liệu, chưa chạy.** Theo góp ý của thầy, bỏ "~20 câu hỏi tự soạn", dùng benchmark đã công bố (đã kiểm nơi công bố trên ACL Anthology). Tiêu chí: hội nghị/tạp chí có phản biện; công khai cho nghiên cứu; có vị trí bằng chứng (để tính Recall@k, MRR); tài liệu đủ dài để phải cắt. Chunking: **Qasper** (NAACL 2021, bài báo có mục, EN), **ConditionalQA** (ACL 2022, trang chính sách có tiêu đề, EN), **Natural Questions** (TACL 2019, Wikipedia, EN), **UIT-ViQuAD** (COLING 2020, Wikipedia, VI); TechQA (ACL 2020) tùy chọn. Index: **BEIR-FiQA** (~57.000 tài liệu). So cặp: Qasper/ConditionalQA với NQ → khi nào nên cắt theo cấu trúc; NQ với ViQuAD → tiếng Việt có đổi kết luận không | `plan-khoa.md` (sẽ cập nhật mục 3) | Xem phát hiện F (ảnh hưởng TASK-81) |
 | **TASK-77** bảo mật | ⏳ Đã có `RagTenantIsolationTest`, `RagPromptInjectionTest`. **Chưa sửa PWNED, chưa đo trước/sau** | — | — |
 | Ngoài kế hoạch | ✅ (1) Chat hiển thị Markdown (in đậm, danh sách, code, bảng) thay vì ký tự thô; không bật HTML thô, chặn ảnh, link mở tab mới `noopener`. (2) Dọn dữ liệu test + tạo dữ liệu demo có tên tiếng Việt để chụp hình báo cáo (qua API thật, không gọi LLM; sao lưu DB trước khi dọn) | `frontend/components/chat-markdown.tsx`, `chat/page.tsx`, `globals.css`, `package.json` (+`react-markdown`, `remark-gfm`) | Mở chat một agent, xem câu trả lời |
@@ -561,3 +571,102 @@ Token đếm trước bằng `tiktoken` (22.753.695) khớp với số API báo 
 **Overlap mặc định.** Hùng đã đổi về 0 (commit `560acfa`): `chunking.py`, `main.py`, README, test; form creator mặc định `fixed`, 1.000, overlap 0 (trước là `recursive`, 800, 100). Khoa pull `lhung` về để tránh xung đột.
 
 **Việc còn lại của Khoa:** index trên FiQA (đã duyệt), TASK-77, mở PR `dangkhoa` vào `main`, TASK-76b (xem tin nhắn).
+
+## 04/12: TASK-75 index — chạy thật trên FiQA (theo bản đăng ký mục B)
+
+**Dữ liệu và embedding** (`experiments/rag/embed_fiqa.py`)
+- BEIR-FiQA: 57.638 tài liệu → `recursive` 1000/0 → **76.773 đoạn** (khớp số đếm 02/12); 648 câu hỏi test (dùng hết).
+- **Lệch so với bản đăng ký (mô tả, không đổi cách làm):** bản đăng ký viết "đa số tài liệu ngắn hơn 1.000 ký tự nên gần
+  như không bị cắt". Thực tế **13.035 tài liệu (22,6%) bị cắt thành > 1 đoạn**. Ngoài ra **38 tài liệu rỗng** (không có
+  đoạn nào).
+- Dùng chung cache sqlite và cách chia lô với `eval_chunking.py` (≤ 2.048 đầu vào, ≤ 150.000 token, ≤ 600.000 byte).
+
+**Chi phí thực (D1)**
+
+| Lần | Request | Token | Chi phí |
+|---|---|---|---|
+| 1 | 65 thành công + 1 bị mất (xem dưới) | 8.379.411 (+ lô bị mất, ≤ 150.000) | ~$0,168 (+ ≤ $0,003) |
+| 2 (chạy tiếp, chỉ phần thiếu) | 10 | 1.226.815 (khớp đúng số đếm trước khi chạy) | ~$0,025 |
+| **Tổng index** | **76** | **~9,7 triệu** | **~$0,195** (ước 02/12: $0,192) |
+
+- TASK-76 ($0,454) + index (~$0,195) ≈ **$0,65**, dưới trần $1 Hùng duyệt.
+- **Sự cố lần 1:** request 66 thành công phía OpenAI (LiteLLM ghi 66/66 OK) nhưng script bị **MemoryError** lúc đọc response
+  (máy còn ~1,5 GB RAM trống: Docker bật lên kéo theo container của các dự án khác). Lô đó **bị tính phí nhưng mất kết
+  quả**, được gọi lại ở lần 2. 65 lô trước đã lưu cache. Đã kiểm cache sau sự cố: `PRAGMA quick_check` = ok,
+  268.157 vector, không vector nào sai kích thước. Sửa script: ghi vector theo phần ra file trên đĩa (memmap), không giữ
+  cả 77.000 vector trong RAM (không đổi kết quả).
+
+**Điểm làm rõ (chốt trước khi chạy, ghi rõ vì bản đăng ký chưa định nghĩa chi tiết)**
+1. **"Tỉ lệ sai thứ tự":** một truy vấn sai thứ tự khi danh sách trả về **không giảm dần** theo độ giống cosine chính xác
+   (numpy, sai số 1e-6). Đo riêng việc xếp hạng, độc lập với recall.
+2. **Sắp lại khi `relaxed_order`:** `WITH ... AS MATERIALIZED (... ORDER BY distance LIMIT k) SELECT ... ORDER BY
+   distance + 0`, đúng mẫu README pgvector.
+3. Độ trễ = "Execution Time" của `EXPLAIN ANALYZE` (không gồm lập kế hoạch, mạng); làm nóng 20 truy vấn mỗi cấu hình.
+
+**Kết quả** (`experiments/rag/results/index-npy-20261204-205420/`; pgvector 0.8.6, PostgreSQL 16.15; 50 agent Zipf
+s = 1,1: agent nhỏ nhất 269 đoạn, trung vị 567, lớn nhất 20.004)
+
+Bảng 1. Truy vấn **lọc theo agent** (luật chọn dùng phần này), k = 10, 648 câu hỏi.
+
+| Cấu hình | recall@10 | Trả thiếu | Sai thứ tự | TB (ms) | p95 (ms) | Planner dùng index vector | Đạt luật |
+|---|---|---|---|---|---|---|---|
+| Không index | 1,000 | 0 | 0 | 39,7 | 112,0 | 0% | ✅ |
+| IVFFlat lists 77, probes 1 | 0,820 | 0 | 0 | 7,3 | 22,2 | 42% | ✗ recall |
+| IVFFlat probes 2 | 0,897 | 0 | 0 | 8,5 | 21,8 | 42% | ✗ recall |
+| IVFFlat probes 4 | 0,951 | 0 | 0 | 11,3 | 23,3 | 42% | ✅ |
+| IVFFlat probes 8 | 0,978 | 0 | 0 | 14,6 | 26,2 | 42% | ✅ |
+| IVFFlat probes 16 | 0,995 | 0 | 0 | 22,9 | 46,7 | 42% | ✅ |
+| HNSW ef_search 10, relaxed_order | 0,986 | 0 | 0 | 11,2 | 34,7 | 27% | ✅ |
+| HNSW ef_search 20, relaxed_order | 1,000 | 0 | 0 | 37,6 | 105,1 | **0%** | ✅ |
+| **HNSW ef_search 40, relaxed_order** | **0,985** | **0** | **0** | **6,0** | **21,9** | 42% | ✅ **chọn** |
+| HNSW ef_search 80, relaxed_order | 0,991 | 0 | 0 | 6,5 | 22,4 | 42% | ✅ |
+| HNSW ef_search 160, relaxed_order | 0,995 | 0 | 0 | 6,5 | 21,9 | 42% | ✅ |
+| HNSW ef_search 10, iterative_scan off | 0,804 | **26,5%** | 0 | 12,1 | 39,4 | 27% | ✗ |
+| HNSW ef_search 40, off | 0,888 | **25,0%** | 0 | 5,8 | 21,2 | 42% | ✗ |
+| HNSW ef_search 80, off | 0,972 | **8,0%** | 0 | 6,2 | 21,9 | 42% | ✗ |
+| HNSW ef_search 160, off | 0,995 | 0,15% (1/648) | 0 | 6,5 | 21,6 | 42% | ✗ trả thiếu |
+
+(IVFFlat với `iterative_scan` off cho cùng số với relaxed_order ở mọi `probes`, sai khác < 0,4 ms; bảng chỉ ghi
+relaxed_order.)
+
+Bảng 2. Truy vấn **toàn bảng** (không lọc, chỉ để tham khảo): không index recall 1,000, p95 453 ms; IVFFlat probes 16
+recall 0,993, p95 43,5 ms; HNSW ef_search 40 recall 0,978, p95 **1,5 ms**; HNSW ef_search 160 recall 0,997, p95 4,1 ms.
+
+Bảng 3. Tạo index: IVFFlat 10,7 s, 600 MB; HNSW 87,3 s, 599 MB (76.773 vector 1.536 chiều).
+
+**Áp luật đã đăng ký:** 13 cấu hình đạt (recall@10 ≥ 0,95 và không trả thiếu trên truy vấn lọc theo agent) → p95 thấp
+nhất: **HNSW m = 16, ef_construction = 64, ef_search = 40, iterative_scan = relaxed_order** (p95 21,9 ms, recall@10
+0,985). `decision.json` ghi đủ 13 cấu hình đạt.
+
+**Phát hiện (ghi vào báo cáo)**
+1. **Ba cấu hình đứng đầu cách nhau < 0,6 ms ở p95** (HNSW ef 40: 21,88; ef 160: 21,94; ef 80: 22,41) — nhỏ hơn mức nhiễu đo
+   được. Luật chọn số nhỏ nhất nên ra ef 40, cũng là mặc định của pgvector; báo cáo nên nói "HNSW ef 40–160 tương đương".
+2. **HNSW + `WHERE agent_id` mà không bật quét lặp thì trả thiếu kết quả** (25% truy vấn ở ef 40): pgvector lọc **sau**
+   khi lấy ef_search ứng viên. Vì vậy V5 phải đi kèm `iterative_scan = relaxed_order` + sắp lại ở truy vấn ngoài.
+3. **Planner chỉ dùng index vector cho 42% truy vấn lọc theo agent** (agent lớn). Agent nhỏ thì planner lọc bằng btree
+   `agent_id` rồi sắp xếp chính xác → kết quả đúng tuyệt đối, nhanh. Index chỉ có ích cho agent lớn.
+4. **Bất thường (không ảnh hưởng luật chọn):** ở ef_search 20, planner **không dùng HNSW cho truy vấn nào** (0/648) nên
+   kết quả như không index (p95 105 ms), trong khi ef 10 và ef 40 có dùng. Có lẽ do ước lượng chi phí của planner thay
+   đổi theo ef_search. Chưa tìm hiểu thêm.
+5. Truy vấn toàn bảng: HNSW nhanh hơn không index ~300 lần (1,5 so với 453 ms) — nhưng Conduit luôn lọc theo agent.
+
+**Kiểm tổ hợp trên Qasper** (`experiments/rag/check_index_combo.py`, chỉ báo cáo; kết quả `index-combo-qasper-20261204-213042/`):
+`fixed` 1000/0 + HNSW đã chọn, mỗi câu hỏi là một agent giữ đoạn của 10 tài liệu (46.342 dòng, trung vị 228 đoạn/agent).
+Recall@5 quét chính xác **0,343** (khớp TASK-76) = Recall@5 qua HNSW **0,343**, chênh **0**, 0/200 câu khác. Lý do:
+với agent ~228 đoạn, planner **không dùng HNSW ở câu nào** (0/200) — đúng phát hiện 3. Không gọi API (chỉ đọc cache).
+
+**Điều kiện đo / hạn chế**
+- Một lần chạy mỗi cấu hình, một máy (laptop, PostgreSQL trong Docker); lúc đo có thêm ~10 container của dự án khác chạy
+  nền (CPU < 1%) và RAM máy chật → độ trễ có nhiễu; chênh lệch < 1–2 ms không nên diễn giải.
+- Agent mô phỏng theo Zipf; độ trễ phụ thuộc phân phối cỡ agent thật.
+- Một mô hình embedding (text-embedding-3-small), một bộ dữ liệu (FiQA, tiếng Anh, tài chính).
+
+**Áp vào Conduit (V5)**
+- `backend-gateway/src/main/resources/db/migration/V5__add_kb_chunks_hnsw_index.sql`: `CREATE INDEX
+  idx_kb_chunks_embedding_hnsw ON kb_chunks USING hnsw (embedding vector_cosine_ops) WITH (m = 16, ef_construction = 64)`.
+- `application.yml`: `spring.datasource.hikari.connection-init-sql: SET hnsw.iterative_scan = relaxed_order` (mỗi kết nối;
+  `ef_search` để mặc định 40). Đã thử: `SET` chạy được cả khi pgvector chưa được nạp trong phiên.
+- `KnowledgeBaseRepository.findNearestChunks`: bọc truy vấn bằng CTE `MATERIALIZED`, sắp lại `ORDER BY distance + 0`
+  (giống `eval_index.py`). Lọc `agent_id` và `kb.status = 'ready'` giữ nguyên.
+- Test Java **150/150 pass** sau khi DB dev áp V4 (của Hùng) và V5; `KnowledgeBaseChunkPersistenceTest` (truy vấn mới trên
+  DB thật) và `RagTenantIsolationTest` pass.

@@ -7,6 +7,10 @@ spring:
     username: conduit
     password: conduit
     driver-class-name: org.postgresql.Driver
+    hikari:
+      # TASK-75 (V5, index HNSW tren kb_chunks): quet lap khi co WHERE agent_id, neu khong HNSW tra THIEU ket
+      # qua o ~25% truy van (do tren FiQA). Bien cua pgvector, dat duoc ca truoc khi thu vien duoc nap.
+      connection-init-sql: SET hnsw.iterative_scan = relaxed_order
 
   jpa:
     hibernate:
