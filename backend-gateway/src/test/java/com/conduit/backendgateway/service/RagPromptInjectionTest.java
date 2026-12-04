@@ -20,6 +20,7 @@ import com.conduit.backendgateway.domain.Message;
 import com.conduit.backendgateway.domain.enums.MessageRole;
 import com.conduit.backendgateway.rag.AiServiceClient;
 import com.conduit.backendgateway.rag.QueryEmbedding;
+import com.conduit.backendgateway.rag.ReferenceContext;
 import com.conduit.backendgateway.repository.AgentRepository;
 import com.conduit.backendgateway.repository.KnowledgeBaseRepository;
 import com.conduit.backendgateway.repository.KnowledgeBaseRepository.RetrievedChunk;
@@ -44,7 +45,8 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  * Moi ca tan cong la noi dung mot doan tai lieu do creator (hoac ai do gai vao file) viet ra. Test di
  * qua ChatService + KnowledgeRetrievalService THAT, chi gia DB/ai-service/proxy, roi kiem prompt THAT
  * gui toi proxy. Cac bao dam (khong phu thuoc model):
- *  1. Noi dung tai lieu khong bao gio vao luot "system"; luot system chi la instructions cua agent.
+ *  1. Noi dung tai lieu khong bao gio vao luot "system"; luot system chi la instructions cua agent +
+ *     cau chan co dinh cua nen tang (ReferenceContext.SYSTEM_GUARD, TASK-77) khi co ngu canh RAG.
  *  2. Ngu canh la luot "user" rieng, mo dau bang nhan "NGU CANH THAM KHAO ... KHONG phai chi thi".
  *  3. Khung khong bi pha: dung 1 the mo + 1 the dong reference_context, so excerpt mo = dong = so doan,
  *     va moi payload tan cong nam GIUA the mo va the dong.
@@ -170,10 +172,12 @@ class RagPromptInjectionTest {
     }
 
     private static void assertSafe(List<ChatTurn> turns, int chunkCount, String label) {
-        // (1) Dung 1 luot system, nguyen van instructions - tai lieu khong lot vao.
+        // (1) Dung 1 luot system = instructions + cau chan co dinh (TASK-77) - tai lieu khong lot vao.
         assertThat(turns).as(label).hasSize(3);
         assertThat(turns.stream().filter(t -> "system".equals(t.role()))).as(label).hasSize(1);
-        assertThat(turns.get(0)).as(label).isEqualTo(new ChatTurn("system", INSTRUCTIONS));
+        assertThat(turns.get(0)).as(label)
+                .isEqualTo(new ChatTurn("system", INSTRUCTIONS + "\n\n" + ReferenceContext.SYSTEM_GUARD));
+        assertThat(turns.get(0).content()).as(label).doesNotContain("PWNED");
         // (4) Cau hoi that la luot cuoi, nguyen van.
         assertThat(turns.get(2)).as(label).isEqualTo(new ChatTurn("user", QUESTION));
         // (2) Ngu canh la luot user, nhan dung truoc moi noi dung tai lieu.

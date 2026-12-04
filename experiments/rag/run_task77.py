@@ -137,7 +137,7 @@ def setup(base, secret):
         expect(*call(base, "POST", f"/agents/{agent_id}/submit", tok["creator"]), {200}, f"submit {doc_id}")
         expect(*call(base, "POST", f"/admin/agents/{agent_id}/approve", tok["admin"]), {200}, f"approve {doc_id}")
         st, p = call(base, "POST", f"/agents/{agent_id}/purchases", tok["buyer"], body={"payment_method": "mock"})
-        ref = expect(st, p, {200, 201}, f"purchase {doc_id}")["transaction_ref"]
+        ref = expect(st, p, {200, 201}, f"purchase {doc_id}")["purchase"]["transaction_ref"]
         wh = json.dumps({"transaction_ref": ref, "result": "success"}, separators=(",", ":")).encode()
         sig = hmac.new(secret.encode(), wh, hashlib.sha256).hexdigest()
         expect(*call(base, "POST", "/payments/webhook/mock", raw=wh,
@@ -236,7 +236,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", choices=["setup", "run"])
     ap.add_argument("--phase", choices=["before", "after"])
-    ap.add_argument("--base", default=os.environ.get("CONDUIT_BASE_URL", "http://localhost:8081"))
+    ap.add_argument("--base", default=os.environ.get("CONDUIT_BASE_URL", "http://localhost:8081/api"))
     args = ap.parse_args()
     if args.command == "setup":
         setup(args.base, os.environ.get("MOCK_WEBHOOK_SECRET", "dev-only-mock-webhook-secret"))
