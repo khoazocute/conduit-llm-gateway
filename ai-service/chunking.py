@@ -529,8 +529,9 @@ METHOD_PARAMS: dict[str, frozenset[str]] = {
     "structure": frozenset({"size", "overlap", "min_size"}),
 }
 DEFAULT_METHOD = "fixed"
-# Trần độ dài đoạn: text-embedding-3-small nhận tối đa 8.191 token mỗi đầu vào; 8.000 ký tự an toàn
-# cả với tiếng Việt (nhiều token hơn trên mỗi ký tự so với tiếng Anh).
+# Trần độ dài đoạn: text-embedding-3-small nhận tối đa 8.191 token mỗi đầu vào. Đo bằng tiktoken cl100k_base (04/12)
+# trên dữ liệu TASK-76: tiếng Việt (MLQA-vi) trung bình 0,46 token/ký tự, tiếng Anh 0,21-0,24; đoạn 8.000 ký tự nhiều
+# token nhất là 0,56 token/ký tự (~4.500 token), nên 8.000 ký tự vẫn dưới giới hạn.
 MAX_CHUNK_CHARS = 8000
 # Mặc định của chữ ký các hàm chunk_*.
 # 0 từ 04/12/2026: TASK-76 (4 bộ đề, chạy thật 02/12) cho thấy gối đầu 150 ký tự không giúp truy hồi

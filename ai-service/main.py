@@ -53,8 +53,10 @@ def _embed(texts: list[str]) -> tuple[str, list[list[float]], int | None]:
 def _batches(texts: list[str]) -> list[list[str]]:
     """Chia lô theo 2 giới hạn của OpenAI embeddings: <= 2.048 đầu vào và <= 300.000 token mỗi request.
     OpenAI kiểm giới hạn token bằng ước lượng `số byte UTF-8 / 4` TRƯỚC khi xử lý (đo 02/12: lô 1.217.724 byte
-    bị báo "Requested 304431 tokens"), nên chia theo byte. Mặc định 600.000 byte (~150.000 theo cách ước đó) chừa
-    biên cho cả số token thật của tiếng Việt (nhiều token/byte hơn tiếng Anh)."""
+    bị báo "Requested 304431 tokens"), nên chia theo byte. Mặc định 600.000 byte (~150.000 token theo cách ước đó,
+    bằng một nửa giới hạn) để chừa biên. Số token thật cũng dưới giới hạn: đo bằng tiktoken cl100k_base (04/12) trên
+    dữ liệu TASK-76, tiếng Việt (MLQA-vi) 0,36 token/byte, tiếng Anh (Qasper, ConditionalQA, NQ) 0,21-0,24, tức
+    lô 600.000 byte ~ 214.000 token tiếng Việt."""
     max_items = _int_setting("EMBED_BATCH_SIZE", 2048)
     max_bytes = _int_setting("EMBED_BATCH_BYTES", 600_000)
     batches: list[list[str]] = []
