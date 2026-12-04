@@ -121,7 +121,7 @@ def _parse_params(method: str, params: str) -> dict:
         raise HTTPException(status_code=422, detail="Field 'params' must be a JSON object")
     if method == "fixed" and not parsed:
         # Hành vi cũ của /chunk-embed: kích thước lấy từ biến môi trường.
-        parsed = {"size": _int_setting("CHUNK_SIZE", 1000), "overlap": _int_setting("CHUNK_OVERLAP", 150)}
+        parsed = {"size": _int_setting("CHUNK_SIZE", 1000), "overlap": _int_setting("CHUNK_OVERLAP", 0)}
     return parsed
 
 
@@ -333,7 +333,7 @@ def chunk_embed(
 ) -> dict:
     """Đọc file -> chia đoạn (TASK-75: theo `method`/`params`) -> embedding. Chỉ backend gọi.
 
-    Không gửi `method` thì giữ hành vi cũ: cắt cố định CHUNK_SIZE/CHUNK_OVERLAP (mặc định 1000/150).
+    Không gửi `method` thì giữ hành vi cũ: cắt cố định CHUNK_SIZE/CHUNK_OVERLAP (mặc định 1000/0, theo kết quả TASK-76).
     Trường cũ (`index`, `text`, `embedding`) giữ nguyên tên; các trường mới chỉ thêm vào.
     """
     _require_internal_token(x_internal_token)

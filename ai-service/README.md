@@ -22,14 +22,14 @@ FastAPI cho RAG cấu hình được (D21, đóng góp 2): nạp tài liệu, ch
 
 | `method` | Thuật toán | `params` (tên đúng, sai tên → 422) |
 |---|---|---|
-| `fixed` | Cắt theo số ký tự, lùi về ranh giới từ | `size` (1000), `overlap` (150) |
+| `fixed` | Cắt theo số ký tự, lùi về ranh giới từ | `size` (1000), `overlap` (0) |
 | `recursive` | Gần giống `RecursiveCharacterTextSplitter` của LangChain: đoạn văn → dòng → câu → từ | `size`, `overlap` |
 | `structure` | Cắt tại đầu mục (Markdown `#`, Phần/Chương/Mục/Điều, mục bài báo); mục dài cắt đệ quy bên trong | `size`, `overlap`, `min_size` (200) |
 | `semantic` | Kamradt: cửa sổ ±1 câu, cắt khi khoảng cách cosine > phân vị | `breakpoint_percentile` (95), `buffer` (1), `min_size` (200), `max_size` (1000) |
 
 - Ràng buộc: `size`/`max_size` ≤ 8000; `overlap` < size/2; `min_size` ≤ size.
 - Chỉ gửi kích thước mà không gửi `overlap`/`min_size` → hai giá trị mặc định **co theo** kích thước
-  (`overlap = min(150, size/2 − 1)`, `min_size = min(200, size)`); giá trị gửi tường minh giữ nguyên.
+  (`overlap` mặc định 0 từ 04/12 theo TASK-76, `min_size = min(200, size)`); giá trị gửi tường minh giữ nguyên.
 - Mọi đoạn giữ vị trí: `normalize(text)[start_char:end_char] == chunk.text`.
 
 Embedding gọi **qua LiteLLM** (`/v1/embeddings`, alias `text-embedding-3-small` trong
@@ -53,7 +53,7 @@ Kiểm cổng 8000 trước: dự án khác cũng có `/health` trả `ok`, dễ
 | `LITELLM_BASE_URL` | `http://localhost:4000/v1` | |
 | `LITELLM_MASTER_KEY` | `sk-1234` | |
 | `EMBEDDING_MODEL` | `text-embedding-3-small` | 1536 chiều, khớp `kb_chunks.embedding` |
-| `CHUNK_SIZE` / `CHUNK_OVERLAP` | `1000` / `150` | Ký tự; chỉ dùng khi không gửi `method`/`params` |
+| `CHUNK_SIZE` / `CHUNK_OVERLAP` | `1000` / `0` | Ký tự; chỉ dùng khi không gửi `method`/`params` |
 | `MAX_CHUNKS` | `200` | File sinh nhiều đoạn hơn → 422, không gọi embedding |
 | `MAX_FILE_BYTES` | `5242880` | 5 MB |
 | `EMBED_BATCH_SIZE` | `2048` | Số đầu vào tối đa mỗi request embedding (chunker `semantic`) |

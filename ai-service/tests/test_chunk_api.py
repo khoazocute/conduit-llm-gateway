@@ -75,10 +75,10 @@ class ChunkDispatchTest(unittest.TestCase):
         from chunking import _scale_defaults
         p = {"size": 200}
         _scale_defaults("fixed", p)
-        self.assertEqual(p, {"size": 200, "overlap": 99})
+        self.assertEqual(p, {"size": 200, "overlap": 0})  # mặc định overlap 0 (TASK-76)
         p = {"size": 1000}
         _scale_defaults("structure", p)
-        self.assertEqual(p, {"size": 1000, "overlap": 150, "min_size": 200})  # kích thước lớn: giữ mặc định
+        self.assertEqual(p, {"size": 1000, "overlap": 0, "min_size": 200})  # kích thước lớn: giữ mặc định
         p = {}
         _scale_defaults("recursive", p)
         self.assertEqual(p, {})  # không gửi kích thước: không đụng gì

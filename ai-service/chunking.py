@@ -93,7 +93,7 @@ def _validate_size_overlap(size: int, overlap: int) -> None:
 # ---------------------------------------------------------------------------------------------
 
 
-def chunk_fixed(text: str, size: int = 1000, overlap: int = 150) -> list[Chunk]:
+def chunk_fixed(text: str, size: int = 1000, overlap: int = 0) -> list[Chunk]:
     """Chia theo số ký tự cố định, cắt ở ranh giới từ, hai đoạn liền nhau gối lên nhau tối đa `overlap` ký tự.
 
     Cùng thuật toán với `ingest.chunk_text` cũ, khác ở chỗ: giữ xuống dòng, trả về vị trí ký tự.
@@ -197,7 +197,7 @@ def _recursive_spans(
 def chunk_recursive(
     text: str,
     size: int = 1000,
-    overlap: int = 150,
+    overlap: int = 0,
     separators: tuple[str, ...] = RECURSIVE_SEPARATORS,
 ) -> list[Chunk]:
     """Level 2 (Kamradt), gần giống `RecursiveCharacterTextSplitter` của LangChain (`_recursive_spans`).
@@ -465,7 +465,7 @@ def _main_section(sections: list[_Section], start: int, end: int) -> _Section:
 
 
 def chunk_structure(
-    text: str, size: int = 1000, overlap: int = 150, min_size: int = 200
+    text: str, size: int = 1000, overlap: int = 0, min_size: int = 200
 ) -> list[Chunk]:
     """Cắt tại đầu mục của tài liệu: mỗi mục (Markdown #, Chương/Điều, mục bài báo) là một đơn vị.
 
@@ -533,7 +533,9 @@ DEFAULT_METHOD = "fixed"
 # cả với tiếng Việt (nhiều token hơn trên mỗi ký tự so với tiếng Anh).
 MAX_CHUNK_CHARS = 8000
 # Mặc định của chữ ký các hàm chunk_*.
-DEFAULT_OVERLAP = 150
+# 0 từ 04/12/2026: TASK-76 (4 bộ đề, chạy thật 02/12) cho thấy gối đầu 150 ký tự không giúp truy hồi
+# trên bộ nào mà tốn thêm 10-17% số đoạn; mặc định Conduit = fixed 1.000 ký tự, overlap 0.
+DEFAULT_OVERLAP = 0
 DEFAULT_MIN_SIZE = 200
 
 

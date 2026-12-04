@@ -40,9 +40,10 @@ interface RagConfigFormProps {
 export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
   const [loaded, setLoaded] = useState<RagConfigResponse | null>(null);
   const [kbType, setKbType] = useState<KbType>("vector");
-  const [method, setMethod] = useState<ChunkingMethod>("recursive");
-  const [chunkSize, setChunkSize] = useState("800");
-  const [overlap, setOverlap] = useState("100");
+  // Defaults = configuration chosen by the TASK-76 evaluation (fixed, 1000 chars, no overlap).
+  const [method, setMethod] = useState<ChunkingMethod>("fixed");
+  const [chunkSize, setChunkSize] = useState("1000");
+  const [overlap, setOverlap] = useState("0");
   const [topK, setTopK] = useState("5");
   const [steps, setSteps] = useState<Record<PipelineStepName, boolean>>(DEFAULT_STEPS);
   const [saving, setSaving] = useState(false);
