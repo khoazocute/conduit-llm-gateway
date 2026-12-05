@@ -150,9 +150,10 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
           ))}
         </div>
         <div className="faint" style={{ fontSize: "var(--t-1)", marginTop: 6 }}>
-          Vector is the default: cheap to upload and it matches meaning. Graph costs far more to upload (one LLM call per
-          chunk) and matches by entity names in the question. Use the retrieval test below to compare on your own
-          documents.
+          Vector is the default and recommended: in our test (200 multi-hop questions) it found all needed passages for
+          91% of questions vs 29% for graph, and uploading costs ~126x less (graph needs one LLM call per chunk). Choose
+          graph only to follow entity relations. Use the retrieval test below to check on your own documents (see
+          docs/rag-guide.md).
         </div>
         {kbType === "graph" && (
           <div className="mono" style={{ fontSize: "var(--t-1)", marginTop: 6, color: "var(--warn)" }}>
