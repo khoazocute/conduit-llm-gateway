@@ -821,3 +821,40 @@ Không dùng để chọn lại proxy. Dữ liệu và script: `experiments/anal
 - **Ma trận lỗi** (LiteLLM, nhà cung cấp OpenAI giả, 5 câu × 4 loại, claude-haiku thật ≈ 0,013 USD):
   phục hồi 20/20; thời gian trung vị 500: 1,7 s; 503: 1,7 s (1 lượt 46,8 s); 429: 45,8 s; treo: 136,9 s (> 45 s
   của backend).
+
+---
+
+## 18. Chọn kho vector hay graph theo loại câu hỏi (TASK-82, 05/12/2026)
+
+Bản đăng ký trước và sai lệch khi chạy: `docs/tasks/2026-11-16/log-hung.md` (mục "bản đăng ký trước TASK-82" và "sai lệch").
+
+### Kết quả (chạy thật, 200 câu HotpotQA, 859 đoạn trong một agent)
+
+Nguồn số liệu thô: `experiments/rag/results/hotpot-vg-real-20261205-130515/` (`summary.csv`, `per_question.csv`, `paired.json`, `run_info.json`). Khoảng tin cậy 95% = bootstrap ghép cặp theo câu hỏi, 10.000 lần, seed 42.
+
+**Recall-all@5 (cả 2 đoạn vàng nằm trong 5 đoạn đầu), chỉ số chính**
+
+| Phương án | Tổng (200) | `bridge` (100) | `comparison` (100) |
+|---|---|---|---|
+| vector | **0,910** | **0,820** | **1,000** |
+| graph bản 1 | 0,040 | 0,010 | 0,070 |
+| graph bản 2 | 0,290 | 0,230 | 0,350 |
+| lai (RRF) | 0,840 | 0,780 | 0,900 |
+
+Chỉ số phụ (tổng): Recall-all@10 vector 0,965, graph v1 0,120, graph v2 0,535, lai 0,945; Recall-any@5 vector 1,000, graph v1 0,250, graph v2 0,750, lai 0,985; MRR@10 vector 0,978, graph v1 0,140, graph v2 0,481, lai 0,843. Không có câu nào graph trả rỗng.
+
+**Chênh lệch Recall-all@5 so với vector (KTC 95%)**
+- graph v1 trừ vector: -0,87 [-0,915; -0,82]; graph v2 trừ vector: **-0,62 [-0,69; -0,55]** (`bridge` -0,59 [-0,69; -0,48]; `comparison` -0,65 [-0,74; -0,55]). Vector đúng mà graph v2 sai: 127 câu; chiều ngược lại: 3 câu.
+- lai trừ vector: **-0,07 [-0,12; -0,02]** (`bridge` -0,04 [-0,12; +0,04]; `comparison` -0,10 [-0,16; -0,05]). Lai tốt hơn vector 6 câu, kém hơn 20 câu.
+- graph v2 trừ graph v1: **+0,25 [+0,185; +0,315]** (`bridge` +0,22 [+0,14; +0,30]; `comparison` +0,28 [+0,18; +0,38]).
+
+**Áp luật hướng dẫn creator (đã đăng ký):** ở cả hai loại câu hỏi, cận trên của (graph v2 trừ vector) < 0 nên ghi "**vector tốt hơn rõ ràng**"; graph v1 tương tự. Lai: cận trên < 0 ở tổng thể và ở `comparison`, chứa 0 ở `bridge` ("chưa phân biệt được"); không có loại nào lai được khuyến nghị. **Hướng dẫn: mặc định vector; graph chỉ nên chọn khi cần xem quan hệ giữa các thực thể, chấp nhận chi phí nạp gấp khoảng 126 lần.**
+
+**Giả thuyết:** H1 đúng (graph v2 hơn v1, KTC chặt trên 0). H2 **sai** (ở `bridge` graph v2 kém vector 0,59). H3 **sai** (lai kém vector, không hơn). H4 đúng (graph 0,252 USD so với vector khoảng 0,002 USD cho 859 đoạn, gấp khoảng 126 lần).
+
+**Chi phí:** nạp graph 0,252 USD (208.248 token vào, 367.860 token ra, 7.484 thực thể, 6.199 quan hệ), vector khoảng 0,002 USD (101.313 token embedding, tính ở lần chạy đầu, lần này lấy từ cache). Tổng 0,254 USD, dưới trần 0,40 USD. Chưa tính token của các lượt trích bị lỗi JSON (nhỏ). Độ trễ truy hồi graph: v1 trung bình 55 ms (p95 71 ms), v2 36 ms (p95 55 ms), không gọi LLM.
+
+**Sai lệch khi chạy (đã ghi trước khi truy hồi, xem mục trên):** 26/798 bài (3,3%) không trích được thực thể (gpt-4o-mini trả JSON không hợp lệ ở bài một đoạn) nên không có trong đồ thị; chấp nhận, cờ `--accept-failed`. **Độ nhạy (phân tích phụ, không dùng áp luật):** bỏ 8 câu có bài vàng không vào đồ thị, còn 192 câu: vector 0,906; graph v1 0,042; graph v2 0,302; lai 0,854. Kết luận không đổi.
+
+**Hạn chế phải ghi vào báo cáo:** HotpotQA tiếng Anh, văn bản Wikipedia ngắn (mỗi bài thường một đoạn); một mô hình trích (`gpt-4o-mini`), một lần chạy; xếp hạng graph chỉ so khớp từ khóa, chưa chuẩn hóa tên thực thể, chưa bỏ dấu; recall đo "tìm được đoạn vàng", chưa đo chất lượng câu trả lời; vector ở đây quét chính xác trong script (không qua index HNSW). Graph v2 là thiết kế đăng ký trước, không tinh chỉnh sau khi xem số; **chưa chứng minh graph không thể tốt hơn** với cách xếp hạng khác, chỉ cho biết với cách xếp hạng hiện có trong sản phẩm thì vector vượt rõ.
+
