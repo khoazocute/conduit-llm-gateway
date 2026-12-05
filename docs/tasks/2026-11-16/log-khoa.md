@@ -762,3 +762,17 @@ chứa nội dung tài liệu). Java **151/151 pass**.
 
 **Thông tin cho Hùng:** bước tải file qua backend lên SeaweedFS (Hùng ghi là không chạy được trên máy Hùng) **chạy bình
 thường trên máy Khoa ngày 04/12**: TASK-77 tải 31 file qua đúng đường này, cả 31 nạp xong (trạng thái `ready`).
+
+
+## Review - Hùng (05/12/2026)
+
+Đã gộp `dangkhoa` (`b979193`) vào `lhung`; chạy lại test: Java 151 pass, ai-service 143 pass. Không cần mở PR riêng, Hùng đẩy `lhung` khi xác nhận.
+
+**TASK-75 (index HNSW, migration V5) - đạt.**
+- Làm đúng luật đăng ký trước: trong các cấu hình có recall@10 ≥ 0,95 và không trả thiếu, HNSW (m 16, ef_construction 64, ef_search 40, `iterative_scan = relaxed_order`) có p95 thấp nhất. Đối chiếu `decision.json` với log: recall 0,985, p95 21,9 ms (không index 112 ms).
+- Hai điều kiện đi kèm được ghi rõ và có trong code: `iterative_scan` đặt ở `connection-init-sql`; truy vấn sắp lại thứ tự ở truy vấn ngoài (`findNearestChunks`, `ORDER BY distance + 0`). Phát hiện "HNSW + `WHERE agent_id` trả thiếu ~25% truy vấn nếu không bật quét lặp" là phát hiện đáng viết vào báo cáo.
+- Việc thêm `app.rag.index-method: hnsw` vào `application.yml` (form creator hiển thị đúng) Hùng đã làm.
+
+**TASK-77 - Hùng làm tiếp, Khoa không làm thêm.** Kết quả lần 1 (5/40 trước và sau (a), (a) vô tác dụng) được ghi nhận đúng. Lần 2 (bộ mới 40 tài liệu, bản sửa (b)) xem `log-hung.md`.
+
+**Trả lời các câu hỏi của Khoa:** B1, B2 (mặc định `LITELLM_BASE_URL` = `127.0.0.1`) đã làm; TASK-76b "ok cả 4", lưu ý ở câu 3 đoạn làm tổng vượt ngân sách thì dừng hẳn, nên Recall@5.000c theo quy tắc mới không so trực tiếp với TASK-76. Chạy `--embed count` và gửi số trước khi chạy thật.
