@@ -6,7 +6,7 @@ import os
 from fastapi import Body, FastAPI, File, Form, Header, HTTPException, UploadFile
 
 from chunking import DEFAULT_METHOD, Chunk, chunk
-from graph import GraphError, GraphStore, extract_graph
+from graph import EXTRACT_MAX_TOKENS_DEFAULT, GraphError, GraphStore, extract_graph
 from ingest import DocumentError, EmbeddingError, embed, extract_text
 from query_analysis import QueryAnalysisError, rewrite_query
 
@@ -247,6 +247,7 @@ def graph_ingest(
                     base_url=_setting("LITELLM_BASE_URL", "http://127.0.0.1:4000/v1"),
                     api_key=_setting("LITELLM_MASTER_KEY", "sk-1234"),
                     model=model,
+                    max_tokens=_int_setting("GRAPH_EXTRACT_MAX_TOKENS", EXTRACT_MAX_TOKENS_DEFAULT),
                 )
             except GraphError as exc:
                 # Đoạn lỗi vẫn được lưu (không có thực thể): truy hồi qua đoạn lân cận vẫn dùng được.

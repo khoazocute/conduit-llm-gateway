@@ -14,10 +14,10 @@ TOKEN = "dev-only-ai-service-token"
 HEADERS = {"X-Internal-Token": TOKEN}
 
 
-def _llm(content, usage=None):
+def _llm(content, usage=None, finish_reason="stop"):
     body = {
         "model": "gpt-4o-mini-2024-07-18",
-        "choices": [{"message": {"content": content}}],
+        "choices": [{"message": {"content": content}, "finish_reason": finish_reason}],
         "usage": usage or {"prompt_tokens": 120, "completion_tokens": 40},
     }
     return httpx.Response(200, json=body)
@@ -75,6 +75,14 @@ class ParseExtractionTests(unittest.TestCase):
     def test_missing_lists_are_empty(self):
         self.assertEqual(parse_extraction("{}"), {"entities": [], "relations": []})
 
+    def test_text_around_the_json_object_is_tolerated(self):
+        raw = 'Here is the graph:\n```json\n{"entities":[{"name":"UIT"}],"relations":[]}\n``` Hope it helps!'
+        self.assertEqual(parse_extraction(raw)["entities"][0]["key"], "uit")
+
+    def test_truncated_json_still_raises(self):
+        with self.assertRaises(GraphError):
+            parse_extraction('{"entities":[{"name":"UIT"}],"relations":[{"source":"UIT","tar')
+
 
 class ExtractGraphTests(unittest.TestCase):
     def test_sends_passage_as_data_with_json_mode_and_returns_tokens(self):
@@ -101,6 +109,67 @@ class ExtractGraphTests(unittest.TestCase):
                         lambda r: _llm("not json")):
             with self.assertRaises(GraphError):
                 extract_graph("x", base_url="http://l/v1", api_key="k", model="m", client=_mock_client(handler))
+
+
+class ExtractGraphTruncationTests(unittest.TestCase):
+    """05/12/2026: 23/26 bài HotpotQA lỗi vì đầu ra bị cắt ở max_tokens=700 (finish_reason=length)."""
+
+    GOOD = '{"entities":[{"name":"UIT"}],"relations":[]}'
+
+    def test_default_limit_is_above_the_old_700(self):
+        seen = []
+
+        def handler(request):
+            seen.append(json.loads(request.content)["max_tokens"])
+            return _llm(self.GOOD)
+
+        extract_graph("x", base_url="http://l/v1", api_key="k", model="m", client=_mock_client(handler))
+        self.assertEqual(seen, [graph.EXTRACT_MAX_TOKENS_DEFAULT])
+        self.assertGreater(seen[0], 700)
+
+    def test_truncated_output_is_retried_once_with_double_the_limit_and_tokens_are_summed(self):
+        calls = []
+
+        def handler(request):
+            calls.append(json.loads(request.content)["max_tokens"])
+            if len(calls) == 1:
+                return _llm('{"entities":[{"name":"UI', usage={"prompt_tokens": 100, "completion_tokens": 50},
+                            finish_reason="length")
+            return _llm(self.GOOD, usage={"prompt_tokens": 100, "completion_tokens": 30})
+
+        out = extract_graph("x", base_url="http://l/v1", api_key="k", model="m", client=_mock_client(handler),
+                            max_tokens=300)
+        self.assertEqual(calls, [300, 600])
+        self.assertEqual(out["entities"][0]["key"], "uit")
+        self.assertEqual((out["prompt_tokens"], out["completion_tokens"]), (200, 80))
+
+    def test_still_truncated_after_the_retry_raises_and_does_not_loop(self):
+        calls = []
+
+        def handler(request):
+            calls.append(1)
+            return _llm('{"entities":[{"name":"UI', finish_reason="length")
+
+        with self.assertRaises(GraphError):
+            extract_graph("x", base_url="http://l/v1", api_key="k", model="m", client=_mock_client(handler))
+        self.assertEqual(len(calls), 2)
+
+    def test_complete_output_is_not_retried(self):
+        calls = []
+
+        def handler(request):
+            calls.append(1)
+            return _llm(self.GOOD)
+
+        extract_graph("x", base_url="http://l/v1", api_key="k", model="m", client=_mock_client(handler))
+        self.assertEqual(len(calls), 1)
+
+    def test_max_tokens_comes_from_the_environment_in_ingest(self):
+        os.environ["GRAPH_EXTRACT_MAX_TOKENS"] = "900"
+        try:
+            self.assertEqual(main._int_setting("GRAPH_EXTRACT_MAX_TOKENS", graph.EXTRACT_MAX_TOKENS_DEFAULT), 900)
+        finally:
+            del os.environ["GRAPH_EXTRACT_MAX_TOKENS"]
 
 
 class FakeStore:

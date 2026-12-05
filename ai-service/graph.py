@@ -32,6 +32,8 @@ MAX_RELATIONS = 12
 MAX_NAME_CHARS = 80
 MAX_TYPE_CHARS = 40
 MAX_PASSAGE_CHARS = 4000
+# 12 thực thể + 12 quan hệ dạng JSON có thụt dòng có thể quá 700 token (đo 05/12: 23/26 bài lỗi do bị cắt ở 700).
+EXTRACT_MAX_TOKENS_DEFAULT = 1500
 MIN_TERM_CHARS = 3
 RANKINGS = frozenset({"v1", "v2"})
 RANKING_DEFAULT = "v2"
@@ -79,7 +81,16 @@ def parse_extraction(raw: str) -> dict:
     try:
         data = json.loads(text)
     except ValueError as exc:
-        raise GraphError("Extraction is not valid JSON") from exc
+        # Chữ thừa quanh JSON (lời dẫn, hàng rào code không khép): lấy khối {...} ngoài cùng.
+        start, end = text.find("{"), text.rfind("}")
+        data = None
+        if 0 <= start < end:
+            try:
+                data = json.loads(text[start : end + 1])
+            except ValueError:
+                data = None
+        if data is None:
+            raise GraphError("Extraction is not valid JSON") from exc
     if not isinstance(data, dict):
         raise GraphError("Extraction must be a JSON object")
 
@@ -121,42 +132,55 @@ def extract_graph(
     model: str,
     client: httpx.Client | None = None,
     timeout_seconds: float = 60.0,
+    max_tokens: int = EXTRACT_MAX_TOKENS_DEFAULT,
 ) -> dict:
-    """1 lượt LLM cho một đoạn. Trả {entities, relations, prompt_tokens, completion_tokens, model}."""
+    """1 lượt LLM cho một đoạn (thêm 1 lượt nếu đầu ra bị cắt ở max_tokens, thử lại với gấp đôi).
+
+    Trả {entities, relations, prompt_tokens, completion_tokens, model}; token là tổng của mọi lượt đã gọi.
+    """
     own_client = client is None
     http = client or httpx.Client(timeout=timeout_seconds)
+    prompt_tokens = completion_tokens = 0
     try:
-        response = http.post(
-            f"{base_url.rstrip('/')}/chat/completions",
-            json={
-                "model": model,
-                "temperature": 0,
-                "max_tokens": 700,
-                "response_format": {"type": "json_object"},
-                "messages": [
-                    {"role": "system", "content": EXTRACT_SYSTEM_PROMPT},
-                    {"role": "user", "content": passage[:MAX_PASSAGE_CHARS]},
-                ],
-            },
-            headers={"Authorization": f"Bearer {api_key}"},
-        )
-    except httpx.HTTPError as exc:
-        raise GraphError(f"LLM proxy unreachable: {type(exc).__name__}") from exc
+        for attempt_tokens in (max_tokens, max_tokens * 2):
+            try:
+                response = http.post(
+                    f"{base_url.rstrip('/')}/chat/completions",
+                    json={
+                        "model": model,
+                        "temperature": 0,
+                        "max_tokens": attempt_tokens,
+                        "response_format": {"type": "json_object"},
+                        "messages": [
+                            {"role": "system", "content": EXTRACT_SYSTEM_PROMPT},
+                            {"role": "user", "content": passage[:MAX_PASSAGE_CHARS]},
+                        ],
+                    },
+                    headers={"Authorization": f"Bearer {api_key}"},
+                )
+            except httpx.HTTPError as exc:
+                raise GraphError(f"LLM proxy unreachable: {type(exc).__name__}") from exc
+            if response.status_code != 200:
+                raise GraphError(f"LLM proxy returned HTTP {response.status_code}")
+            try:
+                body = response.json()
+                choice = body["choices"][0]
+                content = choice["message"]["content"]
+                usage = body.get("usage") or {}
+            except (ValueError, KeyError, IndexError, TypeError) as exc:
+                raise GraphError("Malformed LLM response") from exc
+            prompt_tokens += usage.get("prompt_tokens") or 0
+            completion_tokens += usage.get("completion_tokens") or 0
+            if choice.get("finish_reason") != "length":
+                break
+            # Đầu ra bị cắt giữa chừng: JSON gần như chắc chắn hỏng; thử lại một lần với giới hạn gấp đôi.
+        parsed = parse_extraction(content if isinstance(content, str) else "")
     finally:
         if own_client:
             http.close()
-    if response.status_code != 200:
-        raise GraphError(f"LLM proxy returned HTTP {response.status_code}")
-    try:
-        body = response.json()
-        content = body["choices"][0]["message"]["content"]
-        usage = body.get("usage") or {}
-    except (ValueError, KeyError, IndexError, TypeError) as exc:
-        raise GraphError("Malformed LLM response") from exc
-    parsed = parse_extraction(content if isinstance(content, str) else "")
     parsed.update(
-        prompt_tokens=usage.get("prompt_tokens") or 0,
-        completion_tokens=usage.get("completion_tokens") or 0,
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
         model=body.get("model") or model,
     )
     return parsed
