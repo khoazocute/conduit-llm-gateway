@@ -16,7 +16,7 @@ FastAPI cho RAG cấu hình được (D21, đóng góp 2): nạp tài liệu, ch
   thêm `embedding[1536]`. Không gửi `method` → `fixed` với `CHUNK_SIZE`/`CHUNK_OVERLAP` (hành vi cũ).
 - `POST /embed` (JSON `{"text": ...}`) — embedding **một câu hỏi chat** (gộp khoảng trắng, cắt `MAX_QUERY_CHARS`).
 - `POST /analyze-query` — TASK-80: bước "phân tích câu hỏi" của pipeline (Hùng).
-- `POST /graph/ingest`, `POST /graph/query` — TASK-78: đường graph Neo4j (Hùng), mọi truy vấn lọc `agent_id`.
+- `POST /graph/ingest`, `POST /graph/query`, `POST /graph/delete` — TASK-78: đường graph Neo4j (Hùng), mọi truy vấn lọc `agent_id`. `/graph/delete` xóa đồ thị của một file (dùng khi kho `hybrid` ghi DB lỗi sau khi đã nạp graph). Giới hạn token đầu ra của bước trích thực thể đặt qua biến môi trường `GRAPH_EXTRACT_MAX_TOKENS` (mặc định 1500; gặp `finish_reason=length` thì thử lại một lần với gấp đôi).
 
 ### Chunking (`chunking.py`)
 
