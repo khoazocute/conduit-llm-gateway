@@ -1,0 +1,60 @@
+package com.conduit.backendgateway.rag;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.conduit.backendgateway.repository.KnowledgeBaseRepository.RetrievedChunk;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/** RRF chuan (Cormack 2009, k = 60): cung cong thuc voi thi nghiem TASK-82. */
+class RrfFusionTest {
+
+    private static RetrievedChunk c(String file, int index) {
+        return new RrfFusion.Fused("t-" + file + "-" + index, file, index, 0.5, 0.0);
+    }
+
+    @Test
+    void scoreIsTheSumOfOneOverSixtyPlusRankAcrossTheListsThatContainTheChunk() {
+        // a#0: hang 1 o vector + hang 3 o graph = 1/61 + 1/63; b#0 chi hang 2 o vector = 1/62; c#0 hang 1 o graph = 1/61.
+        List<RetrievedChunk> fused = RrfFusion.fuse(
+                List.of(c("a", 0), c("b", 0)), List.of(c("c", 0), c("x", 9), c("a", 0)), 10);
+
+        assertThat(fused).extracting(RetrievedChunk::getSourceFile).containsExactly("a", "c", "b", "x");
+        assertThat(((RrfFusion.Fused) fused.get(0)).rrf()).isCloseTo(1.0 / 61 + 1.0 / 63, org.assertj.core.data.Offset.offset(1e-12));
+        assertThat(((RrfFusion.Fused) fused.get(2)).rrf()).isCloseTo(1.0 / 62, org.assertj.core.data.Offset.offset(1e-12));
+    }
+
+    @Test
+    void sameFileAndIndexIsOneChunkAndDifferentIndexIsAnotherChunk() {
+        List<RetrievedChunk> fused = RrfFusion.fuse(List.of(c("a", 0), c("a", 1)), List.of(c("a", 1)), 10);
+
+        assertThat(fused).hasSize(2);
+        assertThat(fused.get(0).getChunkIndex()).isEqualTo(1); // co mat o ca hai danh sach
+    }
+
+    @Test
+    void tiesGoToTheChunkThatComesFirstInTheFirstList() {
+        // a#0 hang 1 vector va b#0 hang 1 graph cung 1/61: vector dung truoc.
+        List<RetrievedChunk> fused = RrfFusion.fuse(List.of(c("a", 0)), List.of(c("b", 0)), 10);
+
+        assertThat(fused).extracting(RetrievedChunk::getSourceFile).containsExactly("a", "b");
+    }
+
+    @Test
+    void resultIsCutAtTheLimitAndDistanceRunsFromZeroForTopInBothLists() {
+        List<RetrievedChunk> fused = RrfFusion.fuse(
+                List.of(c("a", 0), c("b", 0), c("c", 0)), List.of(c("a", 0), c("d", 0)), 2);
+
+        assertThat(fused).hasSize(2);
+        assertThat(fused.get(0).getDistance()).isEqualTo(0.0);   // hang 1 o ca hai danh sach
+        assertThat(fused.get(1).getDistance()).isGreaterThan(0.0).isLessThan(1.0);
+    }
+
+    @Test
+    void anEmptyOrNullListFallsBackToTheOther() {
+        assertThat(RrfFusion.fuse(List.of(), List.of(c("g", 0), c("h", 0)), 5))
+                .extracting(RetrievedChunk::getSourceFile).containsExactly("g", "h");
+        assertThat(RrfFusion.fuse(List.of(c("v", 0)), null, 5)).hasSize(1);
+        assertThat(RrfFusion.fuse(List.of(), List.of(), 5)).isEmpty();
+    }
+}

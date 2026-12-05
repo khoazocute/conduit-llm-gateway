@@ -147,6 +147,13 @@ export interface ConversationListResponse {
 
 export type MessageRole = "user" | "assistant";
 
+/** One retrieved chunk that fed an answer (identifiers only, never the chunk text). */
+export interface RagSource {
+  source_file: string;
+  chunk_index: number;
+  distance: number | null;
+}
+
 export interface ChatMessage {
   id: string;
   conversation_id: string;
@@ -155,6 +162,7 @@ export interface ChatMessage {
   credit_charged: number | null;
   model_used: string | null;
   latency_ms: number | null;
+  rag_sources?: RagSource[] | null;
   created_at: string;
 }
 
@@ -185,7 +193,7 @@ export interface PurchasedAgentListResponse {
 }
 
 /** TASK-79 (Flyway V4): RAG config of an agent. Must match backend RagConfigOptions. */
-export type KbType = "vector" | "graph";
+export type KbType = "vector" | "graph" | "hybrid";
 
 /** Must equal the strings the ai-service chunker accepts (chunking.METHOD_PARAMS). */
 export const CHUNKING_METHODS = ["fixed", "recursive", "structure", "semantic"] as const;

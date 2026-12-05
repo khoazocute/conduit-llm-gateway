@@ -6,7 +6,9 @@ import com.conduit.backendgateway.adapter.ChatTurn;
 import com.conduit.backendgateway.adapter.ProxyChatClient;
 import com.conduit.backendgateway.adapter.ProxyChatException;
 import com.conduit.backendgateway.domain.Agent;
+import com.conduit.backendgateway.domain.rag.RagSource;
 import com.conduit.backendgateway.rag.ReferenceContext;
+import com.conduit.backendgateway.repository.KnowledgeBaseRepository.RetrievedChunk;
 import com.conduit.backendgateway.domain.Conversation;
 import com.conduit.backendgateway.domain.Message;
 import com.conduit.backendgateway.domain.ModelPricing;
@@ -124,7 +126,8 @@ public class ChatService {
         if (!rag.callLlm()) {
             // Pipeline tat buoc call_llm: khong goi nha cung cap -> khong co usage thuong nguon, khong
             // tru credit, khong ghi usage_logs (CLAUDE.md muc 5). Chi tra nguon cac doan tim duoc.
-            Message retrievalOnly = recordRetrievalOnlyTurn(conversationId, ReferenceContext.citations(rag.chunks()));
+            Message retrievalOnly = recordRetrievalOnlyTurn(
+                    conversationId, ReferenceContext.citations(rag.chunks()), ragSources(rag.chunks()));
             emitSuccess(emitter, retrievalOnly.getContent(), retrievalOnly);
             return;
         }
@@ -150,7 +153,8 @@ public class ChatService {
         }
 
         try {
-            Message assistantMessage = recordSuccessfulTurnWithRetry(userId, conversationId, model, activeProxy, result);
+            Message assistantMessage = recordSuccessfulTurnWithRetry(
+                    userId, conversationId, model, activeProxy, result, ragSources(rag.chunks()));
             emitSuccess(emitter, result.content(), assistantMessage);
         } catch (InsufficientCreditException e) {
             emitError(emitter, "Insufficient credit balance");
@@ -164,10 +168,11 @@ public class ChatService {
     // tien nha cung cap) ma khong ghi usage_logs, khong tru credit. Retry phai o tang nay: moi lan la
     // mot transaction MOI qua proxy `self`, doc lai so du moi nhat; tru credit + ghi log van nguyen tu.
     private Message recordSuccessfulTurnWithRetry(
-            UUID userId, UUID conversationId, String model, RoutingProxy activeProxy, ChatCompletionResult result) {
+            UUID userId, UUID conversationId, String model, RoutingProxy activeProxy, ChatCompletionResult result,
+            List<RagSource> sources) {
         for (int attempt = 1; ; attempt++) {
             try {
-                return self.recordSuccessfulTurn(userId, conversationId, model, activeProxy, result);
+                return self.recordSuccessfulTurn(userId, conversationId, model, activeProxy, result, sources);
             } catch (ObjectOptimisticLockingFailureException e) {
                 if (attempt >= BILLING_MAX_ATTEMPTS) {
                     log.warn("Billing gave up after {} optimistic-lock conflicts: user={} conversation={}",
@@ -205,8 +210,9 @@ public class ChatService {
     @Transactional
     protected Message recordSuccessfulTurn(
             UUID userId, UUID conversationId, String requestedModel, RoutingProxy activeProxy,
-            ChatCompletionResult result) {
+            ChatCompletionResult result, List<RagSource> sources) {
         Message assistantMessage = new Message();
+        assistantMessage.setRagSources(sources);
         assistantMessage.setConversationId(conversationId);
         assistantMessage.setRole(MessageRole.assistant);
         assistantMessage.setContent(result.content());
@@ -388,8 +394,9 @@ public class ChatService {
     }
 
     // TASK-80: luot tra loi cua pipeline "chi truy hoi" (call_llm tat). credit_charged = 0.
-    private Message recordRetrievalOnlyTurn(UUID conversationId, String content) {
+    private Message recordRetrievalOnlyTurn(UUID conversationId, String content, List<RagSource> sources) {
         Message message = new Message();
+        message.setRagSources(sources);
         message.setConversationId(conversationId);
         message.setRole(MessageRole.assistant);
         message.setContent(content);
@@ -399,9 +406,22 @@ public class ChatService {
         return messageRepository.saveAndFlush(message);
     }
 
+    // Audit nguon truy hoi: chi dinh danh doan (file, so doan, khoang cach), khong chua noi dung. Rong -> null.
+    private static List<RagSource> ragSources(List<RetrievedChunk> chunks) {
+        if (chunks == null || chunks.isEmpty()) {
+            return null;
+        }
+        return chunks.stream()
+                .map(c -> new RagSource(c.getSourceFile(), c.getChunkIndex(), c.getDistance()))
+                .toList();
+    }
+
     private void emitSuccess(SseEmitter emitter, String content, Message assistantMessage) {
         try {
             emitter.send(SseEmitter.event().name("chunk").data(Map.of("delta", content)));
+            if (assistantMessage.getRagSources() != null) {
+                emitter.send(SseEmitter.event().name("sources").data(Map.of("sources", assistantMessage.getRagSources())));
+            }
             emitter.send(SseEmitter.event().name("done").data(Map.of("message", MessageResponse.from(assistantMessage))));
             emitter.complete();
         } catch (Exception e) {

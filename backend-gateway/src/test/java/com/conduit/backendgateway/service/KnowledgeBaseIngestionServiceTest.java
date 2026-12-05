@@ -155,6 +155,70 @@ class KnowledgeBaseIngestionServiceTest {
         assertThat(kb.getStatus()).isEqualTo(KbStatus.ready);
     }
 
+    private void stubHybridOk(UUID agentId) {
+        kb.setAgentId(agentId);
+        when(aiServiceClient.chunkAndEmbed(eq("a.txt"), any(), eq("fixed"), any())).thenReturn(
+                new ChunkEmbeddingResult("m", 7, List.of(new ChunkEmbeddingResult.Chunk(0, "doan", vector(0.1)))));
+        when(aiServiceClient.graphIngest(eq("a.txt"), any(), eq(agentId), eq(kbId), eq("fixed"), any()))
+                .thenReturn(new com.conduit.backendgateway.rag.GraphIngestResult(1, 4, 3, 0, "gpt-4o-mini", 90, 60));
+    }
+
+    @Test
+    void hybridConfigWritesBothPgvectorChunksAndTheGraphThenBecomesReady() {
+        UUID agentId = UUID.randomUUID();
+        stubHybridOk(agentId);
+
+        service.process(kbId, "a.txt", new byte[] {1}, config(com.conduit.backendgateway.domain.rag.KbType.hybrid,
+                "fixed", java.util.Map.of()));
+
+        verify(aiServiceClient).graphIngest(eq("a.txt"), any(), eq(agentId), eq(kbId), eq("fixed"), any());
+        verify(repository).insertChunk(eq(kbId), eq("doan"), eq(0), anyString());
+        verify(aiServiceClient, never()).graphDelete(any(), any());
+        assertThat(kb.getStatus()).isEqualTo(KbStatus.ready);
+    }
+
+    @Test
+    void hybridGraphFailureFailsTheWholeFileAndWritesNoPgvectorChunks() {
+        UUID agentId = UUID.randomUUID();
+        stubHybridOk(agentId);
+        when(aiServiceClient.graphIngest(anyString(), any(), any(), any(), anyString(), any()))
+                .thenThrow(new IllegalStateException("502"));
+
+        service.process(kbId, "a.txt", new byte[] {1}, config(com.conduit.backendgateway.domain.rag.KbType.hybrid,
+                "fixed", java.util.Map.of()));
+
+        verify(repository, never()).insertChunk(any(), anyString(), anyInt(), anyString());
+        verify(aiServiceClient, never()).graphDelete(any(), any()); // ai-service da tu don khi nap loi
+        assertThat(kb.getStatus()).isEqualTo(KbStatus.failed);
+    }
+
+    @Test
+    void hybridEmbeddingFailureNeverTouchesTheGraph() {
+        kb.setAgentId(UUID.randomUUID());
+        when(aiServiceClient.chunkAndEmbed(anyString(), any(), anyString(), any()))
+                .thenThrow(new IllegalStateException("embedding down"));
+
+        service.process(kbId, "a.txt", new byte[] {1}, config(com.conduit.backendgateway.domain.rag.KbType.hybrid,
+                "fixed", java.util.Map.of()));
+
+        verify(aiServiceClient, never()).graphIngest(anyString(), any(), any(), any(), anyString(), any());
+        assertThat(kb.getStatus()).isEqualTo(KbStatus.failed);
+    }
+
+    @Test
+    void hybridPgvectorWriteFailureAfterTheGraphWasWrittenRemovesTheGraph() {
+        UUID agentId = UUID.randomUUID();
+        stubHybridOk(agentId);
+        when(repository.insertChunk(any(), anyString(), anyInt(), anyString()))
+                .thenThrow(new IllegalStateException("db down"));
+
+        service.process(kbId, "a.txt", new byte[] {1}, config(com.conduit.backendgateway.domain.rag.KbType.hybrid,
+                "fixed", java.util.Map.of()));
+
+        verify(aiServiceClient).graphDelete(agentId, kbId);
+        assertThat(kb.getStatus()).isEqualTo(KbStatus.failed);
+    }
+
     @Test
     void graphIngestFailureOrEmptyResultMarksTheFileFailed() {
         kb.setAgentId(UUID.randomUUID());

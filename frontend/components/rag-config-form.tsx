@@ -20,6 +20,22 @@ const STEP_LABELS: Record<PipelineStepName, string> = {
   call_llm: "Call LLM",
 };
 
+const KB_LABELS: Record<KbType, string> = {
+  vector: "Vector DB (pgvector)",
+  graph: "Graph DB (Neo4j)",
+  hybrid: "Hybrid (vector + graph)",
+};
+
+// Numbers: TASK-82, HotpotQA 200 multi-hop questions, share of questions where both needed passages are in the top 5.
+const KB_HINTS: Record<KbType, string> = {
+  vector:
+    "Default and recommended: matches meaning, cheap to upload. In our test it found all needed passages for 91% of questions.",
+  graph:
+    "Finds passages that mention the entities named in the question (people, products, article numbers) and their neighbours. In our test it reached 29%: use it only when questions name entities explicitly.",
+  hybrid:
+    "Runs both and fuses the two rankings (RRF). It keeps the vector safety net and adds exact entity hits; in our test it scored 84%, not better than vector alone (91%).",
+};
+
 const DEFAULT_STEPS: Record<PipelineStepName, boolean> = {
   analyze_query: false,
   retrieve: true,
@@ -138,28 +154,25 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
       <div>
         <div className="label">Knowledge base type</div>
         <div className="seg">
-          {(["vector", "graph"] as const).map((t) => (
+          {(["vector", "graph", "hybrid"] as const).map((t) => (
             <button
               key={t}
               type="button"
               className={kbType === t ? "is-active" : ""}
               onClick={() => setKbType(t)}
             >
-              {t === "vector" ? "Vector DB (pgvector)" : "Graph DB (Neo4j)"}
+              {KB_LABELS[t]}
             </button>
           ))}
         </div>
         <div className="faint" style={{ fontSize: "var(--t-1)", marginTop: 6 }}>
-          Vector is the default and recommended: in our test (200 multi-hop questions) it found all needed passages for
-          91% of questions vs 29% for graph, and uploading costs ~126x less (graph needs one LLM call per chunk). Choose
-          graph only to follow entity relations. Use the retrieval test below to check on your own documents (see
-          docs/rag-guide.md).
+          {KB_HINTS[kbType]} Use the retrieval test below to check on your own documents (see docs/rag-guide.md).
         </div>
-        {kbType === "graph" && (
+        {kbType !== "vector" && (
           <div className="mono" style={{ fontSize: "var(--t-1)", marginTop: 6, color: "var(--warn)" }}>
-            Graph ingestion extracts entities and relations with one gpt-4o-mini call per chunk (slower to upload, up to
-            100 chunks per file). Chat retrieves the chunks that mention the entities in the question or their
-            neighbours.
+            Uploading builds the graph with one gpt-4o-mini call per chunk (about 126x the cost of vector, slower, up to
+            100 chunks per file; about 3% of short passages may yield no entities).
+            {kbType === "hybrid" && " Hybrid also stores the vectors, so a failure on either side fails the file."}
           </div>
         )}
       </div>

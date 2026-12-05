@@ -287,6 +287,56 @@ class ChatServiceTest {
     }
 
     @Test
+    void answerStoresAndStreamsWhichChunksWereUsedButNeverTheirText() {
+        // Audit RAG (V7) + trich dan nguon: messages.rag_sources = (file, so doan, khoang cach), khong co noi dung doan.
+        agent.setRagConfig(new com.conduit.backendgateway.domain.rag.RagConfig(
+                com.conduit.backendgateway.domain.rag.KbType.vector,
+                new com.conduit.backendgateway.domain.rag.RagConfig.Chunking("fixed", Map.of()), 5,
+                List.of(new com.conduit.backendgateway.domain.rag.RagConfig.PipelineStep("call_llm", true))));
+        com.conduit.backendgateway.repository.KnowledgeBaseRepository.RetrievedChunk hit =
+                mock(com.conduit.backendgateway.repository.KnowledgeBaseRepository.RetrievedChunk.class);
+        when(hit.getSourceFile()).thenReturn("chinh-sach.txt");
+        when(hit.getChunkIndex()).thenReturn(2);
+        when(hit.getDistance()).thenReturn(0.21);
+        when(hit.getChunkText()).thenReturn("NOI DUNG RIENG CUA CREATOR");
+        when(knowledgeRetrievalService.retrieve(agent.getId(), "hello", 5)).thenReturn(List.of(hit));
+        when(proxyChatClient.complete(eq("conduit-pool"), any()))
+                .thenReturn(new ChatCompletionResult("tra loi", "gpt-4o-mini", 10, 1, 300));
+
+        chatService.sendMessage(CONVERSATION, USER, "hello", emitter);
+
+        ArgumentCaptor<Message> saved = ArgumentCaptor.forClass(Message.class);
+        verify(messageRepository, org.mockito.Mockito.atLeastOnce()).saveAndFlush(saved.capture());
+        Message assistant = saved.getAllValues().stream()
+                .filter(m -> m.getRole() == MessageRole.assistant).findFirst().orElseThrow();
+        assertThat(assistant.getRagSources()).containsExactly(
+                new com.conduit.backendgateway.domain.rag.RagSource("chinh-sach.txt", 2, 0.21));
+        assertThat(emitter.events).anyMatch(e -> e.contains("sources") && e.contains("chinh-sach.txt"));
+        assertThat(emitter.events).noneMatch(e -> e.contains("NOI DUNG RIENG CUA CREATOR"));
+        // `sources` di truoc `done`.
+        int sourcesAt = -1;
+        int doneAt = -1;
+        for (int i = 0; i < emitter.events.size(); i++) {
+            if (emitter.events.get(i).contains("sources")) sourcesAt = i;
+            if (emitter.events.get(i).contains("done")) doneAt = i;
+        }
+        assertThat(sourcesAt).isGreaterThanOrEqualTo(0).isLessThan(doneAt);
+    }
+
+    @Test
+    void agentWithoutRagKeepsNullSourcesAndSendsNoSourcesEvent() {
+        when(proxyChatClient.complete(eq("conduit-pool"), any()))
+                .thenReturn(new ChatCompletionResult("4", "gpt-4o-mini", 10, 1, 300));
+
+        chatService.sendMessage(CONVERSATION, USER, "hello", emitter);
+
+        ArgumentCaptor<Message> saved = ArgumentCaptor.forClass(Message.class);
+        verify(messageRepository, org.mockito.Mockito.atLeastOnce()).saveAndFlush(saved.capture());
+        assertThat(saved.getAllValues()).allMatch(m -> m.getRagSources() == null);
+        assertThat(emitter.events).noneMatch(e -> e.contains("sources"));
+    }
+
+    @Test
     void abandonedBillingAfterEightConflictsStillLogsTheUpstreamCostWithoutCharging() {
         // TASK-70: gia lap 8 lan xung dot vi lien tiep (BILLING_MAX_ATTEMPTS). LLM da tra loi nen
         // chi phi nha cung cap phai con trong DB: 1 dong usage_logs status=error kem cost_upstream,

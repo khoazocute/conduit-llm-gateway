@@ -277,6 +277,24 @@ def graph_ingest(
             "chunking_prompt_tokens": embedder.prompt_tokens, **totals}
 
 
+@app.post("/graph/delete")
+def graph_delete(
+    payload: dict = Body(...),
+    x_internal_token: str | None = Header(default=None),
+) -> dict:
+    """Hybrid: xóa phần đồ thị của MỘT file (khi ghi kb_chunks thất bại sau khi đã nạp đồ thị). Chỉ trong phạm vi agent."""
+    _require_internal_token(x_internal_token)
+    agent_id = _require_id(str(payload.get("agent_id") or ""), "agent_id")
+    kb_id = _require_id(str(payload.get("knowledge_base_id") or ""), "knowledge_base_id")
+    store = _store_or_503()
+    try:
+        store.delete_kb(agent_id=agent_id, kb_id=kb_id)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Graph delete failed: %s", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="Graph delete failed") from exc
+    return {"deleted": True}
+
+
 @app.post("/graph/query")
 def graph_query(
     payload: dict = Body(...),

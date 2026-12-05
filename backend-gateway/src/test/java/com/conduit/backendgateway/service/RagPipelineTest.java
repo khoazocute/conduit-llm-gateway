@@ -173,6 +173,40 @@ class RagPipelineTest {
     }
 
     @Test
+    void hybridRetrievesDepthTwentyFromBothStoresAndFusesThemWithRrf() {
+        when(vector.retrieve(AGENT, "x", 20)).thenReturn(List.of(chunk("v1", "a.txt", 0), chunk("v2", "a.txt", 1)));
+        when(graph.retrieve(AGENT, "x", 20)).thenReturn(List.of(chunk("g1", "a.txt", 1), chunk("g2", "b.txt", 0)));
+
+        RagPipeline.Result result = pipeline.run(AGENT, config(KbType.hybrid, 3, false, true, true, true), "x");
+
+        verify(vector).retrieve(AGENT, "x", 20);
+        verify(graph).retrieve(AGENT, "x", 20);
+        // a#1: hang 2 vector + hang 1 graph; a#0: hang 1 vector; b#0: hang 2 graph -> cat o top_k = 3
+        assertThat(result.chunks()).extracting(c -> c.getSourceFile() + "#" + c.getChunkIndex())
+                .containsExactly("a.txt#1", "a.txt#0", "b.txt#0");
+    }
+
+    @Test
+    void hybridFallsBackToTheVectorSideWhenTheGraphReturnsNothing() {
+        when(vector.retrieve(AGENT, "x", 20)).thenReturn(List.of(chunk("v1", "a.txt", 0), chunk("v2", "a.txt", 1)));
+        when(graph.retrieve(AGENT, "x", 20)).thenReturn(List.of());
+
+        RagPipeline.Result result = pipeline.run(AGENT, config(KbType.hybrid, 5, false, true, true, true), "x");
+
+        assertThat(result.chunks()).extracting(RetrievedChunk::getChunkIndex).containsExactly(0, 1);
+    }
+
+    @Test
+    void retrieveOnlyFollowsTheHybridTypeAndTheTopKOverride() {
+        when(vector.retrieve(AGENT, "x", 20)).thenReturn(List.of(chunk("v1", "a.txt", 0), chunk("v2", "a.txt", 1)));
+        when(graph.retrieve(AGENT, "x", 20)).thenReturn(List.of(chunk("g1", "b.txt", 0)));
+
+        List<RetrievedChunk> hits = pipeline.retrieveOnly(AGENT, config(KbType.hybrid, 5, false, true, true, true), "x", 2);
+
+        assertThat(hits).hasSize(2);
+    }
+
+    @Test
     void chunkingParamsAreRenamedForAiService() {
         Map<String, Object> cfg = Map.of("chunk_size", 800, "overlap", 100, "min_size", 200);
         assertThat(ChunkingParams.forAiService("recursive", cfg))

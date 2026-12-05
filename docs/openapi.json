@@ -196,7 +196,7 @@
       "RetrievalTestResponse": {
         "type": "object",
         "properties": {
-          "kb_type": { "type": "string", "enum": ["vector", "graph"] },
+          "kb_type": { "type": "string", "enum": ["vector", "graph", "hybrid"] },
           "top_k": { "type": "integer", "nullable": true },
           "hits": {
             "type": "array",
@@ -217,7 +217,7 @@
         "description": "TASK-79. Khong co truong index: index pgvector la cau hinh cap he thong. pipeline thieu buoc nao thi dien mac dinh.",
         "required": ["kb_type", "chunking"],
         "properties": {
-          "kb_type": { "type": "string", "enum": ["vector", "graph"] },
+          "kb_type": { "type": "string", "enum": ["vector", "graph", "hybrid"] },
           "chunking": { "$ref": "#/components/schemas/RagChunking" },
           "top_k": { "type": "integer", "minimum": 1, "maximum": 20, "default": 5 },
           "pipeline": { "type": "array", "items": { "$ref": "#/components/schemas/RagPipelineStep" } }
@@ -227,7 +227,7 @@
         "type": "object",
         "description": "Luu o cot jsonb agents.rag_config (Flyway V4). pipeline luon du 4 buoc theo thu tu chay.",
         "properties": {
-          "kb_type": { "type": "string", "enum": ["vector", "graph"] },
+          "kb_type": { "type": "string", "enum": ["vector", "graph", "hybrid"] },
           "chunking": { "$ref": "#/components/schemas/RagChunking" },
           "top_k": { "type": "integer" },
           "pipeline": { "type": "array", "items": { "$ref": "#/components/schemas/RagPipelineStep" } }
@@ -384,6 +384,18 @@
           "credit_charged": { "type": "integer", "nullable": true, "description": "null neu luot goi loi/retry khong tinh phi (CLAUDE.md muc 5)" },
           "model_used": { "type": "string", "nullable": true },
           "latency_ms": { "type": "integer", "nullable": true },
+          "rag_sources": {
+            "type": "array", "nullable": true,
+            "description": "Cac doan truy hoi RAG da dua vao cau tra loi nay (V7): chi dinh danh, KHONG co noi dung doan. null neu khong dung RAG.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "source_file": { "type": "string" },
+                "chunk_index": { "type": "integer" },
+                "distance": { "type": "number", "nullable": true, "description": "Cang nho cang gan (vector: cosine; graph: 1/(1+diem); hybrid: 1 - rrf/rrfMax)" }
+              }
+            }
+          },
           "created_at": { "type": "string", "format": "date-time" }
         }
       },
@@ -403,7 +415,7 @@
       },
       "MessageStreamChunk": {
         "type": "object",
-        "description": "1 event SSE (Content-Type: text/event-stream), 'event: chunk' lap lai roi ket bang 'event: done'.",
+        "description": "1 event SSE (Content-Type: text/event-stream), 'event: chunk' roi (neu co dung RAG) 'event: sources' voi {sources:[{source_file,chunk_index,distance}]}, ket bang 'event: done'.",
         "properties": {
           "delta": { "type": "string", "nullable": true, "description": "co o event 'chunk'" },
           "message": {

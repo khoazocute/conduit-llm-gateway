@@ -4,6 +4,7 @@ import com.conduit.backendgateway.domain.rag.KbType;
 import com.conduit.backendgateway.domain.rag.RagConfig;
 import com.conduit.backendgateway.rag.AiServiceClient;
 import com.conduit.backendgateway.rag.QueryRewrite;
+import com.conduit.backendgateway.rag.RrfFusion;
 import com.conduit.backendgateway.rag.ReferenceContext;
 import com.conduit.backendgateway.repository.KnowledgeBaseRepository.RetrievedChunk;
 import java.util.HashMap;
@@ -23,7 +24,7 @@ import org.springframework.stereotype.Service;
  * - Agent chua co rag_config: hanh vi cu (truy hoi vector, top-k toan cuc, goi LLM).
  * - analyze_query: viet lai cau hoi thanh truy van tim kiem; loi thi dung cau hoi goc. Token chi ghi
  *   log (nhu embedding), khong tru credit cua nguoi dung.
- * - retrieve: vector (pgvector) hoac graph (Neo4j) theo kb_type; top_k theo cau hinh.
+ * - retrieve: vector (pgvector), graph (Neo4j) hoac hybrid (ca hai, gop RRF) theo kb_type; top_k theo cau hinh.
  * - build_context: dung khung "ngu canh tham khao" (ReferenceContext). Tat thi khong chen ngu canh.
  * - call_llm: tat thi ChatService khong goi LLM, chi tra nguon cac doan tim duoc.
  */
@@ -45,6 +46,10 @@ public class RagPipeline {
     // TASK-77b: bat ban sua (b) (datamarking + nhac lai sau khoi ngu canh). Mac dinh tat = khung goc.
     @Value("${app.rag.hardened-context:false}")
     private boolean hardenedContext;
+
+    // Cat danh sach gop khi agent khong cau hinh top_k (cung gia tri mac dinh voi hai service truy hoi).
+    @Value("${app.rag.top-k:4}")
+    private int defaultTopK = 4;
 
     public RagPipeline(
             KnowledgeRetrievalService vectorRetrieval,
@@ -75,9 +80,7 @@ public class RagPipeline {
 
         List<RetrievedChunk> chunks = List.of();
         if (retrieve) {
-            chunks = config.kbType() == KbType.graph
-                    ? graphRetrieval.retrieve(agentId, query, config.topK())
-                    : vectorRetrieval.retrieve(agentId, query, config.topK());
+            chunks = retrieveByType(agentId, config, query, config.topK());
         }
         String context = buildContext ? ReferenceContext.format(chunks, hardenedContext) : null;
         return new Result(context, callLlm, chunks);
@@ -89,9 +92,26 @@ public class RagPipeline {
      */
     public List<RetrievedChunk> retrieveOnly(UUID agentId, RagConfig config, String question, Integer topKOverride) {
         Integer topK = topKOverride != null ? topKOverride : config != null ? config.topK() : null;
-        return config != null && config.kbType() == KbType.graph
-                ? graphRetrieval.retrieve(agentId, question, topK)
-                : vectorRetrieval.retrieve(agentId, question, topK);
+        return retrieveByType(agentId, config, question, topK);
+    }
+
+    /** Do sau moi danh sach khi gop hybrid: nhu thi nghiem TASK-82 (moi danh sach 20 doan dau). */
+    static final int HYBRID_DEPTH = 20;
+
+    private List<RetrievedChunk> retrieveByType(UUID agentId, RagConfig config, String query, Integer topK) {
+        KbType type = config == null ? KbType.vector : config.kbType();
+        switch (type) {
+            case graph:
+                return graphRetrieval.retrieve(agentId, query, topK);
+            case hybrid:
+                // Moi ben loi tra danh sach rong (hanh vi san co cua hai service) nen hybrid tu lui ve ben con lai.
+                List<RetrievedChunk> vector = vectorRetrieval.retrieve(agentId, query, HYBRID_DEPTH);
+                List<RetrievedChunk> graph = graphRetrieval.retrieve(agentId, query, HYBRID_DEPTH);
+                int limit = topK != null ? topK : defaultTopK;
+                return RrfFusion.fuse(vector, graph, limit);
+            default:
+                return vectorRetrieval.retrieve(agentId, query, topK);
+        }
     }
 
     private String analyzeQuery(String question) {

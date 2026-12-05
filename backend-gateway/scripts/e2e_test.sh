@@ -300,6 +300,11 @@ RESP=$(curl -s -w "\n%{http_code}" "$RAG_URL")
 split_body_code "$RESP"
 check "RAG: an danh GET rag-config -> 401" "401" "$CODE" "$BODY"
 
+RESP=$(http PUT "$RAG_URL" '{"kb_type":"hybrid","chunking":{"method":"fixed"}}' -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+check "RAG: kb_type hybrid (vector + graph) -> 200 (CHECK V6)" "200" "$CODE" "$BODY"
+echo "$BODY" | grep -q '"kb_type":"hybrid"' && check "RAG: GET lai thay kb_type hybrid" "true" "true" "" || check "RAG: GET lai thay kb_type hybrid" "true" "false" "$BODY"
+
 RESP=$(http PUT "$RAG_URL" '{"kb_type":"sql","chunking":{"method":"recursive"}}' -H "Authorization: Bearer $CREATOR_ACCESS")
 split_body_code "$RESP"
 check "RAG: kb_type sai -> 400" "400" "$CODE" "$BODY"

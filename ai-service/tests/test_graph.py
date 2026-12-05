@@ -282,6 +282,15 @@ class GraphEndpointTests(unittest.TestCase):
                                json={"agent_id": self.agent, "question": "UIT", "ranking": "v9"})
         self.assertEqual(res.status_code, 422)
 
+    def test_delete_removes_one_file_of_one_agent_and_needs_the_token_and_valid_ids(self):
+        body = {"agent_id": self.agent, "knowledge_base_id": self.kb}
+        self.assertEqual(self.client.post("/graph/delete", json=body).status_code, 401)
+        self.assertEqual(self.client.post("/graph/delete", headers=HEADERS,
+                                          json={"agent_id": "x; MATCH (n) DETACH DELETE n", "knowledge_base_id": self.kb}).status_code, 422)
+        res = self.client.post("/graph/delete", headers=HEADERS, json=body)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(self.store.deleted, [{"agent_id": self.agent, "kb_id": self.kb}])
+
     def test_neo4j_down_is_503(self):
         main._graph_store_cache = None
         orig = main._graph_store

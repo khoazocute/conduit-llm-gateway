@@ -121,6 +121,21 @@ class RagRetrievalTestServiceTest {
     }
 
     @Test
+    void hybridAgentsAreFusedFromBothStores() {
+        agent.setRagConfig(config(KbType.hybrid, 5));
+        when(agentRepository.findById(agent.getId())).thenReturn(Optional.of(agent));
+        when(vector.retrieve(agent.getId(), "q", 20)).thenReturn(List.of(chunk("V", "a.txt", 0, 0.1)));
+        when(graph.retrieve(agent.getId(), "q", 20)).thenReturn(List.of(chunk("V", "a.txt", 0, 0.3), chunk("G", "b.txt", 1, 0.4)));
+
+        RetrievalTestResponse response = service.test(agent.getId(), principal(ownerId, UserRole.creator),
+                new RetrievalTestRequest("q", null));
+
+        assertThat(response.kbType()).isEqualTo("hybrid");
+        assertThat(response.hits()).extracting(h -> h.sourceFile()).containsExactly("a.txt", "b.txt");
+        assertThat(response.hits().get(0).distance()).isEqualTo(0.0);
+    }
+
+    @Test
     void agentWithoutRagConfigIsTreatedAsVectorWithTheSystemDefaultTopK() {
         agent.setRagConfig(null);
         when(agentRepository.findById(agent.getId())).thenReturn(Optional.of(agent));
