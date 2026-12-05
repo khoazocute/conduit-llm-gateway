@@ -858,3 +858,6 @@ Chỉ số phụ (tổng): Recall-all@10 vector 0,965, graph v1 0,120, graph v2 
 
 **Hạn chế phải ghi vào báo cáo:** HotpotQA tiếng Anh, văn bản Wikipedia ngắn (mỗi bài thường một đoạn); một mô hình trích (`gpt-4o-mini`), một lần chạy; xếp hạng graph chỉ so khớp từ khóa, chưa chuẩn hóa tên thực thể, chưa bỏ dấu; recall đo "tìm được đoạn vàng", chưa đo chất lượng câu trả lời; vector ở đây quét chính xác trong script (không qua index HNSW). Graph v2 là thiết kế đăng ký trước, không tinh chỉnh sau khi xem số; **chưa chứng minh graph không thể tốt hơn** với cách xếp hạng khác, chỉ cho biết với cách xếp hạng hiện có trong sản phẩm thì vector vượt rõ.
 
+### Cập nhật sau khi sửa lỗi trích thực thể (05/12/2026, tối)
+
+Nguyên nhân 26/798 bài không vào được đồ thị đã tìm ra: **23/26 bị cắt cụt ở `max_tokens=700`** (`finish_reason=length`), 3/26 tự qua khi gọi lại. Sau khi sửa (`max_tokens` 1.500, thử lại một lần khi bị cắt), nạp lại đúng 26 bài: **26/26 thành công, 0 đoạn lỗi** (8.021 token vào, 20.451 token ra, 0,0135 USD). **Các số ở bảng trên giữ nguyên** vì đo bằng bản cũ; phân tích độ nhạy (bỏ 8 câu bị ảnh hưởng) cho thấy chênh lệch nhỏ (graph bản 2 0,29 -> 0,30), kết luận không đổi. Chưa nạp lại cả 798 bài để đo lại với bản đã sửa.

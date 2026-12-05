@@ -168,8 +168,8 @@ SSE_BODY_FILE=$(mktemp)
 SSE_META=$(curl -s -N --max-time 90 -o "$SSE_BODY_FILE" -w "%{http_code} %{content_type}" -X POST "$BASE/conversations/$CONV_ID/messages" \
   -H "Authorization: Bearer $BUYER_TOKEN" -H "Content-Type: application/json; charset=utf-8" \
   -H "Accept: text/event-stream" --data-binary @"$SSE_REQ_FILE")
+SSE_EXIT=$?   # phai lay ngay sau curl: neu de sau `rm` thi $? la ma thoat cua rm va check "SSE terminates cleanly" luon qua
 rm -f "$SSE_REQ_FILE"
-SSE_EXIT=$?
 SSE=$(cat "$SSE_BODY_FILE"); rm -f "$SSE_BODY_FILE"
 echo "--- SSE response (meta: $SSE_META, curl exit: $SSE_EXIT) ---"; echo "$SSE" | head -n 12; echo "--------------------"
 BAL_AFTER_CHAT=$(json_num "$(curl -s "$BASE/wallet" -H "Authorization: Bearer $BUYER_TOKEN")" balance)

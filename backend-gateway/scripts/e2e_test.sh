@@ -169,7 +169,7 @@ echo "$BODY" | grep -q '"role":"creator"' && check "re-login reflects promoted r
 # --- 10. Create agent as creator -> 201, draft ---
 RESP=$(curl -s -w "\n%{http_code}" -X POST "$BASE/agents" \
   -H "Authorization: Bearer $CREATOR_ACCESS" -H "Content-Type: application/json" \
-  -d "{\"title\":\"E2E Agent\",\"introduction\":\"An automated test agent\",\"instructions\":\"$INSTR_SECRET\",\"price_vnd\":1000,\"default_credit_granted\":10}")
+  -d "{\"title\":\"E2E Agent $RUN_ID\",\"introduction\":\"An automated test agent\",\"instructions\":\"$INSTR_SECRET\",\"price_vnd\":1000,\"default_credit_granted\":10}")
 split_body_code "$RESP"
 check "POST /agents as creator -> 201" "201" "$CODE" "$BODY"
 AGENT_ID=$(json_get_nested_id "$BODY")
@@ -226,7 +226,9 @@ check "admin approve -> 200" "200" "$CODE" "$BODY"
 echo "$BODY" | grep -q '"status":"published"' && check "agent status after approve = published" "true" "true" "" || check "agent status after approve = published" "true" "false" "$BODY"
 
 # --- 18. Public listing shows published agent (no auth) ---
-RESP=$(curl -s -w "\n%{http_code}" "$BASE/agents")
+# Loc theo tieu de duy nhat cua lan chay nay (q): danh sach khong sap xep, 20 dong/trang, nen DB da co nhieu agent
+# published tu cac lan chay truoc thi agent moi co the nam ngoai trang dau.
+RESP=$(curl -s -w "\n%{http_code}" "$BASE/agents?q=E2E%20Agent%20$RUN_ID")
 split_body_code "$RESP"
 check "GET /agents (public, no auth) -> 200" "200" "$CODE" "$BODY"
 echo "$BODY" | grep -q "$AGENT_ID" && check "public listing includes published agent" "true" "true" "" || check "public listing includes published agent" "true" "false" "$BODY"
@@ -323,6 +325,9 @@ check "RAG: nguoi mua thu truy hoi -> 403" "403" "$CODE" "$BODY"
 RESP=$(http POST "$RT_URL" '{"question":"hoc phi"}')
 split_body_code "$RESP"
 check "RAG: an danh thu truy hoi -> 401" "401" "$CODE" "$BODY"
+RESP=$(http POST "$RT_URL" '{"question": oops' -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+check "RAG: body JSON hong -> 400 (khong phai 500)" "400" "$CODE" "$BODY"
 RESP=$(http POST "$RT_URL" '{"question":""}' -H "Authorization: Bearer $CREATOR_ACCESS")
 split_body_code "$RESP"
 check "RAG: thu truy hoi cau hoi rong -> 400" "400" "$CODE" "$BODY"

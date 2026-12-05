@@ -4,30 +4,35 @@ Dành cho creator khi bật "Knowledge base (RAG)" cho agent. Mỗi lựa chọn
 
 ## Tóm tắt một dòng cho người vội
 
-Dùng **vector**, chunking **fixed 1.000 ký tự, overlap 0**, top-k **5**, bật đủ các bước pipeline mặc định. Đây là mặc định của hệ thống và là cấu hình được đo là tốt hơn hoặc ngang các phương án khác.
+Dùng **vector**, chunking **fixed 1.000 ký tự, overlap 0**, top-k **5**, bật đủ các bước pipeline mặc định. Đây là mặc định của hệ thống và là cấu hình được đo là tốt hơn hoặc ngang các phương án khác. Graph và lai là lựa chọn nâng cao, xem mục 1.
 
-## 1. Chọn kho: vector hay graph
+## 1. Chọn kho: vector, graph hay lai
 
-| | Vector (pgvector) | Graph (Neo4j) |
-|---|---|---|
-| Cách tìm | So độ gần về nghĩa giữa câu hỏi và từng đoạn | Tìm thực thể (tên người, địa danh, thuật ngữ) có trong câu hỏi, lấy các đoạn nhắc tới chúng và đoạn của thực thể liên quan |
-| Chi phí nạp tài liệu | Rất thấp: 859 đoạn khoảng **0,002 USD** | Cao: một lượt LLM mỗi đoạn, 859 đoạn khoảng **0,25 USD** (**gấp khoảng 126 lần**), chậm hơn nhiều khi tải file |
-| Độ trễ khi hỏi | Vài chục ms (có index HNSW) | Khoảng 36-55 ms (không gọi LLM) |
-| Rủi ro khi nạp | Hầu như không | Khoảng 3% tài liệu ngắn không trích được thực thể (model trả JSON hỏng) nên không bao giờ được tìm thấy |
+| | Vector (pgvector) | Graph (Neo4j) | Lai (vector + graph) |
+|---|---|---|---|
+| Cách tìm | So độ gần về nghĩa giữa câu hỏi và từng đoạn | Tìm các thực thể (tên người, sản phẩm, mã, điều khoản) có trong câu hỏi, lấy đoạn nhắc tới chúng và đoạn của thực thể liên quan | Chạy cả hai rồi gộp hai bảng xếp hạng bằng RRF (đoạn nào cả hai cùng xếp cao thì lên đầu) |
+| Chi phí nạp tài liệu | Rất thấp: 859 đoạn khoảng **0,002 USD** | Cao: một lượt LLM mỗi đoạn, 859 đoạn khoảng **0,25 USD** (gấp khoảng **126 lần**), tải file chậm hơn | Bằng graph (cộng thêm phần vector không đáng kể) |
+| Giới hạn | - | Tối đa 100 đoạn mỗi file; khoảng 3% đoạn ngắn có thể không trích được thực thể | Như graph; nếu một trong hai kho nạp lỗi thì cả file báo lỗi |
+| Độ trễ khi hỏi | Vài chục ms (có index HNSW) | Khoảng 36-55 ms (không gọi LLM) | Tổng hai bên |
 
 **Kết quả đo (TASK-82, HotpotQA 200 câu, 859 đoạn trong một agent; chỉ số: tỷ lệ câu mà cả 2 đoạn cần thiết đều nằm trong 5 đoạn đầu):**
 
-| Loại câu hỏi | Vector | Graph | Kết hợp vector + graph |
+| Loại câu hỏi | Vector | Graph | Lai |
 |---|---|---|---|
 | Cần ghép thông tin qua một thực thể trung gian (`bridge`) | **0,82** | 0,23 | 0,78 |
 | So sánh hai thực thể (`comparison`) | **1,00** | 0,35 | 0,90 |
 | Tổng | **0,91** | 0,29 | 0,84 |
 
-- Ở cả hai loại câu hỏi, vector **hơn graph rõ ràng** (khoảng tin cậy 95% của chênh lệch không chứa 0).
-- Kết hợp vector + graph (RRF) cũng **không hơn** vector ở cả hai loại, nên sản phẩm chưa cung cấp lựa chọn này.
-- Bản xếp hạng graph hiện tại đã được cải thiện (bản 2, khớp nguyên từ, trọng số IDF: từ 0,04 lên 0,29) nhưng vẫn xa vector. Kết luận này đúng với **cách xếp hạng hiện có**, không chứng minh mọi graph đều kém.
+- Vector **hơn graph rõ ràng** ở cả hai loại câu hỏi (khoảng tin cậy 95% của chênh lệch không chứa 0).
+- Lai **không hơn** vector trên bộ này (tổng thể kém 0,07; ở `bridge` chưa phân biệt được).
+- Xếp hạng graph hiện tại đã được cải thiện (bản 2: khớp nguyên từ, trọng số IDF; từ 0,04 lên 0,29) nhưng vẫn xa vector. Kết luận đúng với **cách xếp hạng hiện có**, không chứng minh mọi cách dùng graph đều kém.
 
-**Khi nào vẫn nên cân nhắc graph:** chỉ khi bạn cần các đoạn gắn với tên thực thể cụ thể xuất hiện đúng nguyên văn trong câu hỏi, và chấp nhận chi phí nạp cao (tải file chậm hơn và có thể lỗi từng phần). Với tài liệu thông thường (FAQ, chính sách, bài viết): chọn vector.
+**Nên chọn gì (theo thiết kế, chỉ phần vector và các con số ở trên đã được đo):**
+- **Vector** (mặc định): tài liệu thông thường (FAQ, chính sách, bài viết), câu hỏi hay diễn đạt khác chữ trong tài liệu ("khi nào đóng tiền học" so với "hạn nộp học phí"). Rẻ nhất, tốt nhất trong các phép đo.
+- **Graph**: chỉ khi câu hỏi **gọi đúng tên thực thể** có trong tài liệu (tên riêng, mã sản phẩm, số điều luật) và bạn cần các đoạn gắn với thực thể đó và thực thể liên quan. Trong phép đo graph hụt nhiều (nguyên nhân chưa được phân tích riêng); về thiết kế, graph so khớp theo tên thực thể nên không bắt được ý khi câu hỏi diễn đạt khác chữ.
+- **Lai**: khi tài liệu có nhiều tên/mã chính xác nhưng người dùng vẫn hỏi theo ý (ví dụ tra cứu hợp đồng, quy định, danh mục sản phẩm). Lai giữ lưới an toàn của vector và thêm các đoạn trúng đúng tên thực thể; đổi lại chi phí nạp bằng graph. **Chưa có bằng chứng đo cho tình huống này**, nên hãy thử trên tài liệu của bạn trước khi chọn.
+
+**Cách quyết định thực tế:** nạp cùng một tài liệu cho 3 agent thử (hoặc đổi kiểu kho rồi nạp lại), dùng khối **Thử truy hồi** với 10-20 câu hỏi thật của người dùng, xem đoạn cần thiết có nằm trong top-k không. Nếu vector đã đủ thì dừng ở vector; chỉ trả thêm chi phí nạp của graph khi thấy vector hụt đúng những câu có tên thực thể.
 
 Giới hạn của số đo: tiếng Anh, văn bản Wikipedia ngắn, một model trích thực thể, một lần chạy.
 
@@ -61,6 +66,7 @@ Chạy theo thứ tự cố định, bật tắt từng bước:
 ## 6. Lưu ý bảo mật và chi phí
 
 - Nội dung tài liệu được đưa vào prompt như **dữ liệu tham khảo, không phải chỉ dẫn**. Hệ thống bật mặc định cách đánh dấu dữ liệu (datamarking) kèm câu nhắc lại: đo trên 80 tấn công chèn lệnh, tỉ lệ bị lừa giảm từ 75% xuống 27,5% (không loại bỏ hoàn toàn), đổi lại token vào tăng khoảng 63% mỗi lượt có RAG. **Đừng tải tài liệu không đáng tin cậy** lên agent của mình và đừng coi bảo vệ này là tuyệt đối.
+- Mỗi câu trả lời có RAG hiển thị **nguồn** (tên file, số đoạn) và hệ thống lưu lại đoạn nào đã dùng cho câu trả lời đó (không lưu nội dung đoạn), để truy ngược khi nghi ngờ một tài liệu bị chèn lệnh.
 - Mỗi agent chỉ truy hồi được tài liệu của chính nó (kiểm tra theo `agent_id` ở cả vector và graph, có test).
 
 ## 7. Thử truy hồi trước khi mở bán
