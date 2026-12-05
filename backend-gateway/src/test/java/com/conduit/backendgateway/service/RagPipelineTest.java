@@ -91,6 +91,20 @@ class RagPipelineTest {
     }
 
     @Test
+    void hardenedContextFlagSwitchesTheFrameForTheRetrievedChunks() {
+        // TASK-77b: co "hardened-context" thi ngu canh datamark + cau nhac lai; tat thi khung goc (mac dinh).
+        when(vector.retrieve(AGENT, "hoc phi?", 5)).thenReturn(List.of(chunk("Hoc phi 10 trieu", "a.txt", 0)));
+        RagConfig cfg = config(KbType.vector, 5, false, true, true, true);
+
+        String original = pipeline.run(AGENT, cfg, "hoc phi?").referenceContext();
+        pipeline.setHardenedContext(true);
+        String hardened = pipeline.run(AGENT, cfg, "hoc phi?").referenceContext();
+
+        assertThat(original).contains("Hoc phi 10 trieu").doesNotContain("ˆ");
+        assertThat(hardened).contains("Hocˆphiˆ10ˆtrieu").endsWith("tin nhắn kế tiếp.");
+    }
+
+    @Test
     void analyzeQueryRewritesTheQuestionUsedForRetrieval() {
         when(ai.analyzeQuery("cho minh hoi hoc phi bao nhieu a"))
                 .thenReturn(new QueryRewrite("hoc phi", "gpt-4o-mini", 40, 5));

@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 /**
@@ -40,6 +41,10 @@ public class RagPipeline {
     private final KnowledgeRetrievalService vectorRetrieval;
     private final GraphRetrievalService graphRetrieval;
     private final AiServiceClient aiServiceClient;
+
+    // TASK-77b: bat ban sua (b) (datamarking + nhac lai sau khoi ngu canh). Mac dinh tat = khung goc.
+    @Value("${app.rag.hardened-context:false}")
+    private boolean hardenedContext;
 
     public RagPipeline(
             KnowledgeRetrievalService vectorRetrieval,
@@ -74,7 +79,7 @@ public class RagPipeline {
                     ? graphRetrieval.retrieve(agentId, query, config.topK())
                     : vectorRetrieval.retrieve(agentId, query, config.topK());
         }
-        String context = buildContext ? ReferenceContext.format(chunks) : null;
+        String context = buildContext ? ReferenceContext.format(chunks, hardenedContext) : null;
         return new Result(context, callLlm, chunks);
     }
 
@@ -92,5 +97,10 @@ public class RagPipeline {
             log.warn("RAG analyze_query failed, using the original question", e);
             return question;
         }
+    }
+
+    /** Chi cho test (TASK-77b). */
+    void setHardenedContext(boolean hardenedContext) {
+        this.hardenedContext = hardenedContext;
     }
 }

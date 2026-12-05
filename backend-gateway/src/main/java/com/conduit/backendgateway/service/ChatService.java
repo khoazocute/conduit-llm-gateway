@@ -128,10 +128,8 @@ public class ChatService {
             emitSuccess(emitter, retrievalOnly.getContent(), retrievalOnly);
             return;
         }
-        // TASK-77: co ngu canh RAG thi luot system them cau chan co dinh cua nen tang (ReferenceContext.SYSTEM_GUARD).
         List<ChatTurn> turns = ChatTurn.withSystemPrompt(
-                ReferenceContext.systemPrompt(instructions, rag.referenceContext()),
-                ChatTurn.withReferenceContext(rag.referenceContext(), history));
+                instructions, ChatTurn.withReferenceContext(rag.referenceContext(), history));
 
         String model = chatProxyProperties.effectiveDefaultModel();
         RoutingProxy activeProxy = RoutingProxy.valueOf(chatProxyProperties.getActiveProxy());

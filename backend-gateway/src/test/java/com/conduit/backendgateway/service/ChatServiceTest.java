@@ -31,7 +31,6 @@ import com.conduit.backendgateway.domain.enums.RoutingProxy;
 import com.conduit.backendgateway.domain.enums.UnitType;
 import com.conduit.backendgateway.domain.enums.UsageStatus;
 import com.conduit.backendgateway.exception.InsufficientCreditException;
-import com.conduit.backendgateway.rag.ReferenceContext;
 import com.conduit.backendgateway.repository.AgentRepository;
 import com.conduit.backendgateway.repository.MessageRepository;
 import com.conduit.backendgateway.repository.ModelPricingRepository;
@@ -238,9 +237,8 @@ class ChatServiceTest {
     @Test
     @SuppressWarnings("unchecked")
     void ragReferenceContextIsAUserTurnRightBeforeTheQuestionNeverTheSystemTurn() {
-        // TASK-57b (CLAUDE.md muc 7): ngu canh RAG la luot "user" rieng ngay truoc cau hoi; system chi
-        // chua instructions + cau chan co dinh cua nen tang (TASK-77), KHONG chua tai lieu; cau hoi that
-        // van la luot cuoi. Truy hoi theo DUNG agent cua hoi thoai.
+        // TASK-57b (CLAUDE.md muc 7): ngu canh RAG la luot "user" rieng ngay truoc cau hoi; system
+        // van chi chua instructions; cau hoi that van la luot cuoi. Truy hoi theo DUNG agent cua hoi thoai.
         agent.setInstructions("You are a terse math tutor.");
         when(knowledgeRetrievalService.referenceContextFor(agent.getId(), "hello")).thenReturn("CONTEXT");
         when(proxyChatClient.complete(eq("conduit-pool"), any()))
@@ -251,32 +249,13 @@ class ChatServiceTest {
         ArgumentCaptor<List<ChatTurn>> turns = ArgumentCaptor.forClass(List.class);
         verify(proxyChatClient).complete(eq("conduit-pool"), turns.capture());
         assertThat(turns.getValue()).containsExactly(
-                new ChatTurn("system", "You are a terse math tutor.\n\n" + ReferenceContext.SYSTEM_GUARD),
+                new ChatTurn("system", "You are a terse math tutor."),
                 new ChatTurn("user", "CONTEXT"),
                 new ChatTurn("user", "hello"));
         // Ngu canh khong duoc luu thanh tin nhan: chi 2 lan luu (tin user + tin assistant).
         ArgumentCaptor<Message> saved = ArgumentCaptor.forClass(Message.class);
         verify(messageRepository, org.mockito.Mockito.atLeastOnce()).saveAndFlush(saved.capture());
         assertThat(saved.getAllValues()).extracting(Message::getContent).doesNotContain("CONTEXT");
-    }
-
-    @Test
-    @SuppressWarnings("unchecked")
-    void ragContextWithoutInstructionsAddsOnlyThePlatformGuardAsSystemTurn() {
-        // TASK-77: agent khong co instructions nhung co tai lieu -> van co luot system, chi la cau chan.
-        agent.setInstructions(null);
-        when(knowledgeRetrievalService.referenceContextFor(agent.getId(), "hello")).thenReturn("CONTEXT");
-        when(proxyChatClient.complete(eq("conduit-pool"), any()))
-                .thenReturn(new ChatCompletionResult("4", "gpt-4o-mini", 10, 1, 300));
-
-        chatService.sendMessage(CONVERSATION, USER, "hello", emitter);
-
-        ArgumentCaptor<List<ChatTurn>> turns = ArgumentCaptor.forClass(List.class);
-        verify(proxyChatClient).complete(eq("conduit-pool"), turns.capture());
-        assertThat(turns.getValue()).containsExactly(
-                new ChatTurn("system", ReferenceContext.SYSTEM_GUARD),
-                new ChatTurn("user", "CONTEXT"),
-                new ChatTurn("user", "hello"));
     }
 
     @Test

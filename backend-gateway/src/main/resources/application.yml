@@ -55,6 +55,9 @@ app:
     top-k: ${RAG_TOP_K:4}
     # TASK-75: V5 tạo index HNSW trên kb_chunks (áp chung cả bảng); form creator hiển thị giá trị này.
     index-method: ${RAG_INDEX_METHOD:hnsw}
+    # TASK-77b: true = ban sua (b) chong prompt injection (datamarking + nhac lai sau khoi ngu canh). Mac dinh tat
+    # cho toi khi do dat luat da dang ky (log-hung.md); bat de do nhanh "sau".
+    hardened-context: ${RAG_HARDENED_CONTEXT:false}
   jwt:
     secret: ${JWT_SECRET:dev-only-change-me-please-32-bytes-minimum-secret-key}
     access-token-expiration-minutes: ${JWT_ACCESS_TOKEN_EXPIRATION_MINUTES:20}
