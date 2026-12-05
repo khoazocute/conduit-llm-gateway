@@ -50,7 +50,7 @@ Kiểm cổng 8000 trước: dự án khác cũng có `/health` trả `ok`, dễ
 | Biến môi trường | Mặc định | Ghi chú |
 |---|---|---|
 | `AI_SERVICE_TOKEN` | `dev-only-ai-service-token` | Phải trùng `app.ai-service.token` của backend |
-| `LITELLM_BASE_URL` | `http://localhost:4000/v1` | |
+| `LITELLM_BASE_URL` | `http://127.0.0.1:4000/v1` | Dùng 127.0.0.1, không dùng localhost: trên Windows Python thử IPv6 trước và chờ ~21 giây mỗi lần gọi (TASK-77) |
 | `LITELLM_MASTER_KEY` | `sk-1234` | |
 | `EMBEDDING_MODEL` | `text-embedding-3-small` | 1536 chiều, khớp `kb_chunks.embedding` |
 | `CHUNK_SIZE` / `CHUNK_OVERLAP` | `1000` / `0` | Ký tự; chỉ dùng khi không gửi `method`/`params` |

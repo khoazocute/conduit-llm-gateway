@@ -40,7 +40,7 @@ def _embed(texts: list[str]) -> tuple[str, list[list[float]], int | None]:
     try:
         vectors, prompt_tokens = embed(
             texts,
-            base_url=_setting("LITELLM_BASE_URL", "http://localhost:4000/v1"),
+            base_url=_setting("LITELLM_BASE_URL", "http://127.0.0.1:4000/v1"),
             api_key=_setting("LITELLM_MASTER_KEY", "sk-1234"),
             model=model,
         )
@@ -174,7 +174,7 @@ def analyze_query(
     try:
         return rewrite_query(
             text,
-            base_url=_setting("LITELLM_BASE_URL", "http://localhost:4000/v1"),
+            base_url=_setting("LITELLM_BASE_URL", "http://127.0.0.1:4000/v1"),
             api_key=_setting("LITELLM_MASTER_KEY", "sk-1234"),
             model=_setting("ANALYZE_QUERY_MODEL", "gpt-4o-mini"),
         )
@@ -244,7 +244,7 @@ def graph_ingest(
             try:
                 graph = extract_graph(
                     c.text,
-                    base_url=_setting("LITELLM_BASE_URL", "http://localhost:4000/v1"),
+                    base_url=_setting("LITELLM_BASE_URL", "http://127.0.0.1:4000/v1"),
                     api_key=_setting("LITELLM_MASTER_KEY", "sk-1234"),
                     model=model,
                 )
@@ -290,10 +290,13 @@ def graph_query(
     top_k = payload.get("top_k", 5)
     if isinstance(top_k, bool) or not isinstance(top_k, int) or not 1 <= top_k <= 20:
         raise HTTPException(status_code=422, detail="Field 'top_k' must be an integer between 1 and 20")
+    ranking = payload.get("ranking", "v2")
+    if ranking not in ("v1", "v2"):
+        raise HTTPException(status_code=422, detail="Field 'ranking' must be 'v1' or 'v2'")
     question = " ".join(question.split())[: _int_setting("MAX_QUERY_CHARS", 2000)]
     store = _store_or_503()
     try:
-        chunks = store.query(agent_id=agent_id, question=question, top_k=top_k)
+        chunks = store.query(agent_id=agent_id, question=question, top_k=top_k, ranking=ranking)
     except Exception as exc:  # noqa: BLE001
         logger.warning("Graph query failed: %s", type(exc).__name__)
         raise HTTPException(status_code=502, detail="Graph query failed") from exc

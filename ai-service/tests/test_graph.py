@@ -202,6 +202,17 @@ class GraphEndpointTests(unittest.TestCase):
             res = self.client.post("/graph/query", headers=HEADERS, json=payload)
             self.assertEqual(res.status_code, 422, payload)
 
+    def test_query_ranking_param(self):
+        res = self.client.post("/graph/query", headers=HEADERS,
+                               json={"agent_id": self.agent, "question": "UIT", "ranking": "v1"})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(self.store.last_query["ranking"], "v1")
+        res = self.client.post("/graph/query", headers=HEADERS, json={"agent_id": self.agent, "question": "UIT"})
+        self.assertEqual(self.store.last_query["ranking"], "v2")
+        res = self.client.post("/graph/query", headers=HEADERS,
+                               json={"agent_id": self.agent, "question": "UIT", "ranking": "v9"})
+        self.assertEqual(res.status_code, 422)
+
     def test_neo4j_down_is_503(self):
         main._graph_store_cache = None
         orig = main._graph_store
@@ -312,6 +323,62 @@ class LiveNeo4jTests(unittest.TestCase):
         self.store.ingest_chunk(agent_id=self.a, kb_id=self.kb_a, source="a.txt", index=0,
                                 text="x", graph=self._g("thuc the a"))
         self.assertEqual(self.store.query(agent_id=self.a, question="hoàn toàn khác", top_k=5), [])
+
+    # --- TASK-82: xếp hạng bản 2 -------------------------------------------------------------
+
+    def _ingest_three(self):
+        s = self.store
+        s.ingest_chunk(agent_id=self.a, kb_id=self.kb_a, source="a.txt", index=0,
+                       text="Dataset lớn", graph=self._g("dataset"))
+        s.ingest_chunk(agent_id=self.a, kb_id=self.kb_a, source="a.txt", index=1,
+                       text="Data về lương", graph=self._g("data", "lương"))
+        s.ingest_chunk(agent_id=self.a, kb_id=self.kb_a, source="a.txt", index=2,
+                       text="Thư viện", graph=self._g("thư viện"))
+
+    def test_v2_matches_whole_words_only_v1_matches_substrings(self):
+        self._ingest_three()
+        v1 = {h["chunk_index"] for h in self.store.query(agent_id=self.a, question="data", top_k=5, ranking="v1")}
+        v2 = {h["chunk_index"] for h in self.store.query(agent_id=self.a, question="data", top_k=5, ranking="v2")}
+        self.assertEqual(v1, {0, 1})  # "data" khớp cả "dataset" (chuỗi con)
+        self.assertEqual(v2, {1})
+
+    def test_v2_rarer_entity_ranks_higher_and_matching_more_entities_ranks_higher(self):
+        s = self.store
+        # "uit" xuất hiện ở 3 đoạn (phổ biến), "tiếp sức mùa thi" chỉ ở 1 đoạn (hiếm).
+        s.ingest_chunk(agent_id=self.a, kb_id=self.kb_a, source="a.txt", index=0,
+                       text="UIT", graph=self._g("uit"))
+        s.ingest_chunk(agent_id=self.a, kb_id=self.kb_a, source="a.txt", index=1,
+                       text="UIT lại", graph=self._g("uit"))
+        s.ingest_chunk(agent_id=self.a, kb_id=self.kb_a, source="a.txt", index=2,
+                       text="UIT nữa và tiếp sức", graph=self._g("uit", "tiếp sức mùa thi"))
+        hits = s.query(agent_id=self.a, question="UIT tiếp sức mùa thi", top_k=5, ranking="v2")
+        self.assertEqual(hits[0]["chunk_index"], 2)
+        self.assertEqual({h["chunk_index"] for h in hits}, {0, 1, 2})
+        # Hai đoạn còn lại hòa điểm: xếp theo (source, idx) nên ổn định.
+        self.assertEqual([h["chunk_index"] for h in hits][1:], [0, 1])
+
+    def test_v2_neighbour_chunk_scores_below_direct_chunk(self):
+        s = self.store
+        s.ingest_chunk(agent_id=self.a, kb_id=self.kb_a, source="a.txt", index=0,
+                       text="UIT thu học phí", graph=self._g("uit", "học phí", rel=("uit", "học phí", "thu")))
+        s.ingest_chunk(agent_id=self.a, kb_id=self.kb_a, source="a.txt", index=1,
+                       text="Học phí được miễn giảm", graph=self._g("học phí", "miễn giảm"))
+        hits = s.query(agent_id=self.a, question="UIT", top_k=5, ranking="v2")
+        self.assertEqual([h["chunk_index"] for h in hits], [0, 1])
+        self.assertLess(hits[0]["distance"], hits[1]["distance"])
+
+    def test_v2_tenant_isolation(self):
+        s = self.store
+        s.ingest_chunk(agent_id=self.a, kb_id=self.kb_a, source="a.txt", index=0,
+                       text="BI MAT CUA A", graph=self._g("ma giam gia"))
+        s.ingest_chunk(agent_id=self.b, kb_id=self.kb_b, source="b.txt", index=0,
+                       text="Của B", graph=self._g("ma giam gia"))
+        hits = s.query(agent_id=self.b, question="ma giam gia", top_k=10, ranking="v2")
+        self.assertEqual([h["chunk_text"] for h in hits], ["Của B"])
+
+    def test_unknown_ranking_is_rejected(self):
+        with self.assertRaises(ValueError):
+            self.store.query(agent_id=self.a, question="x", top_k=1, ranking="v9")
 
     def test_delete_kb_removes_chunks_and_orphan_entities(self):
         self.store.ingest_chunk(agent_id=self.a, kb_id=self.kb_a, source="a.txt", index=0,
