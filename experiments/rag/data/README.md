@@ -16,6 +16,7 @@ Kiểm mã SHA-256 trước khi dùng: khác mã = khác dữ liệu so với l�
 | Natural Questions (TACL 2019) | Hugging Face `google-research-datasets/natural_questions`, `default/validation-0000{0..6}-of-00007.parquet` (kho `storage.googleapis.com` cũ trả 403) | 7 file parquet | xem `prepared/nq/report.json` | CC BY-SA 3.0 |
 | BEIR-FiQA (NeurIPS 2021 D&B) | `https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets/fiqa.zip` | giải nén ra `fiqa/` | `32c7df99…ad02` (zip) | theo BEIR |
 | MLQA, tiếng Việt (ACL 2020) — thay UIT-ViQuAD từ 02/12 | `https://dl.fbaipublicfiles.com/MLQA/MLQA_V1.zip` | giải nén `MLQA_V1/test/test-context-vi-question-vi.json` vào `raw/mlqa/` | `4783e233…c098` (json), `246e8089…2baac8` (zip) | CC BY-SA 3.0 |
+| HotpotQA (EMNLP 2018), TASK-82 | Hugging Face `hotpotqa/hotpot_qa`, cấu hình `distractor`, tập `validation` (`https://huggingface.co/datasets/hotpotqa/hotpot_qa/resolve/main/distractor/validation-00000-of-00001.parquet`; máy chủ chính thức curtis.ml.cmu.edu không phân giải được 05/12) | `raw/hotpot/hotpot_dev_distractor.parquet` | `c20b638c…f7c6` | CC BY-SA 4.0 |
 | ~~UIT-ViQuAD 1.0 (COLING 2020)~~ | Không dùng: phải ký thỏa thuận với tác giả; bản 2.0 tìm được không xác minh được nguồn (log-khoa.md, đăng ký bổ sung 02/12) | — | — | — |
 
 Mã băm đầy đủ của mọi file nằm trong `prepared/<bộ>/report.json` (trường `source_sha256`) sau khi chạy

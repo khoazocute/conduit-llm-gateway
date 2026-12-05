@@ -6,3 +6,5 @@ psycopg[binary]
 pgvector
 pyarrow
 tiktoken
+httpx
+neo4j

@@ -298,6 +298,60 @@ Nguồn số liệu: `experiments/rag/results/task77b-before-20261205-122508/` v
 2. ai-service chạy với `LITELLM_BASE_URL` mặc định mới (`127.0.0.1`), nên không còn chờ 21 giây mỗi lượt như ở lần 1.
 3. Dùng `python` hệ thống (chỉ thư viện chuẩn) thay vì `.venv` của Khoa để chạy `run_task77.py`.
 
+## 05/12/2026: bản đăng ký trước TASK-82 (vector, graph, lai: loại câu hỏi nào dùng cái nào)
+
+**Khóa khi commit, trước khi gọi API có phí.** Sau khi thấy kết quả không đổi bộ dữ liệu, cỡ mẫu, tham số, chỉ số, luật hay cách đọc; kết quả báo đúng như ra, kể cả khi giả thuyết sai. Lệch so với bản đăng ký (nếu buộc phải) thì ghi rõ lệch gì, vì sao, **trước** khi chạy phần bị ảnh hưởng. Script (`experiments/rag/eval_hotpot.py`) được commit cùng bản đăng ký, đã kiểm logic bằng chế độ `fake` (0 USD) và `count`.
+
+**Vì sao làm.** TASK-81 (20 câu Qasper) không chốt được vector hay graph: khoảng tin cậy chứa 0. Hai lý do giải thích được: (1) Qasper chỉ có câu hỏi cần **một** đoạn, không phải kiểu câu hỏi graph được thiết kế để làm tốt (câu hỏi cần ghép thông tin từ nhiều đoạn); (2) xếp hạng graph bản 1 chỉ có 3 mức điểm và khớp chuỗi con ("data" khớp "dataset") nên nhiều đoạn hòa điểm. TASK-82 trả lời: **với loại câu hỏi nào thì nên chọn kho vector, graph, hay kết hợp**, để viết hướng dẫn cho creator có số đo đi kèm.
+
+**Dữ liệu và cỡ mẫu**
+- HotpotQA (Yang và cộng sự, EMNLP 2018), tập dev, cấu hình `distractor` (7.405 câu: 5.918 `bridge`, 1.487 `comparison`), bản parquet của `hotpotqa/hotpot_qa` trên Hugging Face (máy chủ chính thức curtis.ml.cmu.edu không phân giải được từ máy Hùng ngày 05/12). **SHA-256: `c20b638ca82b21d04fe12e14ff417ad05153d4d215a65de54497fca4e972f7c6`**. Giấy phép CC BY-SA 4.0.
+- **200 câu: 100 `bridge` (cần ghép qua thực thể trung gian) + 100 `comparison` (so sánh hai thực thể)**, bốc ngẫu nhiên bằng `random.Random(42)` từ các câu có đúng 2 đoạn vàng khác tiêu đề (sắp theo `id` trước khi bốc).
+- Mỗi câu lấy **2 đoạn vàng** (supporting facts) và **2 đoạn gây nhiễu** (bốc seed 42 trong 8 đoạn còn lại của chính câu đó). Gộp mọi đoạn vào **một agent**, bỏ trùng theo tiêu đề: **798 đoạn văn, 417.411 ký tự, 859 đoạn sau khi cắt**. Mỗi đoạn văn là một tài liệu `<tiêu đề>\n\n<nội dung>` đã qua `chunking.normalize`, cắt `fixed` 1.000 ký tự, overlap 0 (mặc định Conduit theo TASK-76). Mọi câu hỏi tìm trên **toàn bộ** 859 đoạn (không giới hạn trong 4 đoạn của câu đó).
+- **Đoạn liên quan** = đoạn cắt thuộc tài liệu có tiêu đề là đoạn vàng của câu hỏi.
+
+**Bốn phương án (cùng đoạn cắt)**
+1. **vector:** `text-embedding-3-small` qua LiteLLM, cosine, quét toàn bộ 859 đoạn.
+2. **graph_v1:** Neo4j, xếp hạng bản 1 của TASK-78/81 (+2 cho đoạn nhắc thực thể khớp theo chuỗi con, +1 cho thực thể lân cận một bước; hòa điểm xếp theo tên file rồi số đoạn).
+3. **graph_v2:** cùng đồ thị, xếp hạng bản 2 (commit `7d5c3c3`): khớp **nguyên từ** (khóa thực thể phải xuất hiện nguyên cụm trong câu hỏi, hoặc một từ khóa của câu hỏi trùng đúng một từ của khóa); điểm đoạn = tổng `idf(e) = ln(1 + N/df(e))` của các thực thể khớp mà đoạn nhắc, cộng `0,5 x idf` cho mỗi thực thể khớp có quan hệ một bước tới thực thể mà đoạn nhắc; hòa điểm: nhiều thực thể khớp hơn trước, rồi (tên file, số đoạn). **Tham số (0,5 và công thức idf) chốt trước khi xem bất kỳ kết quả nào trên HotpotQA; không tinh chỉnh trên Qasper hay HotpotQA.**
+4. **hybrid_rrf:** lai vector và graph_v2 bằng **RRF chuẩn** (Cormack, Clarke, Buettcher, SIGIR 2009): điểm = tổng `1/(60 + hạng)` trên các danh sách chứa đoạn đó (hạng tính từ 1); mỗi danh sách lấy 20 đoạn đầu; hòa điểm: đoạn đứng trước trong danh sách vector. (Khác bản RRF của Coze Studio, lấy điểm lớn nhất thay vì cộng.)
+
+Cả ba phương án graph gọi `POST /graph/ingest` (một lần nạp, `gpt-4o-mini`, nhiệt độ 0) và `POST /graph/query` (`top_k` = 20, không gọi LLM) của ai-service; đồ thị nạp **một lần**, hai bản xếp hạng truy vấn cùng đồ thị đó. Ánh xạ `(tên file, số đoạn)` về tài liệu.
+
+**Chỉ số (tính từng câu rồi lấy trung bình; đánh giá trên 10 đoạn đầu)**
+- **Chính: Recall-all@5** = 1 nếu **cả 2** đoạn vàng đều có ít nhất một đoạn cắt trong 5 đoạn đầu, ngược lại 0. Đây là thước đo đúng cho câu hỏi cần ghép hai đoạn.
+- Phụ: Recall-all@10; Recall-any@5 (ít nhất một đoạn vàng trong 5 đầu, đại diện câu hỏi một đoạn); coverage@5 (tỷ lệ đoạn vàng tìm thấy trong 5 đầu: 0, 0,5 hoặc 1); MRR@10 (nghịch đảo hạng của đoạn vàng đầu tiên); tỷ lệ câu graph trả rỗng; độ trễ `/graph/query` (trung bình, p95; vector và lai không đo vì vector tính trong script, không qua pgvector).
+- Chi phí nạp (USD) và thời gian nạp của vector và graph; số thực thể, quan hệ, đoạn trích lỗi (`failed_chunks`, ghi cả khi bằng 0).
+- Báo **tổng thể và theo từng loại** (`bridge`, `comparison`).
+
+**Phân tích:** chênh lệch Recall-all@5 (và @10, any@5) giữa các cặp: graph_v1 trừ vector; graph_v2 trừ vector; hybrid_rrf trừ vector; graph_v2 trừ graph_v1, bằng **bootstrap ghép cặp theo câu hỏi** (10.000 lần, seed 42), khoảng tin cậy 95%, cho tổng thể và cho từng loại. Kèm số câu mỗi bên hơn riêng.
+
+**Luật dùng cho hướng dẫn creator (chốt trước)**
+- Cho mỗi loại câu hỏi và mỗi phương án không phải vector: nếu **cận dưới** khoảng tin cậy của (phương án trừ vector) trên Recall-all@5 **> 0** thì ghi "**khuyến nghị cho loại câu hỏi này**"; nếu **cận trên < 0** thì ghi "**vector tốt hơn rõ ràng**"; còn lại ghi "**chưa phân biệt được**" (không chọn người thắng).
+- Chi phí nạp và thời gian nạp của graph so với vector luôn được báo kèm, bất kể kết quả chất lượng.
+- Phương án lai hiện **chưa là lựa chọn của sản phẩm**: dù thắng, chỉ ghi vào hướng phát triển, không tự thêm vào form trong đợt này.
+- Nếu graph_v2 không "khuyến nghị" ở loại nào: hướng dẫn ghi "mặc định vector; graph chỉ nên chọn khi cần xem quan hệ giữa các thực thể, chấp nhận chi phí nạp gấp X lần". Con số X lấy từ kết quả thật.
+
+**Giả thuyết (ghi để kiểm, không đổi luật)**
+- H1: graph_v2 hơn graph_v1 ở Recall-all@5 tổng thể (cận dưới khoảng tin cậy > 0).
+- H2: ở loại `bridge`, graph_v2 không kém vector (cận dưới > -0,05 hoặc cao hơn).
+- H3: hybrid_rrf hơn vector ở Recall-all@5 tổng thể (cận dưới > 0).
+- H4: chi phí nạp graph gấp trên 20 lần vector (như TASK-81).
+
+**Chi phí (D1) - Hùng duyệt 05/12, trần cứng 0,40 USD**
+- Kiểm bằng `--embed count` (tiktoken, miễn phí) ngày 05/12: vector 101.313 token embedding, khoảng 0,0020 USD; graph 859 lượt `gpt-4o-mini`, khoảng 209.180 token vào và 403.730 token ra (470 token ra mỗi đoạn, quan sát ở TASK-81, thận trọng), khoảng 0,2736 USD. **Tổng ước tính 0,2756 USD, trong trần.**
+- Chỉ dùng `text-embedding-3-small` và `gpt-4o-mini`. Nạp song song 6 tài liệu; lỗi giữa chừng chỉ nạp lại tài liệu lỗi (script dừng và báo); vượt trần thì dừng trước khi truy hồi.
+- **Luật giảm chi phí (chốt trước):** nếu số thật khi nạp cho thấy sẽ vượt 0,40 USD thì dừng và báo Hùng; không tự giảm cỡ mẫu giữa chừng.
+
+**Hạn chế đã biết (ghi vào báo cáo)**
+- HotpotQA là tiếng Anh, văn bản Wikipedia ngắn (mỗi đoạn văn thường một đoạn cắt), không phải tài liệu dài của creator; kết quả không suy ra trực tiếp cho tiếng Việt.
+- Một mô hình trích thực thể (`gpt-4o-mini`), một lần chạy; 100 câu mỗi loại.
+- Graph so khớp thực thể bằng từ khóa, chưa bỏ dấu, chưa chuẩn hóa tên thực thể (đồng nghĩa, viết tắt).
+- Mỗi câu hỏi tìm trên 859 đoạn trong một agent (mô phỏng một agent lớn), không phải toàn bộ Wikipedia.
+- Recall đo "tìm được đoạn vàng", chưa phải "LLM trả lời đúng hơn".
+
+**Đầu ra:** `experiments/rag/results/hotpot-vg-real-<thời điểm>/` (`summary.csv`, `per_question.csv`, `paired.json`, `run_info.json`). Số liệu thô là nguồn duy nhất.
+
 ## Review - Khoa (05/12/2026)
 
 Đã pull đến `f286785` (nhánh `dangkhoa` chứa đủ commit của `lhung`). Chạy lại trên máy Khoa:
