@@ -109,7 +109,7 @@ def _ai(path, *, token, data=None, files=None, json_body=None, timeout=900):
         return json.loads(resp.read())
 
 
-def ingest_graph(docs, agent_id, token, workers=4):
+def ingest_graph(docs, agent_id, token, workers=4, accept_failed=False):
     """Nạp từng bài. Mỗi bài thử tối đa 2 lần; lỗi lần 2 -> dừng ngay (giữ phần đã nạp, xem log)."""
     stats = {}
 
@@ -139,7 +139,7 @@ def ingest_graph(docs, agent_id, token, workers=4):
                 print(f"  [graph] {doc_id}: {r['chunks']} đoạn, {r['entities']} thực thể, {r['relations']} quan hệ, "
                       f"{r['prompt_tokens']}+{r['completion_tokens']} token, {r['seconds']}s")
     failed = [d for d, r in stats.items() if "error" in r]
-    if failed:
+    if failed and not accept_failed:
         sys.exit(f"Nạp graph lỗi ở {len(failed)} bài: {failed}. Dừng; chạy lại chỉ cần nạp lại các bài lỗi.")
     return stats
 

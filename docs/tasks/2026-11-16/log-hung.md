@@ -352,6 +352,12 @@ Cả ba phương án graph gọi `POST /graph/ingest` (một lần nạp, `gpt-4
 
 **Đầu ra:** `experiments/rag/results/hotpot-vg-real-<thời điểm>/` (`summary.csv`, `per_question.csv`, `paired.json`, `run_info.json`). Số liệu thô là nguồn duy nhất.
 
+## 05/12/2026: TASK-82, sai lệch khi chạy thật (ghi TRƯỚC khi truy hồi)
+
+Lần nạp graph đầu (6 luồng) và lần nạp lại bài lỗi (3 luồng) đều dừng vì ai-service trả 502 ở **27/798 bài (3,4%)**, 767 bài đã nạp. Nguyên nhân (log ai-service): `gpt-4o-mini` trả "Extraction is not valid JSON" cho các bài chỉ có **một** đoạn; với bài nhiều đoạn, ai-service lưu đoạn lỗi không có thực thể, còn với bài một đoạn thì xóa bài và trả 502 (`failed_chunks == len(chunks)`). Lỗi không tạm thời, thử lại không cứu được (lần thử lại cứu 4/31 bài).
+
+**Lệch so với bản đăng ký:** bản đăng ký nói "lỗi giữa chừng chỉ nạp lại tài liệu lỗi"; ở đây nạp lại đã thử và vẫn lỗi, nên **chấp nhận 27 bài không có trong đồ thị** (tương đương hành vi sản phẩm với đoạn trích lỗi: đoạn không có thực thể thì không bao giờ được graph tìm ra). Vector vẫn có đủ 798 bài. Không đổi cỡ mẫu, câu hỏi, tham số, chỉ số hay luật. Script thêm cờ `--accept-failed` (cho phép chạy tiếp, ghi id các bài lỗi vào `run_info.json`). Kết quả báo kèm: số bài lỗi, và **phân tích độ nhạy** (chỉ tính câu mà cả 2 bài vàng đều đã nạp vào graph) ghi rõ là phân tích phụ làm sau, không dùng để áp luật. Áp luật hướng dẫn creator dùng số **đầy đủ 200 câu** như đã đăng ký (graph bị phạt vì lỗi trích là đúng với sản phẩm thật). Chi phí tới nay khoảng 0,25 USD (chưa tính token của các lượt trích lỗi, nhỏ); trần 0,40 USD.
+
 ## Review - Khoa (05/12/2026)
 
 Đã pull đến `f286785` (nhánh `dangkhoa` chứa đủ commit của `lhung`). Chạy lại trên máy Khoa:

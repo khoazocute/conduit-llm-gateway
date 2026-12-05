@@ -235,6 +235,9 @@ def main():
     ap.add_argument("--cache", default=str(HERE / "cache" / "embeddings.sqlite"))
     ap.add_argument("--workers", type=int, default=6, help="số tài liệu nạp graph song song (real)")
     ap.add_argument("--n-per-type", type=int, default=N_PER_TYPE, help="chỉ dùng khi áp luật giảm chi phí đã đăng ký")
+    ap.add_argument("--resume-agent", help="tiếp tục lần nạp bị dừng vì lỗi: dùng lại agent này, chỉ nạp các bài chưa có")
+    ap.add_argument("--prior-log", help="log của lần nạp trước (cùng với --resume-agent) để cộng token đã tiêu")
+    ap.add_argument("--accept-failed", action="store_true", help="chạy tiếp khi vài bài không trích được thực thể (ghi vào run_info)")
     ap.add_argument("--keep-graph", action="store_true", help="không xóa đồ thị của lần chạy khỏi Neo4j")
     args = ap.parse_args()
 
@@ -265,7 +268,7 @@ def main():
     ranked = {"vector": rank_vector(embedder, questions, chunks)}
     vec_seconds = round(time.perf_counter() - t0, 1)
 
-    agent_id = str(uuid.uuid4())
+    agent_id = args.resume_agent or str(uuid.uuid4())
     token = os.environ.get("AI_SERVICE_TOKEN", "dev-only-ai-service-token")
     graph_stats, graph_seconds, lat = {}, 0.0, {}
     if args.embed == "fake":
@@ -274,9 +277,24 @@ def main():
     else:
         print(f"\nNạp graph (agent {agent_id}) ...")
         t0 = time.perf_counter()
-        graph_stats = evg.ingest_graph(docs, agent_id, token, workers=args.workers)
+        graph_stats = {}
+        todo = docs
+        if args.resume_agent:
+            # Bài lỗi 502 đã được ai-service dọn (không để lại dữ liệu); bài xong thì đọc lại thống kê từ log lần trước.
+            import re
+            pat = re.compile(r"\[graph\] (\S+): (\d+) đoạn, (\d+) thực thể, (\d+) quan hệ, (\d+)\+(\d+) token, ([\d.]+)s")
+            for line in open(args.prior_log, encoding="utf-8", errors="replace"):
+                m = pat.search(line)
+                if m and m.group(1) in docs:
+                    graph_stats[m.group(1)] = {"chunks": int(m.group(2)), "entities": int(m.group(3)),
+                                               "relations": int(m.group(4)), "prompt_tokens": int(m.group(5)),
+                                               "completion_tokens": int(m.group(6)), "seconds": float(m.group(7)),
+                                               "failed_chunks": 0}
+            todo = {d: t for d, t in docs.items() if d not in graph_stats}
+            print(f"Tiếp tục: {len(graph_stats)} bài đã nạp (từ log), nạp lại {len(todo)} bài lỗi")
+        graph_stats.update(evg.ingest_graph(todo, agent_id, token, workers=args.workers, accept_failed=args.accept_failed))
         graph_seconds = round(time.perf_counter() - t0, 1)
-        g_cost = sum(s["prompt_tokens"] * evg.PRICE_IN + s["completion_tokens"] * evg.PRICE_OUT
+        g_cost = sum(s.get("prompt_tokens", 0) * evg.PRICE_IN + s.get("completion_tokens", 0) * evg.PRICE_OUT
                      for s in graph_stats.values())
         print(f"Nạp graph xong: ${g_cost:.4f}, {graph_seconds}s")
         if g_cost > COST_CAP_USD:
@@ -312,6 +330,7 @@ def main():
             "vector_seconds": vec_seconds, "graph_ingest_seconds": graph_seconds,
             "graph_entities": sum(s.get("entities", 0) for s in graph_stats.values()),
             "graph_relations": sum(s.get("relations", 0) for s in graph_stats.values()),
+            "graph_failed_docs": sorted(d for d, s in graph_stats.items() if "error" in s),
             "graph_failed_chunks": sum(s.get("failed_chunks", 0) for s in graph_stats.values()),
             "graph_query_seconds": {k: {"mean": round(float(np.mean(v)), 4),
                                         "p95": round(float(np.percentile(v, 95)), 4)} for k, v in lat.items()},
