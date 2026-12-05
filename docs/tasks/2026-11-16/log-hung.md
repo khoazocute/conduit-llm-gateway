@@ -184,7 +184,7 @@ Nguồn số liệu: `experiments/rag/results/vector-graph-real-20261204-180943/
 |---|---|---|
 | Chi phí | 0,0018 USD (90.113 token embedding) | 0,1489 USD (152.159 token vào, 210.070 token ra, 444 lượt `gpt-4o-mini`) |
 | Thời gian | 9 giây | 830,6 giây (16 bài, 4 bài song song) |
-| Kết quả nạp | 444 vector | 4.773 thực thể, 2.884 quan hệ |
+| Kết quả nạp | 444 vector | 4.773 thực thể, 2.884 quan hệ; **3/444 đoạn (0,7%) trích thực thể lỗi** (bài 1906.04236, 1912.10162, 1905.07562, mỗi bài 1 đoạn: `failed_chunks` trong `run_info.json`), vẫn được lưu nhưng không có thực thể |
 
 Tổng 0,1507 USD, dưới trần 0,25 USD đã duyệt.
 
