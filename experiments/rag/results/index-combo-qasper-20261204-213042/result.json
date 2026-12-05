@@ -1,0 +1,27 @@
+{
+  "timestamp": "20261204-213042",
+  "dataset": "qasper",
+  "questions": 200,
+  "chunking": [
+    "fixed",
+    {
+      "size": 1000,
+      "overlap": 0
+    }
+  ],
+  "index": {
+    "type": "hnsw",
+    "m": 16,
+    "ef_construction": 64,
+    "ef_search": 40,
+    "iterative_scan": "relaxed_order"
+  },
+  "rows": 46342,
+  "rows_per_agent_median": 228,
+  "planner_used_hnsw": "0/200",
+  "recall@5_exact": 0.343,
+  "recall@5_hnsw": 0.343,
+  "recall@5_diff": 0.0,
+  "questions_with_different_recall@5": 0,
+  "note": "Recall@5 exact khớp TASK-76 (fixed, Qasper) nếu cùng dữ liệu và cùng pool"
+}

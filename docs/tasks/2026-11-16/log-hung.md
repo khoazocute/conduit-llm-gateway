@@ -200,4 +200,37 @@ Tổng 0,1507 USD, dưới trần 0,25 USD đã duyệt.
 
 **Hướng cải thiện (chưa làm, ghi vào hướng phát triển):** xếp hạng đoạn trong graph bằng embedding (kết hợp vector với graph), thêm trọng số cho thực thể hiếm (IDF), chuẩn hóa tên thực thể.
 
-## Review - Khoa (chưa)
+## Review - Khoa (05/12/2026)
+
+Đã pull đến `f286785` (nhánh `dangkhoa` chứa đủ commit của `lhung`). Chạy lại trên máy Khoa:
+- Java **151/151** pass (150 cũ + 1 test của Khoa cho TASK-77).
+- ai-service **137/137** pass, **không bỏ qua test nào**: 6 test Neo4j thật đã chạy (Khoa bật `conduit-neo4j` 5.26.0 từ `docker-compose.yml`).
+- `scripts/e2e_test.sh` **87/87** pass.
+- Frontend: `tsc --noEmit` sạch, `npm run lint` sạch. **Chưa** bấm thử form trên trình duyệt.
+
+**TASK-78 (đường graph) - đạt.**
+- Cách ly tenant đúng như mô tả: mọi `MATCH` trên `Chunk`/`Entity` (kể cả nút lân cận) đều lọc `agent_id`; id của `Chunk` gồm `agent_id` nên `kb_id` trùng không ghi đè đoạn của agent khác; test Neo4j thật kiểm cả hai.
+- Lỗi Neo4j hay ai-service → `GraphRetrievalService` trả rỗng, chat vẫn chạy không ngữ cảnh. Hợp lý.
+- **Phát hiện 1 (ủng hộ giả thuyết của Hùng về Recall@1 = 0):** điểm xếp hạng chỉ có 3 mức.
+  - Truy vấn trực tiếp `RETURN DISTINCT c.id` nên một đoạn khớp 1 thực thể hay 5 thực thể đều được đúng +2; lân cận cũng chỉ +1 một lần. Điểm chỉ là 1, 2 hoặc 3.
+  - Thêm vào đó, so khớp hạt giống `e.key CONTAINS t` là so chuỗi con: "data" khớp "dataset", "metadata"; từ chung như "model", "results" khớp rất nhiều thực thể. Nhiều đoạn cùng 2 điểm, rồi xếp theo tên file và số đoạn, tức tùy ý.
+  - Gợi ý cho "hướng cải thiện" (không cần làm bây giờ): cộng điểm theo **số** thực thể khớp, thay vì `DISTINCT`. Rẻ, không gọi LLM, làm trước IDF hay embedding.
+- **Phát hiện 2 (thiết kế, ghi vào báo cáo):** nạp graph tốn 1 lượt `gpt-4o-mini` mỗi đoạn. Theo TASK-81 khoảng $0,00034 mỗi đoạn, tức file chạm giới hạn 100 đoạn tốn khoảng $0,034. Nền tảng chịu, không trừ credit của creator (giống embedding nhưng đắt hơn ~83 lần). Nên nêu trong báo cáo hoặc cân nhắc giới hạn.
+- Thiếu đã biết (Hùng tự ghi, đồng ý): xóa tài liệu chưa xóa đồ thị; chưa so khớp tiếng Việt không dấu; mới thử trên tài liệu 4 đoạn.
+
+**TASK-79 (cấu hình RAG trên giao diện) - đạt, có 1 chỗ phải sửa.**
+- ABAC đúng: chỉ chủ agent hoặc admin, ở mọi trạng thái agent; kiểm `kb_type`, phương pháp, tham số lạ, `top_k`, bước trùng, `build_context` cần `retrieve`. `e2e_test.sh` có 17 kiểm cấu hình RAG, pass.
+- **Phải sửa:** `index_method` hiển thị trên form creator lấy từ `app.rag.index-method`, mặc định `none` (`AgentRagConfigService`). Từ V5 (TASK-75, Khoa) cột `kb_chunks.embedding` đã có HNSW, nên form đang hiển thị **sai** ("none"). Sửa: thêm `app.rag.index-method: hnsw` vào `application.yml`. Khoa làm vì gắn với V5, trừ khi Hùng muốn tự làm.
+- Nhỏ: `overlap` chỉ được so với `chunk_size` khi request có `chunk_size`. Gửi `overlap` = 600 mà không có `chunk_size` thì backend nhận, ai-service (mặc định size 1.000) từ chối lúc nạp → tài liệu `failed`. Có thể so với mặc định 1.000 khi thiếu `chunk_size`.
+
+**TASK-80 (pipeline tuyến tính) - đạt.**
+- 4 bước theo thứ tự cố định, bật/tắt đúng; tắt `call_llm` thì không gọi nhà cung cấp, credit 0, chỉ trả nguồn (không lộ nội dung tài liệu); `analyze_query` lỗi thì dùng câu gốc. Có test (`RagPipelineTest`, `ChatServiceTest`).
+- Lưu ý: bản sửa TASK-77 (a) của Khoa (`55e3302`) sửa đúng chỗ `ChatService` ghép kết quả `RagPipeline` (thêm câu chặn vào lượt `system` khi có ngữ cảnh). Không đổi hành vi pipeline; nếu quyết bỏ (a) thì gỡ lại chỗ đó.
+
+**TASK-81 (vector so với graph) - đạt.**
+- Quy trình: bản đăng ký `1f5d7bd` lúc 17:52:57, script `445da38` lúc 17:55:04; theo thư mục kết quả (18:09:43) trừ 830 giây nạp graph thì lần chạy bắt đầu khoảng 17:55-17:56. Khớp với điều Hùng tự ghi ("commit sau khi bắt đầu chạy, nội dung không đổi"). Script chỉ có đúng 1 commit.
+- Khoa tính lại từ `per_question.csv` và `run_info.json`: **mọi số trong bảng khớp** (Recall@1/3/5/10, MRR@10, nDCG@10, Recall@5.000 ký tự, 7/2/0/11 câu). Chi phí khớp giá niêm yết: graph 152.159 × 0,15 + 210.070 × 0,60 (USD/1M token) = 0,1489; vector 90.113 × 0,02 = 0,0018. Khoảng tin cậy Recall@5 Khoa tính lại [−0,04; +0,49] (Hùng ghi +0,50, khác nhau do cách lấy mẫu lại), vẫn chứa 0. Recall@10 [0,00; +0,55]: cận dưới đúng bằng 0, "nằm sát 0" là cách đọc đúng.
+- Cách đọc đúng bản đăng ký: không chọn bên thắng, G2 "cùng chiều nhưng chưa kết luận được".
+- **Bổ sung vào log/báo cáo:** `run_info.json` ghi **3/444 đoạn trích thực thể bị lỗi** (`failed_chunks`; mỗi bài 1906.04236, 1912.10162, 1905.07562 một đoạn). Mấy đoạn này vẫn nằm trong đồ thị nhưng không có thực thể. Nhỏ nhưng nên ghi cạnh dòng "444 lượt".
+
+**Việc tiếp:** (1) Khoa thêm `app.rag.index-method: hnsw` (chờ Hùng gật); (2) Hùng thêm dòng 3/444 đoạn lỗi vào kết quả TASK-81; (3) phát hiện 1 và 2 của TASK-78 vào "hướng cải thiện" hoặc "hạn chế" trong báo cáo.
