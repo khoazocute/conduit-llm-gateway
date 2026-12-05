@@ -83,6 +83,17 @@ public class RagPipeline {
         return new Result(context, callLlm, chunks);
     }
 
+    /**
+     * Thử truy hồi cho creator (không LLM, không build_context): chỉ chạy bước retrieve theo kb_type của cấu hình
+     * (null = vector như agent chưa có cấu hình). topKOverride null = top_k của cấu hình (hoặc app.rag.top-k).
+     */
+    public List<RetrievedChunk> retrieveOnly(UUID agentId, RagConfig config, String question, Integer topKOverride) {
+        Integer topK = topKOverride != null ? topKOverride : config != null ? config.topK() : null;
+        return config != null && config.kbType() == KbType.graph
+                ? graphRetrieval.retrieve(agentId, question, topK)
+                : vectorRetrieval.retrieve(agentId, question, topK);
+    }
+
     private String analyzeQuery(String question) {
         try {
             QueryRewrite rewrite = aiServiceClient.analyzeQuery(question);

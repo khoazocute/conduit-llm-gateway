@@ -185,6 +185,33 @@
           }
         }
       },
+      "RetrievalTestRequest": {
+        "type": "object",
+        "required": ["question"],
+        "properties": {
+          "question": { "type": "string", "maxLength": 500 },
+          "top_k": { "type": "integer", "minimum": 1, "maximum": 20, "description": "Bo trong = dung top_k cua agent" }
+        }
+      },
+      "RetrievalTestResponse": {
+        "type": "object",
+        "properties": {
+          "kb_type": { "type": "string", "enum": ["vector", "graph"] },
+          "top_k": { "type": "integer", "nullable": true },
+          "hits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "source_file": { "type": "string" },
+                "chunk_index": { "type": "integer" },
+                "distance": { "type": "number", "description": "Cang nho cang gan" },
+                "text": { "type": "string" }
+              }
+            }
+          }
+        }
+      },
       "RagConfigRequest": {
         "type": "object",
         "description": "TASK-79. Khong co truong index: index pgvector la cau hinh cap he thong. pipeline thieu buoc nao thi dien mac dinh.",
@@ -664,6 +691,22 @@
         "parameters": [{ "name": "agentId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
         "responses": {
           "204": { "description": "No Content" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/agents/{agentId}/rag-config/retrieval-test": {
+      "post": {
+        "tags": ["Agents"],
+        "summary": "Thu truy hoi (Dify-style): cau hoi -> cac doan duoc lay theo cau hinh RAG cua agent. Khong goi LLM, khong tru credit - chu agent hoac admin",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "agentId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RetrievalTestRequest" } } } },
+        "responses": {
+          "200": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RetrievalTestResponse" } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "403": { "$ref": "#/components/responses/Forbidden" },
           "404": { "$ref": "#/components/responses/NotFound" }

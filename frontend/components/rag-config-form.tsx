@@ -121,6 +121,7 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
   const enabled = loaded?.rag_config != null;
 
   return (
+    <>
     <form onSubmit={handleSave} className="card stack-md" style={{ marginTop: 24, maxWidth: 760 }}>
       <div className="row">
         <span className="mono faint">03</span>
@@ -147,6 +148,11 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
               {t === "vector" ? "Vector DB (pgvector)" : "Graph DB (Neo4j)"}
             </button>
           ))}
+        </div>
+        <div className="faint" style={{ fontSize: "var(--t-1)", marginTop: 6 }}>
+          Vector is the default: cheap to upload and it matches meaning. Graph costs far more to upload (one LLM call per
+          chunk) and matches by entity names in the question. Use the retrieval test below to compare on your own
+          documents.
         </div>
         {kbType === "graph" && (
           <div className="mono" style={{ fontSize: "var(--t-1)", marginTop: 6, color: "var(--warn)" }}>
@@ -231,6 +237,102 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
           </button>
         )}
       </div>
+    </form>
+    {enabled && <RetrievalTest agentId={agentId} token={token} defaultTopK={topK} />}
+    </>
+  );
+}
+
+interface RetrievalHit {
+  source_file: string;
+  chunk_index: number;
+  distance: number;
+  text: string;
+}
+
+interface RetrievalTestResult {
+  kb_type: KbType;
+  top_k: number;
+  hits: RetrievalHit[];
+}
+
+/**
+ * Retrieval test (idea from Dify): shows which chunks the saved config retrieves for a question.
+ * No LLM call and no credit charged (one embedding call for vector agents), so creators can tune
+ * chunking / top-k / kb type before chatting.
+ */
+function RetrievalTest({ agentId, token, defaultTopK }: { agentId: string; token: string | null; defaultTopK: string }) {
+  const [question, setQuestion] = useState("");
+  const [running, setRunning] = useState(false);
+  const [result, setResult] = useState<RetrievalTestResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleRun(e: React.FormEvent) {
+    e.preventDefault();
+    setRunning(true);
+    setError(null);
+    try {
+      const res = await apiFetch<RetrievalTestResult>(`/agents/${agentId}/rag-config/retrieval-test`, {
+        method: "POST",
+        token,
+        body: { question, top_k: Number(defaultTopK) || undefined },
+      });
+      setResult(res);
+    } catch (err) {
+      setResult(null);
+      setError(err instanceof ApiClientError ? err.apiError.message : "Retrieval test failed.");
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  return (
+    <form onSubmit={handleRun} className="card stack-md" style={{ marginTop: 16, maxWidth: 760 }}>
+      <div className="row">
+        <span className="mono faint">04</span>
+        <span style={{ fontWeight: 500 }}>Retrieval test</span>
+      </div>
+      <p className="faint" style={{ fontSize: "var(--t-2)", margin: 0 }}>
+        Runs only the retrieve step with the <b>saved</b> config (save first if you changed it). No LLM call and no
+        credit charged. Lower distance = closer to the question.
+      </p>
+      <div className="row">
+        <input
+          className="input"
+          style={{ flex: 1 }}
+          maxLength={500}
+          placeholder="Type a question your users might ask"
+          value={question}
+          onChange={(e) => setQuestion(e.target.value)}
+          required
+        />
+        <button type="submit" className="btn" disabled={running || question.trim() === ""}>
+          {running ? "Searching..." : "Test"}
+        </button>
+      </div>
+      {error && <p style={{ margin: 0, color: "var(--danger)" }}>{error}</p>}
+      {result && (
+        <div className="stack-sm">
+          <div className="faint mono" style={{ fontSize: "var(--t-1)" }}>
+            {result.kb_type} - top {result.top_k} - {result.hits.length} chunk(s)
+          </div>
+          {result.hits.length === 0 && <p className="faint" style={{ margin: 0 }}>No chunk found.</p>}
+          {result.hits.map((h, i) => (
+            <div key={`${h.source_file}-${h.chunk_index}-${i}`} className="card">
+              <div className="row mono faint" style={{ fontSize: "var(--t-1)" }}>
+                <span>
+                  #{i + 1} {h.source_file} / chunk {h.chunk_index}
+                </span>
+                <span className="spacer" />
+                <span>distance {h.distance.toFixed(3)}</span>
+              </div>
+              <p style={{ margin: "6px 0 0", whiteSpace: "pre-wrap", fontSize: "var(--t-2)" }}>
+                {h.text.length > 400 ? `${h.text.slice(0, 400)}...` : h.text}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
     </form>
   );
 }

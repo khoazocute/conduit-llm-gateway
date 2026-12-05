@@ -306,6 +306,21 @@ check "RAG: kb_type sai -> 400" "400" "$CODE" "$BODY"
 RESP=$(http PUT "$RAG_URL" '{"kb_type":"vector","chunking":{"method":"magic"}}' -H "Authorization: Bearer $CREATOR_ACCESS")
 split_body_code "$RESP"
 check "RAG: chunking.method sai -> 400" "400" "$CODE" "$BODY"
+
+# Thu truy hoi (khong goi LLM, khong tru credit): chi kiem ABAC/validation de khong ton embedding that
+RT_URL="$RAG_URL/retrieval-test"
+RESP=$(http POST "$RT_URL" '{"question":"hoc phi"}' -H "Authorization: Bearer $SELF_CREATOR_ACCESS")
+split_body_code "$RESP"
+check "RAG: creator khac thu truy hoi (ABAC) -> 403" "403" "$CODE" "$BODY"
+RESP=$(http POST "$RT_URL" '{"question":"hoc phi"}' -H "Authorization: Bearer $BUYER_ACCESS")
+split_body_code "$RESP"
+check "RAG: nguoi mua thu truy hoi -> 403" "403" "$CODE" "$BODY"
+RESP=$(http POST "$RT_URL" '{"question":"hoc phi"}')
+split_body_code "$RESP"
+check "RAG: an danh thu truy hoi -> 401" "401" "$CODE" "$BODY"
+RESP=$(http POST "$RT_URL" '{"question":""}' -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+check "RAG: thu truy hoi cau hoi rong -> 400" "400" "$CODE" "$BODY"
 RESP=$(http PUT "$RAG_URL" '{"kb_type":"vector"}' -H "Authorization: Bearer $CREATOR_ACCESS")
 split_body_code "$RESP"
 check "RAG: thieu chunking -> 400" "400" "$CODE" "$BODY"
