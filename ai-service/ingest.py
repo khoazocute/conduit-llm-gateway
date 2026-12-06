@@ -31,6 +31,13 @@ class EmbeddingError(RuntimeError):
 
 
 def extract_text(filename: str, data: bytes) -> str:
+    # PostgreSQL không lưu được ký tự NUL trong cột text ("invalid byte sequence for encoding UTF8: 0x00"),
+    # mà pypdf có thể trả NUL với một số PDF (gặp thật 06/12 với PDF tiếng Việt): backend ghi kb_chunks lỗi
+    # và file bị đánh dấu failed. Bỏ NUL ngay ở bước đọc để mọi đường nạp (vector, graph, hybrid) đều sạch.
+    return _read_text(filename, data).replace("\x00", "")
+
+
+def _read_text(filename: str, data: bytes) -> str:
     name = (filename or "").lower()
     if name.endswith(".txt"):
         try:

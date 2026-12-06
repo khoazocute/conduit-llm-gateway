@@ -985,3 +985,33 @@ Phân thắng thua theo luật (tổng token embedding "đủ" của 3 bộ, th�
 - Quy tắc "hợp các đoạn" khác TASK-76; không so con số tuyệt đối với TASK-76.
 - Chiều ảnh hưởng của cỡ đoạn khác nhau giữa Qasper (bài báo dài) và MLQA-vi (đoạn Wikipedia ngắn, không liền nhau), nên
   khuyến nghị cỡ đoạn phụ thuộc loại tài liệu; creator vẫn nên dùng trang **Thử truy hồi**.
+
+## 06/12 (tối): giao diện tải tài liệu lên, sửa lỗi NUL khi nạp PDF (phát hiện khi chạy thử demo)
+
+Chạy thử demo trên trình duyệt thì thấy **frontend chưa có chỗ tải tài liệu lên**: backend đã có
+`POST/GET /agents/{id}/knowledge-base` (TASK-57a) nhưng TASK-74 chỉ yêu cầu "nạp được" và TASK-79 chỉ làm form cấu
+hình, nên giao diện tải lên rơi vào giữa hai task. Đã làm (chỉ frontend, không đổi backend hay API):
+
+| Việc | File |
+|---|---|
+| Khối **04 Documents** trong trang edit agent: chọn file `.pdf`/`.txt` ≤ 5 MB (kiểm cùng luật với backend), tải lên, danh sách file kèm trạng thái `processing`/`ready`/`failed`, tự hỏi lại 3 giây/lần khi còn file đang xử lý. Chỉ hiện khi RAG đã bật (file được cắt theo cấu hình ĐÃ LƯU). Có dòng cảnh báo "chưa xóa được tài liệu, đừng tải cùng file hai lần" (phát hiện 2 trong review V6/V7). Retrieval test đổi số thành 05. | `frontend/components/rag-config-form.tsx` |
+| `apiFetch` nhận body `FormData` (để trình duyệt tự đặt multipart + boundary); kiểu `KnowledgeBaseFile` | `frontend/lib/api/client.ts`, `frontend/lib/api/types.ts` |
+| Dashboard: agent ở `pending`/`published`/`unpublished` có nút **Knowledge base** (trước đây chỉ `draft`/`rejected` có nút Edit nên không vào được phần RAG, dù backend cho đổi RAG ở mọi trạng thái); trang edit ghi rõ phần RAG vẫn chỉnh được | `frontend/app/(app)/dashboard/page.tsx`, `.../agents/[id]/edit/page.tsx` |
+| **Sửa lỗi:** PDF tiếng Việt thật bị `failed` vì `pypdf` trả ký tự NUL, PostgreSQL từ chối khi ghi `kb_chunks` (`invalid byte sequence for encoding "UTF8": 0x00`). `extract_text` bỏ `\x00` ngay sau khi đọc, nên cả vector, graph, hybrid đều sạch. +2 test. | `ai-service/ingest.py`, `ai-service/tests/test_ingest.py` |
+
+Kiểm: ai-service **153/153**; frontend `tsc --noEmit` và `eslint` các file đã sửa sạch. Thử tay trên trình duyệt: tải
+PDF lên được, chuyển `ready` ở 3 agent (vector `recursive`, hybrid `fixed`, hybrid `semantic`); Retrieval test câu "tech dùng trong dự án là gì" ra đúng đoạn công nghệ ở hạng 1.
+Chưa chạy lại test Java và e2e (không đổi backend).
+
+**Quan sát khi chạy thử, chưa sửa (cần Hùng cùng quyết):**
+- **PDF tiếng Việt bị vỡ chữ** khi `pypdf` đọc ("s ử d ụ ng", "C ơ s ở d ữ li ệ u") và lẫn chân trang "Page x of 4". Chunker
+  coi khoảng trắng chen giữa chữ là ranh giới từ nên cắt nát chữ; embedding và so khớp thực thể kém hơn. Hướng sửa: thử
+  PyMuPDF hoặc chuẩn hóa văn bản trên vài PDF thật. Demo tạm dùng `.txt`.
+- **Một lượt chat có RAG có thể tốn hơn 5.000 credit** (5 đoạn × 1.000 ký tự + datamarking, văn bản vỡ chữ tốn token),
+  nên tài khoản 5.000 credit bị "Insufficient credit balance". Luôn lấy đủ top-k, không có ngưỡng lọc theo mức liên quan
+  (cả câu "hello" cũng kéo 5 đoạn).
+- **Lượt bị từ chối vì thiếu credit đã gọi LLM thật nhưng không ghi `usage_logs`** (giao dịch rollback khi trừ credit
+  lỗi); người dùng chỉ thấy toast, không có câu trả lời. CLAUDE.md yêu cầu lượt lỗi vẫn để lại dấu vết chi phí thượng nguồn.
+- **Sản phẩm:** chỉ creator tải tài liệu; người mua không đưa được tài liệu của mình vào, và Marketplace không cho biết
+  agent có kho tri thức hay không (chỉ có phần giới thiệu do creator tự viết). Đề xuất: hiện "trả lời dựa trên N tài
+  liệu của creator, không nhận tài liệu của bạn" trên trang agent; tài liệu riêng của người mua để hướng phát triển.

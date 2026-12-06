@@ -128,9 +128,15 @@ export default function DashboardPage() {
                   </td>
                   <td style={{ textAlign: "right" }}>
                     <div className="row" style={{ justifyContent: "flex-end" }}>
-                      {(agent.status === "draft" || agent.status === "rejected") && (
+                      {agent.status === "draft" || agent.status === "rejected" ? (
                         <Link href={`/dashboard/agents/${agent.id}/edit`} className="btn btn-ghost btn-sm">
                           Edit
+                        </Link>
+                      ) : (
+                        // Agent info is locked outside draft/rejected, but the RAG config and documents
+                        // can be changed in any status (backend AgentRagConfigService), on the same page.
+                        <Link href={`/dashboard/agents/${agent.id}/edit`} className="btn btn-ghost btn-sm">
+                          Knowledge base
                         </Link>
                       )}
                       {(agent.status === "draft" ||

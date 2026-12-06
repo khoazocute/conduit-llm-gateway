@@ -39,7 +39,9 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
   const { method = "GET", token, body, withCredentials, searchParams, extraHeaders } = options;
 
   const headers: Record<string, string> = { ...extraHeaders };
-  if (body !== undefined) {
+  // FormData (file upload): the browser sets multipart Content-Type with the boundary itself.
+  const isForm = typeof FormData !== "undefined" && body instanceof FormData;
+  if (body !== undefined && !isForm) {
     headers["Content-Type"] = "application/json";
   }
   if (token) {
@@ -49,7 +51,7 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
   const res = await fetch(buildUrl(path, searchParams), {
     method,
     headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: isForm ? (body as FormData) : body !== undefined ? JSON.stringify(body) : undefined,
     credentials: withCredentials ? "include" : "same-origin",
   });
 
