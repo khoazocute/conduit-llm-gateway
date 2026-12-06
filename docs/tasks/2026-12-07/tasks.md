@@ -143,7 +143,7 @@ Bổ sung bản đăng ký TASK-83 trong `log-hung.md` **trước khi chạy**, 
 - **TTFT và độ trễ đầu-cuối:** 30 lượt qua backend thật, đo tới sự kiện `chunk` đầu tiên; báo trung bình và p95.
 - **Giữ nguyên:** 4 cấu hình cắt (fixed-1000, structure-300/500/1000), ngân sách 5.000 ký tự, luật quyết định theo F1 gộp với paired bootstrap. Faithfulness và Answer Relevancy chỉ để mô tả.
 - **Chi phí (D1):** chạy `--mode count` lại, báo số lượt, model, ước lượng token, **chờ Hùng duyệt** rồi mới chạy thật. Ước 2-2,5 USD, trần đề xuất 3 USD.
-- Áp kết quả: cách cắt và `context_chars` mặc định theo `decision.json`; bảng chỉ số chuẩn vào `docs/experiment-results.md` mục 19 và báo cáo 5.4.2 (mỗi chỉ số: đo gì, tính thế nào, đơn vị và chiều tốt, nguồn).
+- Áp kết quả: cách cắt và `context_chars` mặc định theo `decision.json`; bảng chỉ số chuẩn vào `docs/experiment-results.md` mục 20 và báo cáo 5.4.2 (mỗi chỉ số: đo gì, tính thế nào, đơn vị và chiều tốt, nguồn).
 
 ## 6. Mốc và thứ tự
 
