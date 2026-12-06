@@ -442,3 +442,56 @@ Chỉ số phụ (tổng): Recall-all@10 vector 0,965, graph v1 0,120, graph v2 
 - **Bổ sung vào log/báo cáo:** `run_info.json` ghi **3/444 đoạn trích thực thể bị lỗi** (`failed_chunks`; mỗi bài 1906.04236, 1912.10162, 1905.07562 một đoạn). Mấy đoạn này vẫn nằm trong đồ thị nhưng không có thực thể. Nhỏ nhưng nên ghi cạnh dòng "444 lượt".
 
 **Việc tiếp:** (1) Khoa thêm `app.rag.index-method: hnsw` (chờ Hùng gật); (2) Hùng thêm dòng 3/444 đoạn lỗi vào kết quả TASK-81; (3) phát hiện 1 và 2 của TASK-78 vào "hướng cải thiện" hoặc "hạn chế" trong báo cáo.
+
+## Review - Khoa (06/12/2026): V6, V7, kho lai, rag_sources, rag-guide mục 1
+
+Đọc code ở `0f2b7f8` (`dangkhoa` đã fast-forward tới đây) và chạy lại trên máy Khoa:
+- Java **179/179**, ai-service **151/151** (không bỏ qua test nào, có Neo4j thật), `scripts/e2e_test.sh` **94/94**.
+- Flyway áp V6, V7 lên DB dev của Khoa không lỗi.
+- **Chưa** chạy `e2e_workflow_test.sh` (gọi LLM thật). **Chưa** bấm thử form "hybrid" và dòng "Sources" trên trình duyệt.
+
+**V6, V7 - đạt.** V6 chỉ mở rộng CHECK `kb_type` thêm `hybrid`. V7 thêm cột `messages.rag_sources jsonb` cho phép null, không đụng dữ liệu cũ.
+
+**Kho lai, phần nạp - đạt.** Thứ tự trong `processHybrid` đúng: chia đoạn và embedding, nạp graph, rồi ghi `kb_chunks` và `ready` trong một transaction. Ghi DB lỗi thì gọi `/graph/delete` (chỉ khi graph đã ghi) rồi `markFailed`, nên không để đồ thị mồ côi.
+
+**Kho lai, phần truy hồi - đạt, kèm phát hiện 2.** `RrfFusion` đúng bản đăng ký TASK-82: k=60, mỗi danh sách 20 đoạn, cộng điểm, hòa thì vector trước, một bên rỗng thì lùi về bên kia. Hai bên gọi tuần tự nên độ trễ bằng tổng hai bên (khớp rag-guide).
+
+**Phát hiện 1 (lỗi nhỏ, đề nghị sửa): `rag_sources` được ghi cả khi LLM không thấy các đoạn đó.**
+- `ChatService` dòng 157 lưu `ragSources(rag.chunks())` cho mọi lượt có gọi LLM; sự kiện SSE `sources` (dòng 423) gửi đúng danh sách này.
+- Khi agent tắt `build_context` nhưng bật `call_llm`, `RagPipeline` dòng 85 trả `context = null` nhưng `chunks` vẫn đầy đủ. Kết quả: prompt không có đoạn nào, nhưng tin nhắn vẫn lưu và hiện "Sources: ...".
+- Trái với chú thích V7 và rag-guide mục 6 ("lưu lại đoạn nào đã dùng cho câu trả lời đó"): khi truy ngược tài liệu bị chèn lệnh, audit sẽ chỉ sai nguồn.
+- Đề xuất: chỉ lưu và gửi `sources` khi `rag.referenceContext() != null` (nhánh chỉ truy hồi, dòng 130, giữ nguyên); thêm 1 test trong `ChatServiceTest`. Khoa **chưa sửa**, chờ Hùng quyết.
+
+**Phát hiện 2 (nhỏ): khóa RRF `(source_file, chunk_index)` không duy nhất trong một agent.**
+- `knowledge_bases.file_name` không có ràng buộc duy nhất và chưa có API xóa tài liệu. Tải lại cùng một file (rag-guide mục 1 và mục 7 đều khuyên "nạp lại", "tải lại") để lại hai bản đoạn, cả hai đều `ready`; truy vấn vector chỉ lọc `agent_id` và `ready`.
+- Ở kho lai, `add()` cộng điểm cho mọi phần tử cùng khóa, **kể cả trong cùng một danh sách**. Ví dụ: hai bản của một đoạn đứng hạng 1 và 2 bên vector, hạng 1 bên graph, thì rrf = 1/61 + 1/62 + 1/61 ≈ 0,0489, lớn hơn rrfMax = 2/61 ≈ 0,0328. Do đó `distance` ≈ -0,49 (âm, ngoài khoảng [0; 1] mà openapi mô tả), và đoạn bị nhân đôi được đẩy lên đầu. Số này tính tay từ code, chưa chạy thử.
+- Ở kho vector, hai bản giống hệt chiếm 2 chỗ trong top-k. Vấn đề này có từ trước, không do kho lai.
+- Hai file khác nhau nhưng trùng tên trong một agent cũng bị gộp nhầm thành một đoạn.
+- Đề xuất: bỏ trùng trong từng danh sách trước khi cộng; hoặc khóa theo `knowledge_base_id` + `chunk_index` (cần cả hai bên trả `knowledge_base_id`). Nếu chưa sửa thì ghi vào hạn chế, và demo không tải lại file trên cùng agent.
+
+**Ghi chú 3: đổi `kb_type` khi agent đã có tài liệu.** `AgentRagConfigService` không chặn việc này, và đổi kiểu kho không tự nạp lại: file cũ vẫn nằm ở kho cũ. rag-guide mục 1 dòng 35 viết "(hoặc đổi kiểu kho rồi nạp lại)"; cộng với phát hiện 2, cách này tạo bản trùng. Đề xuất: bỏ nhánh này, chỉ giữ cách "3 agent thử", cho đến khi có API xóa tài liệu.
+
+**Ghi chú 4.** `/graph/delete` hiện chỉ dùng để dọn khi lỗi. Khi thêm API xóa tài liệu phải gọi nó, cùng với xóa `kb_chunks`.
+
+**Ghi chú 5.** `distance` khác nghĩa theo `kb_type` (vector: cosine; graph: 1/(1+điểm); lai: 1 - rrf/rrfMax). `RagSource` và openapi đã ghi, nhưng rag-guide mục 7 chỉ nói "nhỏ hơn = gần hơn". Nên thêm một câu: "chỉ so khoảng cách trong cùng một kiểu kho".
+
+**Kết luận phần code:** V6, V7 và kho lai đạt. `rag_sources` đạt sau khi sửa phát hiện 1. Phát hiện 2 sửa hoặc ghi hạn chế trước demo.
+
+### rag-guide.md mục 1 (Hùng nhờ đọc)
+
+Số liệu khớp log TASK-82: bảng 0,91 / 0,29 / 0,84 theo loại câu hỏi; 0,252 USD, gấp khoảng 126 lần; graph 0,04 lên 0,29. Có các chỗ sai hoặc khó hiểu sau:
+
+1. **Sai (lỗi thời), dòng 15:** "khoảng 3% đoạn ngắn có thể không trích được thực thể".
+   - Mục "05/12 (tối)" ở trên ghi bản sửa `max_tokens` 1.500 + thử lại đã nạp 26/26 bài lỗi, "bản mới hết".
+   - 3,3% là tỉ lệ **bài** ở TASK-82 (26/798), không phải đoạn; TASK-81 là 3/444 đoạn (0,7%).
+   - Đề nghị: "trích thực thể có thể lỗi ở một số đoạn (đã giảm mạnh sau bản sửa 05/12)", hoặc bỏ.
+2. **Khó hiểu, dòng 16 (độ trễ):**
+   - "Vài chục ms (có index HNSW)" của vector là thời gian truy vấn DB (TASK-75: p95 khoảng 22 ms). Con số này chưa tính lượt gọi embedding câu hỏi qua mạng, bước mà vector bắt buộc có còn graph thì không.
+   - "36-55 ms" của graph trộn trung bình bản 2 (36 ms) với p95 bản 2 (55 ms), cũng là trung bình bản 1.
+   - Người đọc dễ hiểu là đầu-cuối vector và graph nhanh ngang nhau. Đề nghị viết: "truy vấn DB p95 khoảng 22 ms + một lượt embedding câu hỏi (chưa đo)" và "graph bản 2: trung bình 36 ms, p95 55 ms".
+3. **Khó hiểu, dòng 14:** "Chi phí nạp tài liệu" không nói ai trả. Theo phát hiện 2 của TASK-78, nền tảng chịu, không trừ credit của creator, nên creator đọc dễ nghĩ mình bị trừ 0,25 USD. Nên thêm "(nền tảng chịu, không trừ credit của bạn)", hoặc nói rõ nếu sau này sẽ tính phí.
+4. **Nhẹ hơn số đo, dòng 27:** "Lai **không hơn** vector".
+   - Thực tế lai **kém có ý nghĩa** ở tổng thể (-0,07 [-0,12; -0,02]) và ở `comparison` (-0,10 [-0,16; -0,05]); chỉ ở `bridge` là chưa phân biệt được.
+   - Nên viết: "Lai kém vector có ý nghĩa thống kê ở tổng thể và ở câu so sánh; ở `bridge` chưa phân biệt được".
+5. **Rủi ro, dòng 35:** "(hoặc đổi kiểu kho rồi nạp lại)". Xem ghi chú 3 và phát hiện 2 ở trên.
+6. **Nhỏ, dòng 16 và 37:** vector trong TASK-82 quét chính xác trong script, không qua HNSW (log có ghi, guide chưa ghi), trong khi bảng ghi "có index HNSW". Nên thêm vào dòng "Giới hạn của số đo".
