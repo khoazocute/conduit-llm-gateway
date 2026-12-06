@@ -70,6 +70,17 @@ class ExtractTextTest(unittest.TestCase):
     def test_pdf_text_layer_is_read(self):
         self.assertIn("Conduit RAG test", extract_text("doc.pdf", minimal_pdf("Conduit RAG test")))
 
+    def test_nul_characters_are_removed_from_txt(self):
+        self.assertEqual(extract_text("a.txt", "Xin\x00 chào\x00".encode("utf-8")), "Xin chào")
+
+    def test_nul_characters_are_removed_from_pdf(self):
+        # pypdf trả NUL với một số PDF thật; PostgreSQL từ chối NUL trong cột text.
+        page = mock.Mock()
+        page.extract_text.return_value = "Kế\x00 hoạch\x00"
+        reader = mock.Mock(is_encrypted=False, pages=[page, page])
+        with mock.patch("ingest.PdfReader", return_value=reader):
+            self.assertEqual(extract_text("doc.pdf", b"%PDF-1.4 stub"), "Kế hoạch\n\nKế hoạch")
+
     def test_file_named_pdf_but_not_pdf_is_rejected(self):
         with self.assertRaises(DocumentError):
             extract_text("doc.pdf", b"hello")

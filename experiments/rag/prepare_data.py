@@ -10,6 +10,7 @@ Chỉ đọc dữ liệu trong data/raw/ (tải từ nguồn chính thức, xem 
 
 Chạy (cờ -I: không nạp module từ thư mục hiện tại khi đọc dữ liệu tải về):
   experiments/rag/.venv/Scripts/python -I experiments/rag/prepare_data.py qasper conditionalqa nq
+  experiments/rag/.venv/Scripts/python -I experiments/rag/prepare_data.py --task76b      # TASK-76b, mẫu mở rộng
 """
 
 from __future__ import annotations
@@ -31,6 +32,9 @@ OUT = HERE / "data" / "prepared"
 SEED = 42
 SAMPLE_SIZE = 200
 POOL_DOCS = 10
+# TASK-76b (dang-ky-76b.md + 4 điểm Hùng chốt 05/12, log-khoa.md): tổng số câu mỗi bộ; ghi ra thư mục RIÊNG.
+OUT_76B = HERE / "data" / "prepared-76b"
+TASK76B_TOTAL = {"qasper": 400, "conditionalqa": 271, "mlqa": 400}
 
 
 def sha256(path: pathlib.Path) -> str:
@@ -287,6 +291,22 @@ def sample_and_pool(questions: list[dict]) -> list[dict]:
     return picked
 
 
+def extend_sample(questions: list[dict], old: list[dict], total: int) -> list[dict]:
+    """TASK-76b (điểm 1-2 đã chốt): GIỮ NGUYÊN mẫu cũ `old` (câu và tập nhiễu, do sample_and_pool sinh ra như
+    TASK-76), lấy thêm câu mới trong các câu hợp lệ CÒN LẠI bằng một Random(42) RIÊNG. Không lấy thẳng `total`
+    câu bằng rng.sample: mẫu 400 câu seed 42 chỉ chứa 126/200 câu cũ. Câu mới bốc 9 tài liệu nhiễu theo cùng cách
+    (seed 42), từ toàn bộ tài liệu của mẫu mở rộng."""
+    old_ids = {q["qid"] for q in old}
+    rest = sorted((q for q in questions if q["qid"] not in old_ids), key=lambda q: q["qid"])
+    rng = random.Random(SEED)
+    new = rng.sample(rest, min(total - len(old), len(rest)))
+    all_docs = sorted({q["doc_id"] for q in old + new})
+    for q in new:
+        others = [d for d in all_docs if d != q["doc_id"]]
+        q["pool"] = [q["doc_id"]] + rng.sample(others, min(POOL_DOCS - 1, len(others)))
+    return [{**q, "sample": "task76"} for q in old] + [{**q, "sample": "new"} for q in new]
+
+
 def export_task81(sample: list[dict], docs: dict) -> None:
     """Bộ câu hỏi chung cho TASK-81 (đăng ký): bài báo theo thứ tự ngẫu nhiên (seed 42), gom hết câu của từng
     bài trong mẫu Qasper, dừng khi >= 20 câu; bài làm vượt 30 thì bỏ qua bài đó."""
@@ -311,8 +331,47 @@ def export_task81(sample: list[dict], docs: dict) -> None:
     print(f"  TASK-81: {len(chosen)} câu trên {len({q['doc_id'] for q in chosen})} bài -> {path.name}")
 
 
+def main_task76b(names: list[str]) -> None:
+    """Mẫu mở rộng cho TASK-76b -> data/prepared-76b/<bộ>/ (KHÔNG đụng data/prepared/ của TASK-76).
+    Kiểm trước: mẫu 200 câu sinh lại phải TRÙNG HẲN data/prepared/<bộ>/questions.jsonl (câu và tập nhiễu)."""
+    for name in names:
+        docs, questions, dropped, total, files = LOADERS[name]()
+        old = sample_and_pool(questions)
+        prev = OUT / name / "questions.jsonl"
+        if prev.exists():
+            before = [json.loads(line) for line in prev.open(encoding="utf-8")]
+            if [(q["qid"], q["pool"]) for q in before] != [(q["qid"], q["pool"]) for q in old]:
+                sys.exit(f"{name}: mẫu 200 câu sinh lại KHÁC data/prepared/{name}/ (TASK-76); dừng.")
+            print(f"{name}: mẫu 200 câu sinh lại trùng TASK-76 (câu + tập nhiễu)")
+        sample = extend_sample(questions, old, TASK76B_TOTAL[name])
+        needed = sorted({d for q in sample for d in q["pool"]})
+        out = OUT_76B / name
+        out.mkdir(parents=True, exist_ok=True)
+        with (out / "docs.jsonl").open("w", encoding="utf-8") as fh:
+            for d in needed:
+                fh.write(json.dumps({"doc_id": d, "text": docs[d]}, ensure_ascii=False) + "\n")
+        with (out / "questions.jsonl").open("w", encoding="utf-8") as fh:
+            for q in sample:
+                fh.write(json.dumps(q, ensure_ascii=False) + "\n")
+        n_new = sum(q["sample"] == "new" for q in sample)
+        lengths = sorted(len(docs[d]) for d in needed)
+        report = {
+            "dataset": name, "seed": SEED, "task": "76b", "questions_total": total, "questions_valid": len(questions),
+            "dropped": dropped, "questions_sampled": len(sample), "questions_from_task76": len(sample) - n_new,
+            "questions_new": n_new, "docs_needed": len(needed), "doc_chars_total": sum(lengths),
+            "doc_chars_median": lengths[len(lengths) // 2],
+            "source_sha256": {f.name: sha256(f) for f in files},
+        }
+        (out / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"{name}: hợp lệ {len(questions)}, mẫu {len(sample)} ({len(sample) - n_new} cũ + {n_new} mới), "
+              f"tài liệu {len(needed)}, tổng {sum(lengths):,} ký tự -> {out}")
+
+
 def main(names: list[str]) -> None:
     sys.stdout.reconfigure(encoding="utf-8")  # chạy với -I nên PYTHONIOENCODING bị bỏ qua
+    if names and names[0] == "--task76b":
+        main_task76b(names[1:] or list(TASK76B_TOTAL))
+        return
     for name in names:
         docs, questions, dropped, total, files = LOADERS[name]()
         sample = sample_and_pool(questions)

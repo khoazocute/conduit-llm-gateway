@@ -224,6 +224,18 @@ export interface RagConfig {
   pipeline: RagPipelineStep[];
 }
 
+/** Uploaded knowledge file (POST/GET /agents/{id}/knowledge-base). Chunking + embedding run in the background. */
+export type KbStatus = "processing" | "ready" | "failed";
+
+export interface KnowledgeBaseFile {
+  id: string;
+  agent_id: string;
+  file_name: string;
+  file_url: string;
+  status: KbStatus;
+  created_at: string;
+}
+
 export interface RagConfigResponse {
   agent_id: string;
   /** null = the agent does not use RAG. */

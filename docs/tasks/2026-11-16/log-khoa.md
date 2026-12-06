@@ -4,8 +4,14 @@ Theo `docs/tasks/2026-11-16/tasks.md` (mục 3, nhánh "nạp tài liệu, chunk
 `docs/tasks/2026-11-16/plan-khoa.md`. Test Python ai-service **96/96** lúc push 29/11 (cũ `test_ingest` 20 + mới `test_chunking` 60, `test_chunk_api` 16); sau khi pull `main` 01/12: **125/125** (xem mục 01/12). Phần trong log này
 **không gọi API có phí** (mọi test dùng embedding giả; chạy thử index dùng vector tổng hợp).
 
+> **Cập nhật 06/12 (chiều) — Hùng đọc trước.** TASK-76b **đã chạy thật**: 9,60 triệu token = **$0,192** (trần $0,25).
+> Theo luật đã khóa, 4 cấu hình đạt; phân thắng thua theo chi phí ra **`structure`-300**. **Hai điểm bất thường cần
+> Hùng quyết, Khoa CHƯA đổi code mặc định:** (1) chi phí 4 cấu hình đạt chỉ chênh 0,28% nên phân thắng thua gần như
+> ngẫu nhiên, trong khi `structure`-1000 là cấu hình duy nhất hơn ở cả 3 bộ; (2) sản phẩm lấy `top_k` = 5 đoạn chứ không
+> theo ký tự, đổi sang cỡ 300 mà giữ `top_k` thì Recall@5 tụt mạnh. Chi tiết: mục "06/12: kết quả TASK-76b" cuối file.
+
 > **Cập nhật 04–05/12 — Hùng đọc phần này trước. Cần Hùng review: (1) TASK-75 index + V5 (`1384cb7`); (2) TASK-77 + đề xuất
-> bước tiếp (`55e3302`, cuối file); (3) sửa chú thích token/byte (`24e4103`). TASK-76b vẫn chờ Hùng trả lời 4 câu hỏi.**
+> bước tiếp (`55e3302`, cuối file); (3) sửa chú thích token/byte (`24e4103`). TASK-76b: xem cập nhật 06/12 ở trên.**
 > - **Index xong (chạy thật FiQA):** theo luật đã đăng ký chọn **HNSW** (m 16, ef_construction 64, ef_search 40,
 >   `iterative_scan = relaxed_order`): recall@10 0,985, p95 21,9 ms (không index: 112 ms). **V5 đã viết**, kèm 2 điều kiện
 >   bắt buộc (bật quét lặp + sắp lại ở truy vấn ngoài, không có thì 25% truy vấn trả thiếu). Java 150/150. Chi phí index
@@ -776,3 +782,236 @@ thường trên máy Khoa ngày 04/12**: TASK-77 tải 31 file qua đúng đư�
 **TASK-77 - Hùng làm tiếp, Khoa không làm thêm.** Kết quả lần 1 (5/40 trước và sau (a), (a) vô tác dụng) được ghi nhận đúng. Lần 2 (bộ mới 40 tài liệu, bản sửa (b)) xem `log-hung.md`.
 
 **Trả lời các câu hỏi của Khoa:** B1, B2 (mặc định `LITELLM_BASE_URL` = `127.0.0.1`) đã làm; TASK-76b "ok cả 4", lưu ý ở câu 3 đoạn làm tổng vượt ngân sách thì dừng hẳn, nên Recall@5.000c theo quy tắc mới không so trực tiếp với TASK-76. Chạy `--embed count` và gửi số trước khi chạy thật.
+
+## 06/12: TASK-76b — bản đăng ký (chép nguyên văn), 4 điểm làm rõ, đếm token
+
+Theo yêu cầu của Hùng: chép bản đăng ký vào log trước khi chạy. Bản gốc: `docs/tasks/2026-11-16/dang-ky-76b.md` (Hùng
+soạn, commit `8c16f21`). **Chưa gọi API có phí nào cho TASK-76b.**
+
+## Bản đăng ký trước - TASK-76b: cỡ đoạn và cách cắt, đo theo lượng ngữ cảnh (Hùng soạn 04/12/2026)
+
+**Khóa khi commit, trước khi gọi API có phí.** Giống TASK-76: sau khi thấy kết quả không đổi bộ dữ liệu, tham số, chỉ số hay luật chọn; kết quả báo đúng như ra, kể cả khi giả thuyết sai. Muốn lệch (vd. không tải được dữ liệu) thì ghi rõ lệch gì, vì sao, **trước** khi chạy phần bị ảnh hưởng.
+
+TASK-76b là **nghiên cứu bổ sung**, không sửa TASK-76. Báo cáo trình bày cả hai: TASK-76 giữ nguyên kết quả đã khóa; TASK-76b trả lời câu hỏi mà TASK-76 chưa trả lời được.
+
+### Vì sao làm
+
+TASK-76 cho thấy 4 cách cắt không phân biệt được ở Recall@5 (50-81% số câu cho kết quả giống hệt nhau giữa 4 cách). Nguyên nhân là thiết kế, không phải lỗi:
+- Cả 4 cách cùng nhắm khoảng 1.000 ký tự nên ranh giới đoạn gần trùng nhau.
+- 200 câu mỗi bộ chỉ phát hiện chênh lệch từ khoảng 5 điểm.
+- Recall@5 cố định số đoạn, nên có lợi cho cách tạo đoạn dài (`fixed`); kết quả theo ngân sách 5.000 ký tự đảo lại thứ tự.
+
+Cho sản phẩm, quyết định thật là: **cỡ đoạn bao nhiêu và cắt kiểu nào**, khi lượng chữ đưa cho LLM là cố định (chi phí LLM tính theo lượng chữ).
+
+### Thiết kế
+
+**Yếu tố:** cách cắt {`fixed`, `recursive`, `structure`} × cỡ đoạn {300, 500, 1.000} ký tự = 9 cấu hình. `overlap` = 0 (TASK-76 cho thấy 150 không giúp). `structure` dùng `min_size` = 200. Bỏ `semantic`: tốn phí embedding lúc nạp mà TASK-76 không cho thấy hơn.
+
+**Bộ dữ liệu và cỡ mẫu**
+
+| Bộ | Câu | Lý do |
+|---|---|---|
+| Qasper | 400 | 200 câu đã dùng ở TASK-76 + 200 câu mới (seed 42, trong 1.147 câu hợp lệ còn lại) |
+| ConditionalQA | 271 (tất cả) | Chỉ có 271 câu hợp lệ |
+| MLQA-vi | 400 | 200 câu đã dùng + 200 câu mới (seed 42, trong 2.176 câu hợp lệ còn lại) |
+
+- Bỏ Natural Questions: văn bản còn sót dòng mục lục (đã ghi ở TASK-76), nên không so cách cắt theo cấu trúc đúng nghĩa được.
+- Bao gồm 200 câu đã dùng để cache embedding cấu hình 1.000 ký tự dùng lại được và so được với TASK-76.
+- Chuẩn bị dữ liệu bằng `prepare_data.py` (thêm tham số số câu, giữ seed 42); các câu mới lấy bằng cùng bộ lọc.
+- Mỗi câu hỏi tìm trong đoạn của **10 tài liệu** (tài liệu của chính câu hỏi + 9 tài liệu khác lấy từ mẫu, seed 42), truy hồi chính xác bằng cosine, không dùng index. Giống TASK-76.
+
+**Quy tắc liên quan mới (chỉ dùng cho chỉ số theo ngân sách, ghi rõ khi báo cáo):** với ngân sách B ký tự, lấy các đoạn theo thứ hạng cho tới khi **tổng độ dài còn ≤ B** (luôn lấy ít nhất đoạn đầu tiên; dừng ở đoạn đầu tiên làm tổng vượt B). Một bằng chứng được tính là **tìm thấy** nếu **hợp các đoạn đã lấy** (cùng tài liệu) phủ ≥ 50% số ký tự của nó. Lý do thay quy tắc cũ ("một đoạn phải chứa ≥ 50%"): với đoạn 300 ký tự thì bằng chứng dài hơn 600 ký tự không thể trúng bằng một đoạn, làm lệch so sánh giữa các cỡ.
+
+**Chỉ số** (tính từng câu rồi lấy trung bình)
+- **Chính: Recall@2.000 ký tự** = tỷ lệ bằng chứng được tìm thấy khi đưa cho LLM tối đa 2.000 ký tự (khoảng 500 token).
+- Phụ: Recall@1.000 ký tự, Recall@5.000 ký tự; Recall@5 và MRR@10 theo quy tắc cũ (để so với TASK-76); số đoạn mỗi tài liệu, độ dài đoạn trung bình, chi phí embedding mỗi cấu hình, độ trễ truy hồi (trung bình, p95).
+- Nêu rõ khi báo cáo: ngân sách 2.000 ký tự là lượng ngữ cảnh nhỏ; sản phẩm thật có thể dùng nhiều hơn (đã có 5.000 ký tự).
+
+**Phân tích**
+1. Với mỗi bộ và mỗi cấu hình, tính chênh lệch Recall@2.000c so với `fixed` 1.000 (cấu hình mặc định hiện tại) bằng **bootstrap ghép cặp theo câu hỏi** (10.000 lần, seed 42), báo khoảng tin cậy 95%.
+2. **Ảnh hưởng của cỡ đoạn:** trong từng cách cắt, so 300 và 500 với 1.000. **Ảnh hưởng của cách cắt:** trong từng cỡ, so `recursive` và `structure` với `fixed`.
+3. So độ lớn hai ảnh hưởng: chênh lệch lớn nhất theo cỡ (cố định cách cắt) và chênh lệch lớn nhất theo cách cắt (cố định cỡ).
+4. Hình: mỗi bộ một hình đường (trục x cỡ đoạn, trục y Recall@2.000c, mỗi cách cắt một đường, có khoảng tin cậy 95%).
+
+**Luật đổi mặc định (chốt trước):** mặc định Conduit (đang là `fixed`, 1.000, overlap 0) chỉ đổi khi có một cấu hình khác `fixed` 1.000 **có Recall@2.000c cao hơn với khoảng tin cậy không chứa 0 ở ít nhất 2 trong 3 bộ** và không kém hơn có ý nghĩa ở bộ còn lại. Nhiều cấu hình đạt: chọn cấu hình có tổng chi phí embedding thấp nhất, rồi đơn giản nhất theo thứ tự `fixed` < `recursive` < `structure`. Không đạt: giữ mặc định hiện tại và báo "không phát hiện khác biệt".
+
+**Giả thuyết** (ghi để kiểm, không đổi luật)
+- H1: cỡ đoạn ảnh hưởng lớn hơn cách cắt (mục 3 của phân tích).
+- H2: ở cỡ 300, `recursive` và `structure` hơn `fixed` (cắt giữa câu gây hại nhiều hơn khi đoạn nhỏ).
+- H3: ở cỡ 1.000, ba cách cắt không khác nhau có ý nghĩa (nhất quán với TASK-76).
+
+### Chi phí (D1) - xin Hùng duyệt sau khi đếm
+
+- Ước thô 0,3-0,5 USD (9 cấu hình × 3 bộ; dùng lại cache embedding cấu hình 1.000 của 200 câu cũ; `recursive` và `structure` giống hệt nhau trên văn bản không có tiêu đề thì cache dùng chung đoạn trùng nội dung).
+- **Khoa chạy `--embed count` (tiktoken, miễn phí) trước, gửi Hùng số token và chi phí thật. Chưa có xác nhận của Hùng thì chưa chạy `real`.**
+- Tổng TASK-76 (0,454) + index FiQA (khoảng 0,19) + TASK-76b vượt trần 1 USD đã duyệt cho phần A + B, nên cần Hùng duyệt thêm một trần riêng cho TASK-76b.
+- Luật giảm chi phí (chốt trước): đếm thật vượt trần được duyệt thì giữ cả 3 bộ và giảm Qasper và MLQA-vi từ 400 xuống 300 câu (200 cũ + 100 mới); vẫn vượt thì bỏ cỡ 500 (còn 300 và 1.000); vẫn vượt thì dừng và hỏi Hùng.
+- Vài request đầu mà lỗi nhiều thì dừng ngay. Lưu kết quả thô ngay; lỗi giữa chừng chỉ chạy lại phần lỗi (cache).
+
+### Hạn chế đã biết (ghi vào báo cáo)
+
+- Ba bộ, một mô hình embedding, một lần chạy mỗi cấu hình.
+- MLQA-vi: câu hỏi do người dịch từ tiếng Anh; các đoạn trong một bài không liền nhau.
+- Ngân sách theo ký tự: 1.000 ký tự tiếng Việt nhiều token hơn 1.000 ký tự tiếng Anh; so giữa hai ngôn ngữ phải lưu ý.
+- Recall@ngân sách đo "tìm được bằng chứng", chưa phải "LLM trả lời đúng hơn".
+- Quy tắc liên quan mới (hợp các đoạn) khác quy tắc TASK-76; chỉ so giữa các cấu hình trong TASK-76b, không so trực tiếp con số tuyệt đối với TASK-76.
+
+### Đầu ra
+
+`experiments/rag/results/chunking-size-<thời điểm>/` (`summary.csv`, `per_question.csv`, `decision.json`, `run_info.json`), hình đường, và bảng kết quả trong `log-khoa.md` theo cùng khung bảng đã dùng ở TASK-76 (định nghĩa chỉ số, kết quả theo từng bộ, áp luật, giả thuyết, chi phí thực). Số liệu thô là nguồn duy nhất.
+
+### Làm rõ trước khi chạy (Khoa hỏi, Hùng chốt "ok cả 4" ngày 05/12)
+
+1. **Câu mới:** giữ nguyên 200 câu của TASK-76, lấy câu mới trong các câu hợp lệ CÒN LẠI bằng một `Random(42)` riêng.
+   Không lấy thẳng 400 câu bằng `random.sample` seed 42, vì mẫu đó chỉ chứa 126/200 câu cũ.
+2. **Tập nhiễu:** 200 câu cũ giữ nguyên tập 9 tài liệu nhiễu của TASK-76; câu mới bốc 9 tài liệu nhiễu theo cùng cách
+   (seed 42) từ toàn bộ tài liệu của mẫu mở rộng.
+3. **Ngân sách:** luôn lấy đoạn đầu; đoạn làm tổng vượt ngân sách thì **dừng hẳn** (không bỏ qua để lấy đoạn sau).
+   Recall@1.000c, @2.000c, @5.000c dùng cùng quy tắc "hợp các đoạn"; Recall@5 và MRR@10 giữ quy tắc cũ của TASK-76.
+   Hùng lưu ý: Recall@5.000c theo quy tắc mới **không so trực tiếp** với Recall@5.000c của TASK-76.
+4. **Chi phí mỗi cấu hình** (dùng phân thắng thua khi nhiều cấu hình đạt luật): đủ token tiktoken của cấu hình đó như
+   thể không có cache; số tiền thực trả (sau cache) báo riêng.
+
+### Cách làm (code, không đổi thiết kế)
+
+- `prepare_data.py --task76b` → `data/prepared-76b/<bộ>/` (thư mục riêng, không đè dữ liệu TASK-76; đã thêm vào
+  `.gitignore`). Kiểm tự động: mẫu 200 câu sinh lại **trùng hẳn** `data/prepared/<bộ>/` của TASK-76 (câu và tập nhiễu)
+  ở cả 3 bộ. Kết quả: Qasper 400 câu (200 + 200), 266 tài liệu; ConditionalQA 271 (200 + 71), 59 tài liệu; MLQA-vi
+  400 (200 + 200), 210 tài liệu.
+- `eval_chunking_size.py`: script **riêng**, không sửa `eval_chunking.py` (TASK-76, TASK-81, `check_index_combo.py`
+  đang dùng); dùng lại embedding/cache, chunker, `question_metrics` (quy tắc cũ) và `paired_bootstrap`. Hàm ngân sách
+  `budget_recall` kiểm bằng 7 ca tính tay (dừng hẳn, hợp nhiều đoạn, đoạn đầu dài hơn ngân sách, bằng chứng ở tài liệu
+  khác). Chạy thử `--embed fake` trên ConditionalQA: cả luồng (chỉ số, KTC, phân tích, luật, ghi file) chạy được.
+
+### Đếm token (`--embed count`, tiktoken, KHÔNG gọi API) — `results/chunking-size-count-20261206-133733/count.json`
+
+| | Token | Chi phí |
+|---|---|---|
+| **Cần gọi API (chưa có trong cache), thiết kế đầy đủ** | **9.597.652** | **~$0,192** |
+| Như trên, bỏ cỡ 500 (bước 2 của luật giảm chi phí) | | ~$0,119 |
+| Như trên, 300 câu mỗi bộ (bước 1, `results/chunking-size-count-20261206-133905/`) | 9.495.023 | ~$0,190 |
+| Token "đủ" mọi cấu hình + câu hỏi, như thể không cache (để so giữa các cấu hình) | 19.719.176 | $0,394 |
+
+- Theo bộ (cần gọi API): Qasper 5,79 triệu token, MLQA-vi 3,41 triệu, ConditionalQA 0,39 triệu.
+- Cache dùng lại phần của TASK-76: cấu hình 1.000 của ConditionalQA đã có sẵn hết; ở MLQA-vi `structure` cho ra đúng các
+  đoạn như `recursive` (văn bản không có tiêu đề) nên không tốn thêm, đúng như bản đăng ký dự đoán.
+- **Phát hiện về luật giảm chi phí:** bước 1 (400 → 300 câu) chỉ giảm khoảng 1% ($0,192 → $0,190), vì tập nhiễu của câu
+  mới bốc từ toàn bộ tài liệu nên bớt câu hầu như không bớt tài liệu phải embedding. Chỉ bước 2 (bỏ cỡ 500) giảm thật
+  (~38%). Không đổi luật; ghi để Hùng biết khi chọn trần.
+- Ước tính có sai số nhỏ: tiktoken `cl100k_base` gần với cách OpenAI tính cho `text-embedding-3-small` (ở TASK-76, đếm
+  trước và tính thật lệch dưới 1%).
+
+**Cần Hùng:** duyệt một trần riêng cho TASK-76b (đề xuất **$0,25**, chừa biên trên ~$0,192). Chưa có xác nhận thì không
+chạy `real`.
+
+## 06/12: kết quả TASK-76b (cỡ đoạn và cách cắt, theo lượng ngữ cảnh), chạy thật theo bản đăng ký
+
+Hùng duyệt trần **$0,25** (Khoa xác nhận lại 06/12) trước khi chạy. Thiết kế, dữ liệu, chỉ số và luật **không đổi** so với
+bản đăng ký và 4 điểm làm rõ ở mục trên. Trước bản thật đã chạy `--embed fake` cả 3 bộ để kiểm luồng (kể cả vẽ hình;
+cài thêm `matplotlib` vào `.venv`).
+
+Nguồn số liệu thô (duy nhất): `experiments/rag/results/chunking-size-real-20261206-142239/` (`summary.csv`,
+`per_question.csv`, `decision.json`, `run_info.json`, 3 hình `recall2000c-<bộ>.png`). KTC 95% = bootstrap ghép cặp theo
+câu hỏi, 10.000 lần, seed 42.
+
+**Chi phí thực:** 93 request, **9.597.652 token = $0,19195** (`usage.prompt_tokens` nhà cung cấp trả về), đúng bằng số
+đếm trước bằng tiktoken; dưới trần $0,25. Không request nào lỗi.
+
+### Recall@2.000 ký tự (chỉ số chính) và chênh lệch so với `fixed`-1000
+
+Ký hiệu: **↑** = cao hơn `fixed`-1000, KTC không chứa 0; **↓** = thấp hơn, KTC không chứa 0; còn lại là chưa phân biệt được.
+
+| Cấu hình | Qasper (400) | ConditionalQA (271) | MLQA-vi (400) |
+|---|---|---|---|
+| `fixed`-1000 (mặc định) | 0,211 | 0,613 | 0,555 |
+| `recursive`-1000 | 0,231 (+0,020 [-0,019; +0,058]) | 0,617 (+0,004 [-0,047; +0,054]) | 0,665 (**+0,110 [+0,068; +0,153] ↑**) |
+| `structure`-1000 | 0,260 (**+0,049 [+0,007; +0,091] ↑**) | 0,698 (**+0,085 [+0,035; +0,136] ↑**) | 0,665 (**+0,110 [+0,068; +0,153] ↑**) |
+| `fixed`-300 | 0,164 (**-0,048 [-0,092; -0,005] ↓**) | 0,641 (+0,028 [-0,023; +0,078]) | 0,725 (**+0,170 [+0,120; +0,220] ↑**) |
+| `recursive`-300 | 0,193 (-0,018 [-0,062; +0,025]) | 0,655 (+0,043 [-0,008; +0,093]) | 0,810 (**+0,255 [+0,208; +0,305] ↑**) |
+| `structure`-300 | 0,193 (-0,018 [-0,061; +0,024]) | 0,710 (**+0,097 [+0,045; +0,148] ↑**) | 0,810 (**+0,255 [+0,208; +0,305] ↑**) |
+| `fixed`-500 | 0,210 (-0,001 [-0,040; +0,037]) | 0,678 (**+0,065 [+0,022; +0,108] ↑**) | 0,680 (**+0,125 [+0,083; +0,170] ↑**) |
+| `recursive`-500 | 0,235 (+0,024 [-0,022; +0,069]) | 0,651 (+0,038 [-0,012; +0,086]) | 0,757 (**+0,203 [+0,155; +0,250] ↑**) |
+| `structure`-500 | 0,250 (+0,039 [-0,007; +0,083]) | 0,709 (**+0,097 [+0,045; +0,148] ↑**) | 0,757 (**+0,203 [+0,155; +0,250] ↑**) |
+
+- Ở MLQA-vi `recursive` và `structure` cho **cùng một bộ đoạn** ở mọi cỡ (văn bản không có tiêu đề), như bản đăng ký dự đoán.
+- Độ dài đoạn trung bình (ký tự) của `structure` thấp hơn nhãn cỡ: ở cỡ 1.000 là 629 (Qasper), 452 (ConditionalQA),
+  726 (MLQA-vi), so với `fixed`-1000 là 977, 933, 942. Đầy đủ: cột `chunk_len_mean` trong `summary.csv`.
+- Chỉ số phụ (Recall@1.000c, @5.000c, Recall@5 và MRR@10 theo quy tắc cũ, số đoạn, độ trễ truy hồi): `summary.csv`.
+
+### Áp luật đổi mặc định (đã đăng ký)
+
+Đạt luật (hơn `fixed`-1000 ở ≥ 2/3 bộ, không kém có ý nghĩa ở bộ còn lại): **`structure`-1000** (hơn ở cả 3 bộ),
+**`structure`-300**, **`structure`-500**, **`fixed`-500** (hơn ở ConditionalQA và MLQA-vi, chưa phân biệt được ở Qasper).
+`recursive`-300 và `recursive`-500 chỉ hơn ở MLQA-vi nên không đạt.
+
+Phân thắng thua theo luật (tổng token embedding "đủ" của 3 bộ, thấp nhất thắng): `structure`-300 **2.186.258**,
+`structure`-500 2.187.669, `structure`-1000 2.192.134, `fixed`-500 2.192.321. **Kết quả theo luật: mặc định đổi thành
+`structure`, cỡ 300 (`min_size` 200), overlap 0.**
+
+### Giả thuyết
+
+- **H1 (cỡ đoạn ảnh hưởng lớn hơn cách cắt): đúng ở 2/3 bộ.** Chênh lệch lớn nhất theo cỡ so với theo cách cắt: Qasper
+  0,067 so với 0,049; MLQA-vi 0,170 so với 0,110; ConditionalQA **ngược lại** 0,065 so với 0,085. Chiều ảnh hưởng của cỡ
+  cũng khác nhau giữa các bộ: ở Qasper đoạn nhỏ **kém hơn** (`fixed`-300 và `structure`-300 kém bản 1.000 cùng cách cắt,
+  KTC không chứa 0), ở MLQA-vi đoạn nhỏ **tốt hơn** ở cả 3 cách cắt.
+- **H2 (ở cỡ 300, `recursive` và `structure` hơn `fixed`): đúng một phần.** MLQA-vi: cả hai hơn (+0,085). ConditionalQA:
+  `structure` hơn (+0,069 [+0,031; +0,107]), `recursive` chưa phân biệt được. Qasper: cả hai khoảng +0,03, chưa phân
+  biệt được.
+- **H3 (ở cỡ 1.000, ba cách cắt không khác nhau): sai.** `structure`-1000 hơn `fixed`-1000 ở cả 3 bộ; `recursive`-1000
+  hơn ở MLQA-vi. Không mâu thuẫn với TASK-76: theo Recall@5 (quy tắc cũ, cố định **số đoạn**) `structure`-1000 vẫn ngang
+  `fixed`-1000 (Qasper 0,339 so với 0,341; ConditionalQA 0,771 so với 0,830; MLQA-vi 0,775 so với 0,740). Cách giải thích
+  có thể (chưa kiểm riêng): `structure` cho đoạn ngắn hơn nhãn cỡ, nên cùng 2.000 ký tự lấy được nhiều đoạn hơn và ít ký
+  tự thừa hơn. Thiết kế này không tách được phần nhờ "cắt theo tiêu đề" khỏi phần nhờ "đoạn ngắn hơn".
+
+### Hai điểm bất thường, cần Hùng quyết (Khoa CHƯA đổi code mặc định)
+
+1. **Phân thắng thua theo chi phí gần như ngẫu nhiên.** Bốn cấu hình đạt luật chỉ chênh nhau tối đa 6.063 token embedding
+   (0,28%, khoảng $0,0001 cho cả 3 bộ); chênh lệch này đến từ cách tokenizer cắt, không phải khác biệt chi phí thật.
+   Luật áp đúng như đã khóa vẫn ra `structure`-300. Nhưng:
+   - `structure`-1000 là cấu hình **duy nhất hơn ở cả 3 bộ**;
+   - ở Qasper, `structure`-300 **kém** `structure`-1000 có ý nghĩa (-0,067 [-0,105; -0,029]).
+   Không đổi luật; ghi để Hùng và báo cáo nêu rõ.
+2. **Chỉ số chính đo theo số ký tự, còn sản phẩm lấy theo số đoạn.** Conduit lấy `top_k` đoạn (mặc định **5**,
+   `RagConfigOptions.TOP_K_DEFAULT`), không có giới hạn theo ký tự. Nếu chỉ đổi cách cắt sang `structure`-300 mà giữ
+   `top_k` = 5, ngữ cảnh còn khoảng 5 × 200 ký tự, và Recall@5 đo được tụt mạnh so với mặc định hiện tại: Qasper **0,092**
+   so với 0,341; ConditionalQA **0,569** so với 0,830 (MLQA-vi 0,757 so với 0,740). Tức là áp kết quả vào sản phẩm phải đi
+   kèm một trong hai: tăng `top_k` mặc định cho khớp ngân sách (khoảng 10 đoạn cho 2.000 ký tự), hoặc lấy đoạn theo
+   ngân sách ký tự thay vì `top_k`. Đây là quyết định sản phẩm, **chưa nằm trong bản đăng ký**, nên Khoa không tự làm.
+
+### Hạn chế (như bản đăng ký, bổ sung từ kết quả)
+
+- Ba bộ, một mô hình embedding, một lần chạy. Recall theo ngân sách đo "tìm được bằng chứng", chưa đo chất lượng trả lời.
+- Ngân sách 2.000 ký tự là ngữ cảnh nhỏ. Ở 5.000 ký tự các cấu hình sát nhau hơn (`summary.csv`, cột `recall@5000c`).
+- Quy tắc "hợp các đoạn" khác TASK-76; không so con số tuyệt đối với TASK-76.
+- Chiều ảnh hưởng của cỡ đoạn khác nhau giữa Qasper (bài báo dài) và MLQA-vi (đoạn Wikipedia ngắn, không liền nhau), nên
+  khuyến nghị cỡ đoạn phụ thuộc loại tài liệu; creator vẫn nên dùng trang **Thử truy hồi**.
+
+## 06/12 (tối): giao diện tải tài liệu lên, sửa lỗi NUL khi nạp PDF (phát hiện khi chạy thử demo)
+
+Chạy thử demo trên trình duyệt thì thấy **frontend chưa có chỗ tải tài liệu lên**: backend đã có
+`POST/GET /agents/{id}/knowledge-base` (TASK-57a) nhưng TASK-74 chỉ yêu cầu "nạp được" và TASK-79 chỉ làm form cấu
+hình, nên giao diện tải lên rơi vào giữa hai task. Đã làm (chỉ frontend, không đổi backend hay API):
+
+| Việc | File |
+|---|---|
+| Khối **04 Documents** trong trang edit agent: chọn file `.pdf`/`.txt` ≤ 5 MB (kiểm cùng luật với backend), tải lên, danh sách file kèm trạng thái `processing`/`ready`/`failed`, tự hỏi lại 3 giây/lần khi còn file đang xử lý. Chỉ hiện khi RAG đã bật (file được cắt theo cấu hình ĐÃ LƯU). Có dòng cảnh báo "chưa xóa được tài liệu, đừng tải cùng file hai lần" (phát hiện 2 trong review V6/V7). Retrieval test đổi số thành 05. | `frontend/components/rag-config-form.tsx` |
+| `apiFetch` nhận body `FormData` (để trình duyệt tự đặt multipart + boundary); kiểu `KnowledgeBaseFile` | `frontend/lib/api/client.ts`, `frontend/lib/api/types.ts` |
+| Dashboard: agent ở `pending`/`published`/`unpublished` có nút **Knowledge base** (trước đây chỉ `draft`/`rejected` có nút Edit nên không vào được phần RAG, dù backend cho đổi RAG ở mọi trạng thái); trang edit ghi rõ phần RAG vẫn chỉnh được | `frontend/app/(app)/dashboard/page.tsx`, `.../agents/[id]/edit/page.tsx` |
+| **Sửa lỗi:** PDF tiếng Việt thật bị `failed` vì `pypdf` trả ký tự NUL, PostgreSQL từ chối khi ghi `kb_chunks` (`invalid byte sequence for encoding "UTF8": 0x00`). `extract_text` bỏ `\x00` ngay sau khi đọc, nên cả vector, graph, hybrid đều sạch. +2 test. | `ai-service/ingest.py`, `ai-service/tests/test_ingest.py` |
+
+Kiểm: ai-service **153/153**; frontend `tsc --noEmit` và `eslint` các file đã sửa sạch. Thử tay trên trình duyệt: tải
+PDF lên được, chuyển `ready` ở 3 agent (vector `recursive`, hybrid `fixed`, hybrid `semantic`); Retrieval test câu "tech dùng trong dự án là gì" ra đúng đoạn công nghệ ở hạng 1.
+Chưa chạy lại test Java và e2e (không đổi backend).
+
+**Quan sát khi chạy thử, chưa sửa (cần Hùng cùng quyết):**
+- **PDF tiếng Việt bị vỡ chữ** khi `pypdf` đọc ("s ử d ụ ng", "C ơ s ở d ữ li ệ u") và lẫn chân trang "Page x of 4". Chunker
+  coi khoảng trắng chen giữa chữ là ranh giới từ nên cắt nát chữ; embedding và so khớp thực thể kém hơn. Hướng sửa: thử
+  PyMuPDF hoặc chuẩn hóa văn bản trên vài PDF thật. Demo tạm dùng `.txt`.
+- **Một lượt chat có RAG có thể tốn hơn 5.000 credit** (5 đoạn × 1.000 ký tự + datamarking, văn bản vỡ chữ tốn token),
+  nên tài khoản 5.000 credit bị "Insufficient credit balance". Luôn lấy đủ top-k, không có ngưỡng lọc theo mức liên quan
+  (cả câu "hello" cũng kéo 5 đoạn).
+- **Lượt bị từ chối vì thiếu credit đã gọi LLM thật nhưng không ghi `usage_logs`** (giao dịch rollback khi trừ credit
+  lỗi); người dùng chỉ thấy toast, không có câu trả lời. CLAUDE.md yêu cầu lượt lỗi vẫn để lại dấu vết chi phí thượng nguồn.
+- **Sản phẩm:** chỉ creator tải tài liệu; người mua không đưa được tài liệu của mình vào, và Marketplace không cho biết
+  agent có kho tri thức hay không (chỉ có phần giới thiệu do creator tự viết). Đề xuất: hiện "trả lời dựa trên N tài
+  liệu của creator, không nhận tài liệu của bạn" trên trang agent; tài liệu riêng của người mua để hướng phát triển.
