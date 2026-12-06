@@ -11,9 +11,9 @@ Dùng **vector**, chunking **fixed 1.000 ký tự, overlap 0**, top-k **5**, b�
 | | Vector (pgvector) | Graph (Neo4j) | Lai (vector + graph) |
 |---|---|---|---|
 | Cách tìm | So độ gần về nghĩa giữa câu hỏi và từng đoạn | Tìm các thực thể (tên người, sản phẩm, mã, điều khoản) có trong câu hỏi, lấy đoạn nhắc tới chúng và đoạn của thực thể liên quan | Chạy cả hai rồi gộp hai bảng xếp hạng bằng RRF (đoạn nào cả hai cùng xếp cao thì lên đầu) |
-| Chi phí nạp tài liệu | Rất thấp: 859 đoạn khoảng **0,002 USD** | Cao: một lượt LLM mỗi đoạn, 859 đoạn khoảng **0,25 USD** (gấp khoảng **126 lần**), tải file chậm hơn | Bằng graph (cộng thêm phần vector không đáng kể) |
-| Giới hạn | - | Tối đa 100 đoạn mỗi file; khoảng 3% đoạn ngắn có thể không trích được thực thể | Như graph; nếu một trong hai kho nạp lỗi thì cả file báo lỗi |
-| Độ trễ khi hỏi | Vài chục ms (có index HNSW) | Khoảng 36-55 ms (không gọi LLM) | Tổng hai bên |
+| Chi phí nạp tài liệu (nền tảng chịu, không trừ credit của bạn) | Rất thấp: 859 đoạn khoảng **0,002 USD** | Cao: một lượt LLM mỗi đoạn, 859 đoạn khoảng **0,25 USD** (gấp khoảng **126 lần**), tải file chậm hơn | Bằng graph (cộng thêm phần vector không đáng kể) |
+| Giới hạn | - | Tối đa 100 đoạn mỗi file; trích thực thể có thể lỗi ở một số đoạn (đã giảm mạnh sau bản sửa 05/12) | Như graph; nếu một trong hai kho nạp lỗi thì cả file báo lỗi |
+| Độ trễ khi hỏi | Truy vấn DB p95 khoảng 22 ms (có index HNSW), cộng một lượt embedding câu hỏi (chưa đo) | Bản 2: trung bình 36 ms, p95 55 ms (không gọi LLM) | Tổng hai bên |
 
 **Kết quả đo (TASK-82, HotpotQA 200 câu, 859 đoạn trong một agent; chỉ số: tỷ lệ câu mà cả 2 đoạn cần thiết đều nằm trong 5 đoạn đầu):**
 
@@ -24,7 +24,7 @@ Dùng **vector**, chunking **fixed 1.000 ký tự, overlap 0**, top-k **5**, b�
 | Tổng | **0,91** | 0,29 | 0,84 |
 
 - Vector **hơn graph rõ ràng** ở cả hai loại câu hỏi (khoảng tin cậy 95% của chênh lệch không chứa 0).
-- Lai **không hơn** vector trên bộ này (tổng thể kém 0,07; ở `bridge` chưa phân biệt được).
+- Lai **kém vector có ý nghĩa thống kê** ở tổng thể (-0,07, khoảng tin cậy 95% [-0,12; -0,02]) và ở câu so sánh `comparison` (-0,10 [-0,16; -0,05]); ở `bridge` chưa phân biệt được.
 - Xếp hạng graph hiện tại đã được cải thiện (bản 2: khớp nguyên từ, trọng số IDF; từ 0,04 lên 0,29) nhưng vẫn xa vector. Kết luận đúng với **cách xếp hạng hiện có**, không chứng minh mọi cách dùng graph đều kém.
 
 **Nên chọn gì (theo thiết kế, chỉ phần vector và các con số ở trên đã được đo):**
@@ -32,9 +32,9 @@ Dùng **vector**, chunking **fixed 1.000 ký tự, overlap 0**, top-k **5**, b�
 - **Graph**: chỉ khi câu hỏi **gọi đúng tên thực thể** có trong tài liệu (tên riêng, mã sản phẩm, số điều luật) và bạn cần các đoạn gắn với thực thể đó và thực thể liên quan. Trong phép đo graph hụt nhiều (nguyên nhân chưa được phân tích riêng); về thiết kế, graph so khớp theo tên thực thể nên không bắt được ý khi câu hỏi diễn đạt khác chữ.
 - **Lai**: khi tài liệu có nhiều tên/mã chính xác nhưng người dùng vẫn hỏi theo ý (ví dụ tra cứu hợp đồng, quy định, danh mục sản phẩm). Lai giữ lưới an toàn của vector và thêm các đoạn trúng đúng tên thực thể; đổi lại chi phí nạp bằng graph. **Chưa có bằng chứng đo cho tình huống này**, nên hãy thử trên tài liệu của bạn trước khi chọn.
 
-**Cách quyết định thực tế:** nạp cùng một tài liệu cho 3 agent thử (hoặc đổi kiểu kho rồi nạp lại), dùng khối **Thử truy hồi** với 10-20 câu hỏi thật của người dùng, xem đoạn cần thiết có nằm trong top-k không. Nếu vector đã đủ thì dừng ở vector; chỉ trả thêm chi phí nạp của graph khi thấy vector hụt đúng những câu có tên thực thể.
+**Cách quyết định thực tế:** nạp cùng một tài liệu cho 3 agent thử (mỗi agent một kiểu kho; đừng đổi kiểu kho rồi nạp lại trên cùng agent vì chưa có chức năng xóa tài liệu nên sẽ tạo bản trùng), dùng khối **Thử truy hồi** với 10-20 câu hỏi thật của người dùng, xem đoạn cần thiết có nằm trong top-k không. Nếu vector đã đủ thì dừng ở vector; chỉ trả thêm chi phí nạp của graph khi thấy vector hụt đúng những câu có tên thực thể.
 
-Giới hạn của số đo: tiếng Anh, văn bản Wikipedia ngắn, một model trích thực thể, một lần chạy.
+Giới hạn của số đo: tiếng Anh, văn bản Wikipedia ngắn, một model trích thực thể, một lần chạy; phần vector trong phép đo quét chính xác trong script chứ không qua index HNSW.
 
 ## 2. Chọn cách cắt tài liệu (chunking)
 
@@ -71,4 +71,4 @@ Chạy theo thứ tự cố định, bật tắt từng bước:
 
 ## 7. Thử truy hồi trước khi mở bán
 
-Trang chỉnh sửa agent có khối **Retrieval test**: nhập câu hỏi người dùng có thể hỏi, xem các đoạn được lấy kèm khoảng cách (nhỏ hơn = gần hơn). Không gọi LLM, không trừ credit (agent vector tốn một lượt embedding rất nhỏ). Nên thử khoảng 10 câu hỏi thật; nếu đoạn cần thiết không nằm trong top-k, đổi top-k, cách cắt hoặc chia nhỏ tài liệu rồi tải lại.
+Trang chỉnh sửa agent có khối **Retrieval test**: nhập câu hỏi người dùng có thể hỏi, xem các đoạn được lấy kèm khoảng cách (nhỏ hơn = gần hơn; chỉ so khoảng cách trong cùng một kiểu kho, vì cách tính khác nhau giữa vector, graph và lai). Không gọi LLM, không trừ credit (agent vector tốn một lượt embedding rất nhỏ). Nên thử khoảng 10 câu hỏi thật; nếu đoạn cần thiết không nằm trong top-k, đổi top-k, cách cắt hoặc chia nhỏ tài liệu rồi tải lại.

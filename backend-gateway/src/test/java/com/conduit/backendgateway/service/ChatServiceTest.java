@@ -324,6 +324,32 @@ class ChatServiceTest {
     }
 
     @Test
+    void sourcesAreNotStoredWhenBuildContextIsOffBecauseTheModelNeverSawTheChunks() {
+        agent.setRagConfig(new com.conduit.backendgateway.domain.rag.RagConfig(
+                com.conduit.backendgateway.domain.rag.KbType.vector,
+                new com.conduit.backendgateway.domain.rag.RagConfig.Chunking("fixed", Map.of()), 5,
+                List.of(new com.conduit.backendgateway.domain.rag.RagConfig.PipelineStep("retrieve", true),
+                        new com.conduit.backendgateway.domain.rag.RagConfig.PipelineStep("build_context", false),
+                        new com.conduit.backendgateway.domain.rag.RagConfig.PipelineStep("call_llm", true))));
+        com.conduit.backendgateway.repository.KnowledgeBaseRepository.RetrievedChunk hit =
+                mock(com.conduit.backendgateway.repository.KnowledgeBaseRepository.RetrievedChunk.class);
+        when(hit.getSourceFile()).thenReturn("a.txt");
+        when(hit.getChunkIndex()).thenReturn(0);
+        when(hit.getDistance()).thenReturn(0.1);
+        when(hit.getChunkText()).thenReturn("x");
+        when(knowledgeRetrievalService.retrieve(agent.getId(), "hello", 5)).thenReturn(List.of(hit));
+        when(proxyChatClient.complete(eq("conduit-pool"), any()))
+                .thenReturn(new ChatCompletionResult("ok", "gpt-4o-mini", 10, 1, 300));
+
+        chatService.sendMessage(CONVERSATION, USER, "hello", emitter);
+
+        ArgumentCaptor<Message> saved = ArgumentCaptor.forClass(Message.class);
+        verify(messageRepository, org.mockito.Mockito.atLeastOnce()).saveAndFlush(saved.capture());
+        assertThat(saved.getAllValues()).allMatch(m -> m.getRagSources() == null);
+        assertThat(emitter.events).noneMatch(e -> e.contains("sources"));
+    }
+
+    @Test
     void agentWithoutRagKeepsNullSourcesAndSendsNoSourcesEvent() {
         when(proxyChatClient.complete(eq("conduit-pool"), any()))
                 .thenReturn(new ChatCompletionResult("4", "gpt-4o-mini", 10, 1, 300));

@@ -154,7 +154,8 @@ public class ChatService {
 
         try {
             Message assistantMessage = recordSuccessfulTurnWithRetry(
-                    userId, conversationId, model, activeProxy, result, ragSources(rag.chunks()));
+                    userId, conversationId, model, activeProxy, result,
+                    rag.referenceContext() == null ? null : ragSources(rag.chunks()));
             emitSuccess(emitter, result.content(), assistantMessage);
         } catch (InsufficientCreditException e) {
             emitError(emitter, "Insufficient credit balance");

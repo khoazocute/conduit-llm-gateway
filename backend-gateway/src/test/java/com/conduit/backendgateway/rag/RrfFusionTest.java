@@ -57,4 +57,16 @@ class RrfFusionTest {
         assertThat(RrfFusion.fuse(List.of(c("v", 0)), null, 5)).hasSize(1);
         assertThat(RrfFusion.fuse(List.of(), List.of(), 5)).isEmpty();
     }
+
+    @Test
+    void theSameChunkRepeatedInOneListIsCountedOnceSoDistanceNeverGoesNegative() {
+        // Tai lai cung file tao ban trung (file, so doan) trong mot danh sach: khong duoc cong diem hai lan.
+        List<RetrievedChunk> fused = RrfFusion.fuse(
+                List.of(c("a", 0), c("a", 0), c("b", 0)), List.of(c("a", 0), c("a", 0)), 10);
+
+        assertThat(fused).extracting(RetrievedChunk::getSourceFile).containsExactly("a", "b");
+        assertThat(fused.get(0).getDistance()).isEqualTo(0.0);
+        assertThat(fused).allMatch(f -> f.getDistance() >= 0.0);
+        assertThat(((RrfFusion.Fused) fused.get(1)).rrf()).isCloseTo(1.0 / 62, org.assertj.core.data.Offset.offset(1e-12));
+    }
 }

@@ -70,9 +70,15 @@ public final class RrfFusion {
             return;
         }
         int rank = 0;
+        // Cung (file, so doan) xuat hien nhieu lan trong MOT danh sach (tai lai cung file) chi tinh 1 lan,
+        // o hang cao nhat: neu khong diem RRF vuot muc toi da 2/(K+1) va distance am.
+        java.util.Set<String> seen = new java.util.HashSet<>();
         for (RetrievedChunk c : list) {
-            rank++;
             String key = c.getSourceFile() + "\u0000" + c.getChunkIndex();
+            if (!seen.add(key)) {
+                continue;
+            }
+            rank++;
             double[] s = scores.computeIfAbsent(key, k -> new double[] {0.0, scores.size()});
             s[0] += 1.0 / (K + rank);
             byKey.putIfAbsent(key, c);
