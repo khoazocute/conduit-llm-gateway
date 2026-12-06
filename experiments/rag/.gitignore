@@ -4,3 +4,4 @@ cache/
 # Du lieu benchmark tai ve (tai lai duoc tu nguon chinh thuc, xem data/README.md).
 data/raw/
 data/prepared/
+data/prepared-76b/

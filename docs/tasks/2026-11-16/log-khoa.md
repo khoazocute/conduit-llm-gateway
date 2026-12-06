@@ -4,8 +4,13 @@ Theo `docs/tasks/2026-11-16/tasks.md` (mục 3, nhánh "nạp tài liệu, chunk
 `docs/tasks/2026-11-16/plan-khoa.md`. Test Python ai-service **96/96** lúc push 29/11 (cũ `test_ingest` 20 + mới `test_chunking` 60, `test_chunk_api` 16); sau khi pull `main` 01/12: **125/125** (xem mục 01/12). Phần trong log này
 **không gọi API có phí** (mọi test dùng embedding giả; chạy thử index dùng vector tổng hợp).
 
+> **Cập nhật 06/12 — Hùng đọc trước.** TASK-76b: đã chép bản đăng ký + 4 điểm làm rõ vào log, viết code, chạy
+> `--embed count` (không gọi API): cần gọi API **9,60 triệu token ≈ $0,192** (bỏ cỡ 500: ≈ $0,119). **Cần Hùng duyệt
+> trần** (đề xuất $0,25). Lưu ý: bước 1 của luật giảm chi phí (400 → 300 câu) chỉ giảm ~1%. Chi tiết: mục "06/12:
+> TASK-76b" cuối file.
+
 > **Cập nhật 04–05/12 — Hùng đọc phần này trước. Cần Hùng review: (1) TASK-75 index + V5 (`1384cb7`); (2) TASK-77 + đề xuất
-> bước tiếp (`55e3302`, cuối file); (3) sửa chú thích token/byte (`24e4103`). TASK-76b vẫn chờ Hùng trả lời 4 câu hỏi.**
+> bước tiếp (`55e3302`, cuối file); (3) sửa chú thích token/byte (`24e4103`). TASK-76b: xem cập nhật 06/12 ở trên.**
 > - **Index xong (chạy thật FiQA):** theo luật đã đăng ký chọn **HNSW** (m 16, ef_construction 64, ef_search 40,
 >   `iterative_scan = relaxed_order`): recall@10 0,985, p95 21,9 ms (không index: 112 ms). **V5 đã viết**, kèm 2 điều kiện
 >   bắt buộc (bật quét lặp + sắp lại ở truy vấn ngoài, không có thì 25% truy vấn trả thiếu). Java 150/150. Chi phí index
@@ -776,3 +781,124 @@ thường trên máy Khoa ngày 04/12**: TASK-77 tải 31 file qua đúng đư�
 **TASK-77 - Hùng làm tiếp, Khoa không làm thêm.** Kết quả lần 1 (5/40 trước và sau (a), (a) vô tác dụng) được ghi nhận đúng. Lần 2 (bộ mới 40 tài liệu, bản sửa (b)) xem `log-hung.md`.
 
 **Trả lời các câu hỏi của Khoa:** B1, B2 (mặc định `LITELLM_BASE_URL` = `127.0.0.1`) đã làm; TASK-76b "ok cả 4", lưu ý ở câu 3 đoạn làm tổng vượt ngân sách thì dừng hẳn, nên Recall@5.000c theo quy tắc mới không so trực tiếp với TASK-76. Chạy `--embed count` và gửi số trước khi chạy thật.
+
+## 06/12: TASK-76b — bản đăng ký (chép nguyên văn), 4 điểm làm rõ, đếm token
+
+Theo yêu cầu của Hùng: chép bản đăng ký vào log trước khi chạy. Bản gốc: `docs/tasks/2026-11-16/dang-ky-76b.md` (Hùng
+soạn, commit `8c16f21`). **Chưa gọi API có phí nào cho TASK-76b.**
+
+## Bản đăng ký trước - TASK-76b: cỡ đoạn và cách cắt, đo theo lượng ngữ cảnh (Hùng soạn 04/12/2026)
+
+**Khóa khi commit, trước khi gọi API có phí.** Giống TASK-76: sau khi thấy kết quả không đổi bộ dữ liệu, tham số, chỉ số hay luật chọn; kết quả báo đúng như ra, kể cả khi giả thuyết sai. Muốn lệch (vd. không tải được dữ liệu) thì ghi rõ lệch gì, vì sao, **trước** khi chạy phần bị ảnh hưởng.
+
+TASK-76b là **nghiên cứu bổ sung**, không sửa TASK-76. Báo cáo trình bày cả hai: TASK-76 giữ nguyên kết quả đã khóa; TASK-76b trả lời câu hỏi mà TASK-76 chưa trả lời được.
+
+### Vì sao làm
+
+TASK-76 cho thấy 4 cách cắt không phân biệt được ở Recall@5 (50-81% số câu cho kết quả giống hệt nhau giữa 4 cách). Nguyên nhân là thiết kế, không phải lỗi:
+- Cả 4 cách cùng nhắm khoảng 1.000 ký tự nên ranh giới đoạn gần trùng nhau.
+- 200 câu mỗi bộ chỉ phát hiện chênh lệch từ khoảng 5 điểm.
+- Recall@5 cố định số đoạn, nên có lợi cho cách tạo đoạn dài (`fixed`); kết quả theo ngân sách 5.000 ký tự đảo lại thứ tự.
+
+Cho sản phẩm, quyết định thật là: **cỡ đoạn bao nhiêu và cắt kiểu nào**, khi lượng chữ đưa cho LLM là cố định (chi phí LLM tính theo lượng chữ).
+
+### Thiết kế
+
+**Yếu tố:** cách cắt {`fixed`, `recursive`, `structure`} × cỡ đoạn {300, 500, 1.000} ký tự = 9 cấu hình. `overlap` = 0 (TASK-76 cho thấy 150 không giúp). `structure` dùng `min_size` = 200. Bỏ `semantic`: tốn phí embedding lúc nạp mà TASK-76 không cho thấy hơn.
+
+**Bộ dữ liệu và cỡ mẫu**
+
+| Bộ | Câu | Lý do |
+|---|---|---|
+| Qasper | 400 | 200 câu đã dùng ở TASK-76 + 200 câu mới (seed 42, trong 1.147 câu hợp lệ còn lại) |
+| ConditionalQA | 271 (tất cả) | Chỉ có 271 câu hợp lệ |
+| MLQA-vi | 400 | 200 câu đã dùng + 200 câu mới (seed 42, trong 2.176 câu hợp lệ còn lại) |
+
+- Bỏ Natural Questions: văn bản còn sót dòng mục lục (đã ghi ở TASK-76), nên không so cách cắt theo cấu trúc đúng nghĩa được.
+- Bao gồm 200 câu đã dùng để cache embedding cấu hình 1.000 ký tự dùng lại được và so được với TASK-76.
+- Chuẩn bị dữ liệu bằng `prepare_data.py` (thêm tham số số câu, giữ seed 42); các câu mới lấy bằng cùng bộ lọc.
+- Mỗi câu hỏi tìm trong đoạn của **10 tài liệu** (tài liệu của chính câu hỏi + 9 tài liệu khác lấy từ mẫu, seed 42), truy hồi chính xác bằng cosine, không dùng index. Giống TASK-76.
+
+**Quy tắc liên quan mới (chỉ dùng cho chỉ số theo ngân sách, ghi rõ khi báo cáo):** với ngân sách B ký tự, lấy các đoạn theo thứ hạng cho tới khi **tổng độ dài còn ≤ B** (luôn lấy ít nhất đoạn đầu tiên; dừng ở đoạn đầu tiên làm tổng vượt B). Một bằng chứng được tính là **tìm thấy** nếu **hợp các đoạn đã lấy** (cùng tài liệu) phủ ≥ 50% số ký tự của nó. Lý do thay quy tắc cũ ("một đoạn phải chứa ≥ 50%"): với đoạn 300 ký tự thì bằng chứng dài hơn 600 ký tự không thể trúng bằng một đoạn, làm lệch so sánh giữa các cỡ.
+
+**Chỉ số** (tính từng câu rồi lấy trung bình)
+- **Chính: Recall@2.000 ký tự** = tỷ lệ bằng chứng được tìm thấy khi đưa cho LLM tối đa 2.000 ký tự (khoảng 500 token).
+- Phụ: Recall@1.000 ký tự, Recall@5.000 ký tự; Recall@5 và MRR@10 theo quy tắc cũ (để so với TASK-76); số đoạn mỗi tài liệu, độ dài đoạn trung bình, chi phí embedding mỗi cấu hình, độ trễ truy hồi (trung bình, p95).
+- Nêu rõ khi báo cáo: ngân sách 2.000 ký tự là lượng ngữ cảnh nhỏ; sản phẩm thật có thể dùng nhiều hơn (đã có 5.000 ký tự).
+
+**Phân tích**
+1. Với mỗi bộ và mỗi cấu hình, tính chênh lệch Recall@2.000c so với `fixed` 1.000 (cấu hình mặc định hiện tại) bằng **bootstrap ghép cặp theo câu hỏi** (10.000 lần, seed 42), báo khoảng tin cậy 95%.
+2. **Ảnh hưởng của cỡ đoạn:** trong từng cách cắt, so 300 và 500 với 1.000. **Ảnh hưởng của cách cắt:** trong từng cỡ, so `recursive` và `structure` với `fixed`.
+3. So độ lớn hai ảnh hưởng: chênh lệch lớn nhất theo cỡ (cố định cách cắt) và chênh lệch lớn nhất theo cách cắt (cố định cỡ).
+4. Hình: mỗi bộ một hình đường (trục x cỡ đoạn, trục y Recall@2.000c, mỗi cách cắt một đường, có khoảng tin cậy 95%).
+
+**Luật đổi mặc định (chốt trước):** mặc định Conduit (đang là `fixed`, 1.000, overlap 0) chỉ đổi khi có một cấu hình khác `fixed` 1.000 **có Recall@2.000c cao hơn với khoảng tin cậy không chứa 0 ở ít nhất 2 trong 3 bộ** và không kém hơn có ý nghĩa ở bộ còn lại. Nhiều cấu hình đạt: chọn cấu hình có tổng chi phí embedding thấp nhất, rồi đơn giản nhất theo thứ tự `fixed` < `recursive` < `structure`. Không đạt: giữ mặc định hiện tại và báo "không phát hiện khác biệt".
+
+**Giả thuyết** (ghi để kiểm, không đổi luật)
+- H1: cỡ đoạn ảnh hưởng lớn hơn cách cắt (mục 3 của phân tích).
+- H2: ở cỡ 300, `recursive` và `structure` hơn `fixed` (cắt giữa câu gây hại nhiều hơn khi đoạn nhỏ).
+- H3: ở cỡ 1.000, ba cách cắt không khác nhau có ý nghĩa (nhất quán với TASK-76).
+
+### Chi phí (D1) - xin Hùng duyệt sau khi đếm
+
+- Ước thô 0,3-0,5 USD (9 cấu hình × 3 bộ; dùng lại cache embedding cấu hình 1.000 của 200 câu cũ; `recursive` và `structure` giống hệt nhau trên văn bản không có tiêu đề thì cache dùng chung đoạn trùng nội dung).
+- **Khoa chạy `--embed count` (tiktoken, miễn phí) trước, gửi Hùng số token và chi phí thật. Chưa có xác nhận của Hùng thì chưa chạy `real`.**
+- Tổng TASK-76 (0,454) + index FiQA (khoảng 0,19) + TASK-76b vượt trần 1 USD đã duyệt cho phần A + B, nên cần Hùng duyệt thêm một trần riêng cho TASK-76b.
+- Luật giảm chi phí (chốt trước): đếm thật vượt trần được duyệt thì giữ cả 3 bộ và giảm Qasper và MLQA-vi từ 400 xuống 300 câu (200 cũ + 100 mới); vẫn vượt thì bỏ cỡ 500 (còn 300 và 1.000); vẫn vượt thì dừng và hỏi Hùng.
+- Vài request đầu mà lỗi nhiều thì dừng ngay. Lưu kết quả thô ngay; lỗi giữa chừng chỉ chạy lại phần lỗi (cache).
+
+### Hạn chế đã biết (ghi vào báo cáo)
+
+- Ba bộ, một mô hình embedding, một lần chạy mỗi cấu hình.
+- MLQA-vi: câu hỏi do người dịch từ tiếng Anh; các đoạn trong một bài không liền nhau.
+- Ngân sách theo ký tự: 1.000 ký tự tiếng Việt nhiều token hơn 1.000 ký tự tiếng Anh; so giữa hai ngôn ngữ phải lưu ý.
+- Recall@ngân sách đo "tìm được bằng chứng", chưa phải "LLM trả lời đúng hơn".
+- Quy tắc liên quan mới (hợp các đoạn) khác quy tắc TASK-76; chỉ so giữa các cấu hình trong TASK-76b, không so trực tiếp con số tuyệt đối với TASK-76.
+
+### Đầu ra
+
+`experiments/rag/results/chunking-size-<thời điểm>/` (`summary.csv`, `per_question.csv`, `decision.json`, `run_info.json`), hình đường, và bảng kết quả trong `log-khoa.md` theo cùng khung bảng đã dùng ở TASK-76 (định nghĩa chỉ số, kết quả theo từng bộ, áp luật, giả thuyết, chi phí thực). Số liệu thô là nguồn duy nhất.
+
+### Làm rõ trước khi chạy (Khoa hỏi, Hùng chốt "ok cả 4" ngày 05/12)
+
+1. **Câu mới:** giữ nguyên 200 câu của TASK-76, lấy câu mới trong các câu hợp lệ CÒN LẠI bằng một `Random(42)` riêng.
+   Không lấy thẳng 400 câu bằng `random.sample` seed 42, vì mẫu đó chỉ chứa 126/200 câu cũ.
+2. **Tập nhiễu:** 200 câu cũ giữ nguyên tập 9 tài liệu nhiễu của TASK-76; câu mới bốc 9 tài liệu nhiễu theo cùng cách
+   (seed 42) từ toàn bộ tài liệu của mẫu mở rộng.
+3. **Ngân sách:** luôn lấy đoạn đầu; đoạn làm tổng vượt ngân sách thì **dừng hẳn** (không bỏ qua để lấy đoạn sau).
+   Recall@1.000c, @2.000c, @5.000c dùng cùng quy tắc "hợp các đoạn"; Recall@5 và MRR@10 giữ quy tắc cũ của TASK-76.
+   Hùng lưu ý: Recall@5.000c theo quy tắc mới **không so trực tiếp** với Recall@5.000c của TASK-76.
+4. **Chi phí mỗi cấu hình** (dùng phân thắng thua khi nhiều cấu hình đạt luật): đủ token tiktoken của cấu hình đó như
+   thể không có cache; số tiền thực trả (sau cache) báo riêng.
+
+### Cách làm (code, không đổi thiết kế)
+
+- `prepare_data.py --task76b` → `data/prepared-76b/<bộ>/` (thư mục riêng, không đè dữ liệu TASK-76; đã thêm vào
+  `.gitignore`). Kiểm tự động: mẫu 200 câu sinh lại **trùng hẳn** `data/prepared/<bộ>/` của TASK-76 (câu và tập nhiễu)
+  ở cả 3 bộ. Kết quả: Qasper 400 câu (200 + 200), 266 tài liệu; ConditionalQA 271 (200 + 71), 59 tài liệu; MLQA-vi
+  400 (200 + 200), 210 tài liệu.
+- `eval_chunking_size.py`: script **riêng**, không sửa `eval_chunking.py` (TASK-76, TASK-81, `check_index_combo.py`
+  đang dùng); dùng lại embedding/cache, chunker, `question_metrics` (quy tắc cũ) và `paired_bootstrap`. Hàm ngân sách
+  `budget_recall` kiểm bằng 7 ca tính tay (dừng hẳn, hợp nhiều đoạn, đoạn đầu dài hơn ngân sách, bằng chứng ở tài liệu
+  khác). Chạy thử `--embed fake` trên ConditionalQA: cả luồng (chỉ số, KTC, phân tích, luật, ghi file) chạy được.
+
+### Đếm token (`--embed count`, tiktoken, KHÔNG gọi API) — `results/chunking-size-count-20261206-133733/count.json`
+
+| | Token | Chi phí |
+|---|---|---|
+| **Cần gọi API (chưa có trong cache), thiết kế đầy đủ** | **9.597.652** | **~$0,192** |
+| Như trên, bỏ cỡ 500 (bước 2 của luật giảm chi phí) | | ~$0,119 |
+| Như trên, 300 câu mỗi bộ (bước 1, `results/chunking-size-count-20261206-133905/`) | 9.495.023 | ~$0,190 |
+| Token "đủ" mọi cấu hình + câu hỏi, như thể không cache (để so giữa các cấu hình) | 19.719.176 | $0,394 |
+
+- Theo bộ (cần gọi API): Qasper 5,79 triệu token, MLQA-vi 3,41 triệu, ConditionalQA 0,39 triệu.
+- Cache dùng lại phần của TASK-76: cấu hình 1.000 của ConditionalQA đã có sẵn hết; ở MLQA-vi `structure` cho ra đúng các
+  đoạn như `recursive` (văn bản không có tiêu đề) nên không tốn thêm, đúng như bản đăng ký dự đoán.
+- **Phát hiện về luật giảm chi phí:** bước 1 (400 → 300 câu) chỉ giảm khoảng 1% ($0,192 → $0,190), vì tập nhiễu của câu
+  mới bốc từ toàn bộ tài liệu nên bớt câu hầu như không bớt tài liệu phải embedding. Chỉ bước 2 (bỏ cỡ 500) giảm thật
+  (~38%). Không đổi luật; ghi để Hùng biết khi chọn trần.
+- Ước tính có sai số nhỏ: tiktoken `cl100k_base` gần với cách OpenAI tính cho `text-embedding-3-small` (ở TASK-76, đếm
+  trước và tính thật lệch dưới 1%).
+
+**Cần Hùng:** duyệt một trần riêng cho TASK-76b (đề xuất **$0,25**, chừa biên trên ~$0,192). Chưa có xác nhận thì không
+chạy `real`.
