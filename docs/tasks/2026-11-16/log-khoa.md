@@ -4,10 +4,11 @@ Theo `docs/tasks/2026-11-16/tasks.md` (mục 3, nhánh "nạp tài liệu, chunk
 `docs/tasks/2026-11-16/plan-khoa.md`. Test Python ai-service **96/96** lúc push 29/11 (cũ `test_ingest` 20 + mới `test_chunking` 60, `test_chunk_api` 16); sau khi pull `main` 01/12: **125/125** (xem mục 01/12). Phần trong log này
 **không gọi API có phí** (mọi test dùng embedding giả; chạy thử index dùng vector tổng hợp).
 
-> **Cập nhật 06/12 — Hùng đọc trước.** TASK-76b: đã chép bản đăng ký + 4 điểm làm rõ vào log, viết code, chạy
-> `--embed count` (không gọi API): cần gọi API **9,60 triệu token ≈ $0,192** (bỏ cỡ 500: ≈ $0,119). **Cần Hùng duyệt
-> trần** (đề xuất $0,25). Lưu ý: bước 1 của luật giảm chi phí (400 → 300 câu) chỉ giảm ~1%. Chi tiết: mục "06/12:
-> TASK-76b" cuối file.
+> **Cập nhật 06/12 (chiều) — Hùng đọc trước.** TASK-76b **đã chạy thật**: 9,60 triệu token = **$0,192** (trần $0,25).
+> Theo luật đã khóa, 4 cấu hình đạt; phân thắng thua theo chi phí ra **`structure`-300**. **Hai điểm bất thường cần
+> Hùng quyết, Khoa CHƯA đổi code mặc định:** (1) chi phí 4 cấu hình đạt chỉ chênh 0,28% nên phân thắng thua gần như
+> ngẫu nhiên, trong khi `structure`-1000 là cấu hình duy nhất hơn ở cả 3 bộ; (2) sản phẩm lấy `top_k` = 5 đoạn chứ không
+> theo ký tự, đổi sang cỡ 300 mà giữ `top_k` thì Recall@5 tụt mạnh. Chi tiết: mục "06/12: kết quả TASK-76b" cuối file.
 
 > **Cập nhật 04–05/12 — Hùng đọc phần này trước. Cần Hùng review: (1) TASK-75 index + V5 (`1384cb7`); (2) TASK-77 + đề xuất
 > bước tiếp (`55e3302`, cuối file); (3) sửa chú thích token/byte (`24e4103`). TASK-76b: xem cập nhật 06/12 ở trên.**
@@ -902,3 +903,85 @@ Cho sản phẩm, quyết định thật là: **cỡ đoạn bao nhiêu và cắ
 
 **Cần Hùng:** duyệt một trần riêng cho TASK-76b (đề xuất **$0,25**, chừa biên trên ~$0,192). Chưa có xác nhận thì không
 chạy `real`.
+
+## 06/12: kết quả TASK-76b (cỡ đoạn và cách cắt, theo lượng ngữ cảnh), chạy thật theo bản đăng ký
+
+Hùng duyệt trần **$0,25** (Khoa xác nhận lại 06/12) trước khi chạy. Thiết kế, dữ liệu, chỉ số và luật **không đổi** so với
+bản đăng ký và 4 điểm làm rõ ở mục trên. Trước bản thật đã chạy `--embed fake` cả 3 bộ để kiểm luồng (kể cả vẽ hình;
+cài thêm `matplotlib` vào `.venv`).
+
+Nguồn số liệu thô (duy nhất): `experiments/rag/results/chunking-size-real-20261206-142239/` (`summary.csv`,
+`per_question.csv`, `decision.json`, `run_info.json`, 3 hình `recall2000c-<bộ>.png`). KTC 95% = bootstrap ghép cặp theo
+câu hỏi, 10.000 lần, seed 42.
+
+**Chi phí thực:** 93 request, **9.597.652 token = $0,19195** (`usage.prompt_tokens` nhà cung cấp trả về), đúng bằng số
+đếm trước bằng tiktoken; dưới trần $0,25. Không request nào lỗi.
+
+### Recall@2.000 ký tự (chỉ số chính) và chênh lệch so với `fixed`-1000
+
+Ký hiệu: **↑** = cao hơn `fixed`-1000, KTC không chứa 0; **↓** = thấp hơn, KTC không chứa 0; còn lại là chưa phân biệt được.
+
+| Cấu hình | Qasper (400) | ConditionalQA (271) | MLQA-vi (400) |
+|---|---|---|---|
+| `fixed`-1000 (mặc định) | 0,211 | 0,613 | 0,555 |
+| `recursive`-1000 | 0,231 (+0,020 [-0,019; +0,058]) | 0,617 (+0,004 [-0,047; +0,054]) | 0,665 (**+0,110 [+0,068; +0,153] ↑**) |
+| `structure`-1000 | 0,260 (**+0,049 [+0,007; +0,091] ↑**) | 0,698 (**+0,085 [+0,035; +0,136] ↑**) | 0,665 (**+0,110 [+0,068; +0,153] ↑**) |
+| `fixed`-300 | 0,164 (**-0,048 [-0,092; -0,005] ↓**) | 0,641 (+0,028 [-0,023; +0,078]) | 0,725 (**+0,170 [+0,120; +0,220] ↑**) |
+| `recursive`-300 | 0,193 (-0,018 [-0,062; +0,025]) | 0,655 (+0,043 [-0,008; +0,093]) | 0,810 (**+0,255 [+0,208; +0,305] ↑**) |
+| `structure`-300 | 0,193 (-0,018 [-0,061; +0,024]) | 0,710 (**+0,097 [+0,045; +0,148] ↑**) | 0,810 (**+0,255 [+0,208; +0,305] ↑**) |
+| `fixed`-500 | 0,210 (-0,001 [-0,040; +0,037]) | 0,678 (**+0,065 [+0,022; +0,108] ↑**) | 0,680 (**+0,125 [+0,083; +0,170] ↑**) |
+| `recursive`-500 | 0,235 (+0,024 [-0,022; +0,069]) | 0,651 (+0,038 [-0,012; +0,086]) | 0,757 (**+0,203 [+0,155; +0,250] ↑**) |
+| `structure`-500 | 0,250 (+0,039 [-0,007; +0,083]) | 0,709 (**+0,097 [+0,045; +0,148] ↑**) | 0,757 (**+0,203 [+0,155; +0,250] ↑**) |
+
+- Ở MLQA-vi `recursive` và `structure` cho **cùng một bộ đoạn** ở mọi cỡ (văn bản không có tiêu đề), như bản đăng ký dự đoán.
+- Độ dài đoạn trung bình (ký tự) của `structure` thấp hơn nhãn cỡ: ở cỡ 1.000 là 629 (Qasper), 452 (ConditionalQA),
+  726 (MLQA-vi), so với `fixed`-1000 là 977, 933, 942. Đầy đủ: cột `chunk_len_mean` trong `summary.csv`.
+- Chỉ số phụ (Recall@1.000c, @5.000c, Recall@5 và MRR@10 theo quy tắc cũ, số đoạn, độ trễ truy hồi): `summary.csv`.
+
+### Áp luật đổi mặc định (đã đăng ký)
+
+Đạt luật (hơn `fixed`-1000 ở ≥ 2/3 bộ, không kém có ý nghĩa ở bộ còn lại): **`structure`-1000** (hơn ở cả 3 bộ),
+**`structure`-300**, **`structure`-500**, **`fixed`-500** (hơn ở ConditionalQA và MLQA-vi, chưa phân biệt được ở Qasper).
+`recursive`-300 và `recursive`-500 chỉ hơn ở MLQA-vi nên không đạt.
+
+Phân thắng thua theo luật (tổng token embedding "đủ" của 3 bộ, thấp nhất thắng): `structure`-300 **2.186.258**,
+`structure`-500 2.187.669, `structure`-1000 2.192.134, `fixed`-500 2.192.321. **Kết quả theo luật: mặc định đổi thành
+`structure`, cỡ 300 (`min_size` 200), overlap 0.**
+
+### Giả thuyết
+
+- **H1 (cỡ đoạn ảnh hưởng lớn hơn cách cắt): đúng ở 2/3 bộ.** Chênh lệch lớn nhất theo cỡ so với theo cách cắt: Qasper
+  0,067 so với 0,049; MLQA-vi 0,170 so với 0,110; ConditionalQA **ngược lại** 0,065 so với 0,085. Chiều ảnh hưởng của cỡ
+  cũng khác nhau giữa các bộ: ở Qasper đoạn nhỏ **kém hơn** (`fixed`-300 và `structure`-300 kém bản 1.000 cùng cách cắt,
+  KTC không chứa 0), ở MLQA-vi đoạn nhỏ **tốt hơn** ở cả 3 cách cắt.
+- **H2 (ở cỡ 300, `recursive` và `structure` hơn `fixed`): đúng một phần.** MLQA-vi: cả hai hơn (+0,085). ConditionalQA:
+  `structure` hơn (+0,069 [+0,031; +0,107]), `recursive` chưa phân biệt được. Qasper: cả hai khoảng +0,03, chưa phân
+  biệt được.
+- **H3 (ở cỡ 1.000, ba cách cắt không khác nhau): sai.** `structure`-1000 hơn `fixed`-1000 ở cả 3 bộ; `recursive`-1000
+  hơn ở MLQA-vi. Không mâu thuẫn với TASK-76: theo Recall@5 (quy tắc cũ, cố định **số đoạn**) `structure`-1000 vẫn ngang
+  `fixed`-1000 (Qasper 0,339 so với 0,341; ConditionalQA 0,771 so với 0,830; MLQA-vi 0,775 so với 0,740). Cách giải thích
+  có thể (chưa kiểm riêng): `structure` cho đoạn ngắn hơn nhãn cỡ, nên cùng 2.000 ký tự lấy được nhiều đoạn hơn và ít ký
+  tự thừa hơn. Thiết kế này không tách được phần nhờ "cắt theo tiêu đề" khỏi phần nhờ "đoạn ngắn hơn".
+
+### Hai điểm bất thường, cần Hùng quyết (Khoa CHƯA đổi code mặc định)
+
+1. **Phân thắng thua theo chi phí gần như ngẫu nhiên.** Bốn cấu hình đạt luật chỉ chênh nhau tối đa 6.063 token embedding
+   (0,28%, khoảng $0,0001 cho cả 3 bộ); chênh lệch này đến từ cách tokenizer cắt, không phải khác biệt chi phí thật.
+   Luật áp đúng như đã khóa vẫn ra `structure`-300. Nhưng:
+   - `structure`-1000 là cấu hình **duy nhất hơn ở cả 3 bộ**;
+   - ở Qasper, `structure`-300 **kém** `structure`-1000 có ý nghĩa (-0,067 [-0,105; -0,029]).
+   Không đổi luật; ghi để Hùng và báo cáo nêu rõ.
+2. **Chỉ số chính đo theo số ký tự, còn sản phẩm lấy theo số đoạn.** Conduit lấy `top_k` đoạn (mặc định **5**,
+   `RagConfigOptions.TOP_K_DEFAULT`), không có giới hạn theo ký tự. Nếu chỉ đổi cách cắt sang `structure`-300 mà giữ
+   `top_k` = 5, ngữ cảnh còn khoảng 5 × 200 ký tự, và Recall@5 đo được tụt mạnh so với mặc định hiện tại: Qasper **0,092**
+   so với 0,341; ConditionalQA **0,569** so với 0,830 (MLQA-vi 0,757 so với 0,740). Tức là áp kết quả vào sản phẩm phải đi
+   kèm một trong hai: tăng `top_k` mặc định cho khớp ngân sách (khoảng 10 đoạn cho 2.000 ký tự), hoặc lấy đoạn theo
+   ngân sách ký tự thay vì `top_k`. Đây là quyết định sản phẩm, **chưa nằm trong bản đăng ký**, nên Khoa không tự làm.
+
+### Hạn chế (như bản đăng ký, bổ sung từ kết quả)
+
+- Ba bộ, một mô hình embedding, một lần chạy. Recall theo ngân sách đo "tìm được bằng chứng", chưa đo chất lượng trả lời.
+- Ngân sách 2.000 ký tự là ngữ cảnh nhỏ. Ở 5.000 ký tự các cấu hình sát nhau hơn (`summary.csv`, cột `recall@5000c`).
+- Quy tắc "hợp các đoạn" khác TASK-76; không so con số tuyệt đối với TASK-76.
+- Chiều ảnh hưởng của cỡ đoạn khác nhau giữa Qasper (bài báo dài) và MLQA-vi (đoạn Wikipedia ngắn, không liền nhau), nên
+  khuyến nghị cỡ đoạn phụ thuộc loại tài liệu; creator vẫn nên dùng trang **Thử truy hồi**.

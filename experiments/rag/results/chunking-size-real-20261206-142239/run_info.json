@@ -1,0 +1,267 @@
+{
+  "timestamp": "20261206-142239",
+  "embed_mode": "real",
+  "model": "text-embedding-3-small",
+  "dim": 1536,
+  "datasets": [
+    "qasper",
+    "conditionalqa",
+    "mlqa"
+  ],
+  "max_new": null,
+  "configs": {
+    "fixed-1000": [
+      "fixed",
+      {
+        "size": 1000,
+        "overlap": 0
+      }
+    ],
+    "recursive-1000": [
+      "recursive",
+      {
+        "size": 1000,
+        "overlap": 0
+      }
+    ],
+    "structure-1000": [
+      "structure",
+      {
+        "size": 1000,
+        "overlap": 0,
+        "min_size": 200
+      }
+    ],
+    "fixed-300": [
+      "fixed",
+      {
+        "size": 300,
+        "overlap": 0
+      }
+    ],
+    "recursive-300": [
+      "recursive",
+      {
+        "size": 300,
+        "overlap": 0
+      }
+    ],
+    "structure-300": [
+      "structure",
+      {
+        "size": 300,
+        "overlap": 0,
+        "min_size": 200
+      }
+    ],
+    "fixed-500": [
+      "fixed",
+      {
+        "size": 500,
+        "overlap": 0
+      }
+    ],
+    "recursive-500": [
+      "recursive",
+      {
+        "size": 500,
+        "overlap": 0
+      }
+    ],
+    "structure-500": [
+      "structure",
+      {
+        "size": 500,
+        "overlap": 0,
+        "min_size": 200
+      }
+    ]
+  },
+  "full_tokens_all": 19719176,
+  "full_cost_usd_all": 0.3944,
+  "tokens_by_part": [
+    {
+      "dataset": "qasper",
+      "part": "questions",
+      "full_tokens": 3729,
+      "uncached_tokens": 0
+    },
+    {
+      "dataset": "qasper",
+      "part": "fixed-1000",
+      "full_tokens": 1259653,
+      "uncached_tokens": 0
+    },
+    {
+      "dataset": "qasper",
+      "part": "recursive-1000",
+      "full_tokens": 1255989,
+      "uncached_tokens": 0
+    },
+    {
+      "dataset": "qasper",
+      "part": "structure-1000",
+      "full_tokens": 1259965,
+      "uncached_tokens": 0
+    },
+    {
+      "dataset": "qasper",
+      "part": "fixed-300",
+      "full_tokens": 1262597,
+      "uncached_tokens": 0
+    },
+    {
+      "dataset": "qasper",
+      "part": "recursive-300",
+      "full_tokens": 1255200,
+      "uncached_tokens": 0
+    },
+    {
+      "dataset": "qasper",
+      "part": "structure-300",
+      "full_tokens": 1255404,
+      "uncached_tokens": 0
+    },
+    {
+      "dataset": "qasper",
+      "part": "fixed-500",
+      "full_tokens": 1260878,
+      "uncached_tokens": 0
+    },
+    {
+      "dataset": "qasper",
+      "part": "recursive-500",
+      "full_tokens": 1255338,
+      "uncached_tokens": 0
+    },
+    {
+      "dataset": "qasper",
+      "part": "structure-500",
+      "full_tokens": 1256205,
+      "uncached_tokens": 0
+    },
+    {
+      "dataset": "conditionalqa",
+      "part": "questions",
+      "full_tokens": 3638,
+      "uncached_tokens": 0
+    },
+    {
+      "dataset": "conditionalqa",
+      "part": "fixed-1000",
+      "full_tokens": 92027,
+      "uncached_tokens": 0
+    },
+    {
+      "dataset": "conditionalqa",
+      "part": "recursive-1000",
+      "full_tokens": 91786,
+      "uncached_tokens": 0
+    },
+    {
+      "dataset": "conditionalqa",
+      "part": "structure-1000",
+      "full_tokens": 93329,
+      "uncached_tokens": 0
+    },
+    {
+      "dataset": "conditionalqa",
+      "part": "fixed-300",
+      "full_tokens": 92142,
+      "uncached_tokens": 0
+    },
+    {
+      "dataset": "conditionalqa",
+      "part": "recursive-300",
+      "full_tokens": 91185,
+      "uncached_tokens": 0
+    },
+    {
+      "dataset": "conditionalqa",
+      "part": "structure-300",
+      "full_tokens": 91507,
+      "uncached_tokens": 0
+    },
+    {
+      "dataset": "conditionalqa",
+      "part": "fixed-500",
+      "full_tokens": 92112,
+      "uncached_tokens": 0
+    },
+    {
+      "dataset": "conditionalqa",
+      "part": "recursive-500",
+      "full_tokens": 91561,
+      "uncached_tokens": 0
+    },
+    {
+      "dataset": "conditionalqa",
+      "part": "structure-500",
+      "full_tokens": 92448,
+      "uncached_tokens": 0
+    },
+    {
+      "dataset": "mlqa",
+      "part": "questions",
+      "full_tokens": 9889,
+      "uncached_tokens": 0
+    },
+    {
+      "dataset": "mlqa",
+      "part": "fixed-1000",
+      "full_tokens": 839036,
+      "uncached_tokens": 0
+    },
+    {
+      "dataset": "mlqa",
+      "part": "recursive-1000",
+      "full_tokens": 838840,
+      "uncached_tokens": 0
+    },
+    {
+      "dataset": "mlqa",
+      "part": "structure-1000",
+      "full_tokens": 838840,
+      "uncached_tokens": 0
+    },
+    {
+      "dataset": "mlqa",
+      "part": "fixed-300",
+      "full_tokens": 839821,
+      "uncached_tokens": 0
+    },
+    {
+      "dataset": "mlqa",
+      "part": "recursive-300",
+      "full_tokens": 839347,
+      "uncached_tokens": 0
+    },
+    {
+      "dataset": "mlqa",
+      "part": "structure-300",
+      "full_tokens": 839347,
+      "uncached_tokens": 0
+    },
+    {
+      "dataset": "mlqa",
+      "part": "fixed-500",
+      "full_tokens": 839331,
+      "uncached_tokens": 0
+    },
+    {
+      "dataset": "mlqa",
+      "part": "recursive-500",
+      "full_tokens": 839016,
+      "uncached_tokens": 0
+    },
+    {
+      "dataset": "mlqa",
+      "part": "structure-500",
+      "full_tokens": 839016,
+      "uncached_tokens": 0
+    }
+  ],
+  "api_requests": 93,
+  "api_tokens": 9597652,
+  "cost_usd": 0.19195
+}
