@@ -7,6 +7,10 @@ spring:
     username: conduit
     password: conduit
     driver-class-name: org.postgresql.Driver
+    hikari:
+      # TASK-75 (V5, index HNSW tren kb_chunks): quet lap khi co WHERE agent_id, neu khong HNSW tra THIEU ket
+      # qua o ~25% truy van (do tren FiQA). Bien cua pgvector, dat duoc ca truoc khi thu vien duoc nap.
+      connection-init-sql: SET hnsw.iterative_scan = relaxed_order
 
   jpa:
     hibernate:
@@ -49,6 +53,12 @@ app:
   # TASK-57b: so doan tai lieu gan cau hoi nhat dua vao chat lam "ngu canh tham khao". 0 = tat RAG.
   rag:
     top-k: ${RAG_TOP_K:4}
+    # TASK-75: V5 tạo index HNSW trên kb_chunks (áp chung cả bảng); form creator hiển thị giá trị này.
+    index-method: ${RAG_INDEX_METHOD:hnsw}
+    # TASK-77b: ban sua (b) chong prompt injection (datamarking + nhac lai sau khoi ngu canh). Do dat luat da dang ky
+    # (60/80 xuong 22/80, p = 4e-10; log-hung.md 05/12) nen bat mac dinh. GIA: token vao tang ~63% moi luot co RAG.
+    # Dat RAG_HARDENED_CONTEXT=false de ve khung goc (rẻ hon, nhung de bi lua hon).
+    hardened-context: ${RAG_HARDENED_CONTEXT:true}
   jwt:
     secret: ${JWT_SECRET:dev-only-change-me-please-32-bytes-minimum-secret-key}
     access-token-expiration-minutes: ${JWT_ACCESS_TOKEN_EXPIRATION_MINUTES:20}

@@ -106,6 +106,14 @@ public class GlobalExceptionHandler {
                 .body(ErrorResponse.of("file_too_large", "Uploaded file is too large"));
     }
 
+    @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse> handleUnreadableBody(
+            org.springframework.http.converter.HttpMessageNotReadableException ex) {
+        // Body JSON hong, sai kieu hoac sai ma hoa (vd. curl -d tren Windows) la loi cua client: 400, khong phai 500.
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ErrorResponse.of("malformed_request", "Request body is missing or not valid JSON (UTF-8)"));
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException ex) {
         Map<String, Object> details = new HashMap<>();

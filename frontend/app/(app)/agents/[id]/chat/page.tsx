@@ -5,7 +5,22 @@ import { toast } from "sonner";
 import { ChatMarkdown } from "@/components/chat-markdown";
 import { useAuth } from "@/context/auth-context";
 import { API_BASE_URL, ApiClientError, apiFetch } from "@/lib/api/client";
-import type { ChatMessage, Conversation, ConversationListResponse, MessageListResponse } from "@/lib/api/types";
+import type {
+  ChatMessage,
+  Conversation,
+  ConversationListResponse,
+  MessageListResponse,
+  RagSource,
+} from "@/lib/api/types";
+
+// "policy.txt (chunks 2, 5); faq.txt (chunk 0)": which documents the answer was grounded on.
+function formatSources(sources: RagSource[]): string {
+  const byFile = new Map<string, number[]>();
+  for (const s of sources) byFile.set(s.source_file, [...(byFile.get(s.source_file) ?? []), s.chunk_index]);
+  return [...byFile.entries()]
+    .map(([file, idx]) => `${file} (chunk${idx.length > 1 ? "s" : ""} ${idx.join(", ")})`)
+    .join("; ");
+}
 
 interface ChatPageProps {
   params: Promise<{ id: string }>;
@@ -190,6 +205,11 @@ export default function AgentChatPage({ params }: ChatPageProps) {
                 <ChatMarkdown text={m.content} />
               ) : (
                 <span style={{ whiteSpace: "pre-wrap" }}>{m.content}</span>
+              )}
+              {m.role === "assistant" && m.rag_sources && m.rag_sources.length > 0 && (
+                <div className="faint mono" style={{ fontSize: "var(--t-1)", marginTop: 6 }}>
+                  Sources: {formatSources(m.rag_sources)}
+                </div>
               )}
               {m.credit_charged != null && (
                 <div className="faint" style={{ fontSize: "var(--t-1)", marginTop: 4 }}>

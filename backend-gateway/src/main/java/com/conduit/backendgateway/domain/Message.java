@@ -1,6 +1,7 @@
 package com.conduit.backendgateway.domain;
 
 import com.conduit.backendgateway.domain.enums.MessageRole;
+import com.conduit.backendgateway.domain.rag.RagSource;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -10,6 +11,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -49,6 +51,11 @@ public class Message {
 
     @Column(name = "latency_ms")
     private Integer latencyMs;
+
+    /** Nguon truy hoi RAG da dung cho cau tra loi nay (V7). Null neu khong dung RAG hoac khong co doan. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "rag_sources", columnDefinition = "jsonb")
+    private List<RagSource> ragSources;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

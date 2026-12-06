@@ -1,0 +1,78 @@
+{
+  "timestamp": "20261202-034033",
+  "embed_mode": "real",
+  "model": "text-embedding-3-small",
+  "datasets": [
+    "qasper",
+    "conditionalqa",
+    "nq",
+    "mlqa"
+  ],
+  "configs": {
+    "fixed": [
+      "fixed",
+      {
+        "size": 1000,
+        "overlap": 0
+      },
+      "main"
+    ],
+    "recursive": [
+      "recursive",
+      {
+        "size": 1000,
+        "overlap": 0
+      },
+      "main"
+    ],
+    "structure": [
+      "structure",
+      {
+        "size": 1000,
+        "overlap": 0,
+        "min_size": 200
+      },
+      "main"
+    ],
+    "semantic": [
+      "semantic",
+      {
+        "breakpoint_percentile": 90,
+        "buffer": 1,
+        "min_size": 200,
+        "max_size": 1000
+      },
+      "main"
+    ],
+    "fixed_ov150": [
+      "fixed",
+      {
+        "size": 1000,
+        "overlap": 150
+      },
+      "extra"
+    ],
+    "recursive_ov150": [
+      "recursive",
+      {
+        "size": 1000,
+        "overlap": 150
+      },
+      "extra"
+    ],
+    "semantic_p95": [
+      "semantic",
+      {
+        "breakpoint_percentile": 95,
+        "buffer": 1,
+        "min_size": 200,
+        "max_size": 1000
+      },
+      "extra"
+    ]
+  },
+  "api_requests": 199,
+  "api_tokens": 22680273,
+  "cost_usd": 0.45361,
+  "note": ""
+}

@@ -14,10 +14,10 @@ TOKEN = "dev-only-ai-service-token"
 HEADERS = {"X-Internal-Token": TOKEN}
 
 
-def _llm(content, usage=None):
+def _llm(content, usage=None, finish_reason="stop"):
     body = {
         "model": "gpt-4o-mini-2024-07-18",
-        "choices": [{"message": {"content": content}}],
+        "choices": [{"message": {"content": content}, "finish_reason": finish_reason}],
         "usage": usage or {"prompt_tokens": 120, "completion_tokens": 40},
     }
     return httpx.Response(200, json=body)
@@ -75,6 +75,14 @@ class ParseExtractionTests(unittest.TestCase):
     def test_missing_lists_are_empty(self):
         self.assertEqual(parse_extraction("{}"), {"entities": [], "relations": []})
 
+    def test_text_around_the_json_object_is_tolerated(self):
+        raw = 'Here is the graph:\n```json\n{"entities":[{"name":"UIT"}],"relations":[]}\n``` Hope it helps!'
+        self.assertEqual(parse_extraction(raw)["entities"][0]["key"], "uit")
+
+    def test_truncated_json_still_raises(self):
+        with self.assertRaises(GraphError):
+            parse_extraction('{"entities":[{"name":"UIT"}],"relations":[{"source":"UIT","tar')
+
 
 class ExtractGraphTests(unittest.TestCase):
     def test_sends_passage_as_data_with_json_mode_and_returns_tokens(self):
@@ -101,6 +109,67 @@ class ExtractGraphTests(unittest.TestCase):
                         lambda r: _llm("not json")):
             with self.assertRaises(GraphError):
                 extract_graph("x", base_url="http://l/v1", api_key="k", model="m", client=_mock_client(handler))
+
+
+class ExtractGraphTruncationTests(unittest.TestCase):
+    """05/12/2026: 23/26 bài HotpotQA lỗi vì đầu ra bị cắt ở max_tokens=700 (finish_reason=length)."""
+
+    GOOD = '{"entities":[{"name":"UIT"}],"relations":[]}'
+
+    def test_default_limit_is_above_the_old_700(self):
+        seen = []
+
+        def handler(request):
+            seen.append(json.loads(request.content)["max_tokens"])
+            return _llm(self.GOOD)
+
+        extract_graph("x", base_url="http://l/v1", api_key="k", model="m", client=_mock_client(handler))
+        self.assertEqual(seen, [graph.EXTRACT_MAX_TOKENS_DEFAULT])
+        self.assertGreater(seen[0], 700)
+
+    def test_truncated_output_is_retried_once_with_double_the_limit_and_tokens_are_summed(self):
+        calls = []
+
+        def handler(request):
+            calls.append(json.loads(request.content)["max_tokens"])
+            if len(calls) == 1:
+                return _llm('{"entities":[{"name":"UI', usage={"prompt_tokens": 100, "completion_tokens": 50},
+                            finish_reason="length")
+            return _llm(self.GOOD, usage={"prompt_tokens": 100, "completion_tokens": 30})
+
+        out = extract_graph("x", base_url="http://l/v1", api_key="k", model="m", client=_mock_client(handler),
+                            max_tokens=300)
+        self.assertEqual(calls, [300, 600])
+        self.assertEqual(out["entities"][0]["key"], "uit")
+        self.assertEqual((out["prompt_tokens"], out["completion_tokens"]), (200, 80))
+
+    def test_still_truncated_after_the_retry_raises_and_does_not_loop(self):
+        calls = []
+
+        def handler(request):
+            calls.append(1)
+            return _llm('{"entities":[{"name":"UI', finish_reason="length")
+
+        with self.assertRaises(GraphError):
+            extract_graph("x", base_url="http://l/v1", api_key="k", model="m", client=_mock_client(handler))
+        self.assertEqual(len(calls), 2)
+
+    def test_complete_output_is_not_retried(self):
+        calls = []
+
+        def handler(request):
+            calls.append(1)
+            return _llm(self.GOOD)
+
+        extract_graph("x", base_url="http://l/v1", api_key="k", model="m", client=_mock_client(handler))
+        self.assertEqual(len(calls), 1)
+
+    def test_max_tokens_comes_from_the_environment_in_ingest(self):
+        os.environ["GRAPH_EXTRACT_MAX_TOKENS"] = "900"
+        try:
+            self.assertEqual(main._int_setting("GRAPH_EXTRACT_MAX_TOKENS", graph.EXTRACT_MAX_TOKENS_DEFAULT), 900)
+        finally:
+            del os.environ["GRAPH_EXTRACT_MAX_TOKENS"]
 
 
 class FakeStore:
@@ -201,6 +270,26 @@ class GraphEndpointTests(unittest.TestCase):
                         {"agent_id": self.agent, "question": "x", "top_k": True}, {"question": "x"}):
             res = self.client.post("/graph/query", headers=HEADERS, json=payload)
             self.assertEqual(res.status_code, 422, payload)
+
+    def test_query_ranking_param(self):
+        res = self.client.post("/graph/query", headers=HEADERS,
+                               json={"agent_id": self.agent, "question": "UIT", "ranking": "v1"})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(self.store.last_query["ranking"], "v1")
+        res = self.client.post("/graph/query", headers=HEADERS, json={"agent_id": self.agent, "question": "UIT"})
+        self.assertEqual(self.store.last_query["ranking"], "v2")
+        res = self.client.post("/graph/query", headers=HEADERS,
+                               json={"agent_id": self.agent, "question": "UIT", "ranking": "v9"})
+        self.assertEqual(res.status_code, 422)
+
+    def test_delete_removes_one_file_of_one_agent_and_needs_the_token_and_valid_ids(self):
+        body = {"agent_id": self.agent, "knowledge_base_id": self.kb}
+        self.assertEqual(self.client.post("/graph/delete", json=body).status_code, 401)
+        self.assertEqual(self.client.post("/graph/delete", headers=HEADERS,
+                                          json={"agent_id": "x; MATCH (n) DETACH DELETE n", "knowledge_base_id": self.kb}).status_code, 422)
+        res = self.client.post("/graph/delete", headers=HEADERS, json=body)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(self.store.deleted, [{"agent_id": self.agent, "kb_id": self.kb}])
 
     def test_neo4j_down_is_503(self):
         main._graph_store_cache = None
@@ -312,6 +401,62 @@ class LiveNeo4jTests(unittest.TestCase):
         self.store.ingest_chunk(agent_id=self.a, kb_id=self.kb_a, source="a.txt", index=0,
                                 text="x", graph=self._g("thuc the a"))
         self.assertEqual(self.store.query(agent_id=self.a, question="hoàn toàn khác", top_k=5), [])
+
+    # --- TASK-82: xếp hạng bản 2 -------------------------------------------------------------
+
+    def _ingest_three(self):
+        s = self.store
+        s.ingest_chunk(agent_id=self.a, kb_id=self.kb_a, source="a.txt", index=0,
+                       text="Dataset lớn", graph=self._g("dataset"))
+        s.ingest_chunk(agent_id=self.a, kb_id=self.kb_a, source="a.txt", index=1,
+                       text="Data về lương", graph=self._g("data", "lương"))
+        s.ingest_chunk(agent_id=self.a, kb_id=self.kb_a, source="a.txt", index=2,
+                       text="Thư viện", graph=self._g("thư viện"))
+
+    def test_v2_matches_whole_words_only_v1_matches_substrings(self):
+        self._ingest_three()
+        v1 = {h["chunk_index"] for h in self.store.query(agent_id=self.a, question="data", top_k=5, ranking="v1")}
+        v2 = {h["chunk_index"] for h in self.store.query(agent_id=self.a, question="data", top_k=5, ranking="v2")}
+        self.assertEqual(v1, {0, 1})  # "data" khớp cả "dataset" (chuỗi con)
+        self.assertEqual(v2, {1})
+
+    def test_v2_rarer_entity_ranks_higher_and_matching_more_entities_ranks_higher(self):
+        s = self.store
+        # "uit" xuất hiện ở 3 đoạn (phổ biến), "tiếp sức mùa thi" chỉ ở 1 đoạn (hiếm).
+        s.ingest_chunk(agent_id=self.a, kb_id=self.kb_a, source="a.txt", index=0,
+                       text="UIT", graph=self._g("uit"))
+        s.ingest_chunk(agent_id=self.a, kb_id=self.kb_a, source="a.txt", index=1,
+                       text="UIT lại", graph=self._g("uit"))
+        s.ingest_chunk(agent_id=self.a, kb_id=self.kb_a, source="a.txt", index=2,
+                       text="UIT nữa và tiếp sức", graph=self._g("uit", "tiếp sức mùa thi"))
+        hits = s.query(agent_id=self.a, question="UIT tiếp sức mùa thi", top_k=5, ranking="v2")
+        self.assertEqual(hits[0]["chunk_index"], 2)
+        self.assertEqual({h["chunk_index"] for h in hits}, {0, 1, 2})
+        # Hai đoạn còn lại hòa điểm: xếp theo (source, idx) nên ổn định.
+        self.assertEqual([h["chunk_index"] for h in hits][1:], [0, 1])
+
+    def test_v2_neighbour_chunk_scores_below_direct_chunk(self):
+        s = self.store
+        s.ingest_chunk(agent_id=self.a, kb_id=self.kb_a, source="a.txt", index=0,
+                       text="UIT thu học phí", graph=self._g("uit", "học phí", rel=("uit", "học phí", "thu")))
+        s.ingest_chunk(agent_id=self.a, kb_id=self.kb_a, source="a.txt", index=1,
+                       text="Học phí được miễn giảm", graph=self._g("học phí", "miễn giảm"))
+        hits = s.query(agent_id=self.a, question="UIT", top_k=5, ranking="v2")
+        self.assertEqual([h["chunk_index"] for h in hits], [0, 1])
+        self.assertLess(hits[0]["distance"], hits[1]["distance"])
+
+    def test_v2_tenant_isolation(self):
+        s = self.store
+        s.ingest_chunk(agent_id=self.a, kb_id=self.kb_a, source="a.txt", index=0,
+                       text="BI MAT CUA A", graph=self._g("ma giam gia"))
+        s.ingest_chunk(agent_id=self.b, kb_id=self.kb_b, source="b.txt", index=0,
+                       text="Của B", graph=self._g("ma giam gia"))
+        hits = s.query(agent_id=self.b, question="ma giam gia", top_k=10, ranking="v2")
+        self.assertEqual([h["chunk_text"] for h in hits], ["Của B"])
+
+    def test_unknown_ranking_is_rejected(self):
+        with self.assertRaises(ValueError):
+            self.store.query(agent_id=self.a, question="x", top_k=1, ranking="v9")
 
     def test_delete_kb_removes_chunks_and_orphan_entities(self):
         self.store.ingest_chunk(agent_id=self.a, kb_id=self.kb_a, source="a.txt", index=0,

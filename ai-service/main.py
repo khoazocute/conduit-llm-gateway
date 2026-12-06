@@ -6,7 +6,7 @@ import os
 from fastapi import Body, FastAPI, File, Form, Header, HTTPException, UploadFile
 
 from chunking import DEFAULT_METHOD, Chunk, chunk
-from graph import GraphError, GraphStore, extract_graph
+from graph import EXTRACT_MAX_TOKENS_DEFAULT, GraphError, GraphStore, extract_graph
 from ingest import DocumentError, EmbeddingError, embed, extract_text
 from query_analysis import QueryAnalysisError, rewrite_query
 
@@ -40,7 +40,7 @@ def _embed(texts: list[str]) -> tuple[str, list[list[float]], int | None]:
     try:
         vectors, prompt_tokens = embed(
             texts,
-            base_url=_setting("LITELLM_BASE_URL", "http://localhost:4000/v1"),
+            base_url=_setting("LITELLM_BASE_URL", "http://127.0.0.1:4000/v1"),
             api_key=_setting("LITELLM_MASTER_KEY", "sk-1234"),
             model=model,
         )
@@ -50,8 +50,46 @@ def _embed(texts: list[str]) -> tuple[str, list[list[float]], int | None]:
     return model, vectors, prompt_tokens
 
 
+def _batches(texts: list[str]) -> list[list[str]]:
+    """Chia lô theo 2 giới hạn của OpenAI embeddings: <= 2.048 đầu vào và <= 300.000 token mỗi request.
+    OpenAI kiểm giới hạn token bằng ước lượng `số byte UTF-8 / 4` TRƯỚC khi xử lý (đo 02/12: lô 1.217.724 byte
+    bị báo "Requested 304431 tokens"), nên chia theo byte. Mặc định 600.000 byte (~150.000 token theo cách ước đó,
+    bằng một nửa giới hạn) để chừa biên. Số token thật cũng dưới giới hạn: đo bằng tiktoken cl100k_base (04/12) trên
+    dữ liệu TASK-76, tiếng Việt (MLQA-vi) 0,36 token/byte, tiếng Anh (Qasper, ConditionalQA, NQ) 0,21-0,24, tức
+    lô 600.000 byte ~ 214.000 token tiếng Việt."""
+    max_items = _int_setting("EMBED_BATCH_SIZE", 2048)
+    max_bytes = _int_setting("EMBED_BATCH_BYTES", 600_000)
+    batches: list[list[str]] = []
+    current: list[str] = []
+    current_bytes = 0
+    for text in texts:
+        size = len(text.encode("utf-8"))
+        if current and (len(current) >= max_items or current_bytes + size > max_bytes):
+            batches.append(current)
+            current, current_bytes = [], 0
+        current.append(text)
+        current_bytes += size
+    if current:
+        batches.append(current)
+    return batches
+
+
+def _embed_batched(texts: list[str]) -> tuple[str, list[list[float]], int | None, int]:
+    """Như `_embed` nhưng chia lô; trả thêm số request. prompt_tokens = None nếu có lô không báo usage."""
+    if not texts:
+        model, vectors, tokens = _embed(texts)
+        return model, vectors, tokens, 1
+    model, vectors, total, calls = "", [], 0, 0
+    for batch in _batches(texts):
+        model, batch_vectors, tokens = _embed(batch)
+        vectors.extend(batch_vectors)
+        total = None if total is None or tokens is None else total + tokens
+        calls += 1
+    return model, vectors, total, calls
+
+
 class _BatchedEmbedder:
-    """embed_fn cho chunker ngữ nghĩa: chia lô (OpenAI nhận tối đa 2.048 đầu vào mỗi request)
+    """embed_fn cho chunker ngữ nghĩa: chia lô (xem `_batches`)
     và cộng dồn token để báo cáo chi phí cắt đoạn riêng với chi phí embedding đoạn."""
 
     def __init__(self) -> None:
@@ -59,13 +97,9 @@ class _BatchedEmbedder:
         self.calls = 0
 
     def __call__(self, texts: list[str]) -> list[list[float]]:
-        batch_size = _int_setting("EMBED_BATCH_SIZE", 2048)
-        vectors: list[list[float]] = []
-        for i in range(0, len(texts), batch_size):
-            _, batch_vectors, tokens = _embed(texts[i:i + batch_size])
-            vectors.extend(batch_vectors)
-            self.prompt_tokens += tokens or 0
-            self.calls += 1
+        _, vectors, tokens, calls = _embed_batched(texts)
+        self.prompt_tokens += tokens or 0
+        self.calls += calls
         return vectors
 
 
@@ -89,7 +123,7 @@ def _parse_params(method: str, params: str) -> dict:
         raise HTTPException(status_code=422, detail="Field 'params' must be a JSON object")
     if method == "fixed" and not parsed:
         # Hành vi cũ của /chunk-embed: kích thước lấy từ biến môi trường.
-        parsed = {"size": _int_setting("CHUNK_SIZE", 1000), "overlap": _int_setting("CHUNK_OVERLAP", 150)}
+        parsed = {"size": _int_setting("CHUNK_SIZE", 1000), "overlap": _int_setting("CHUNK_OVERLAP", 0)}
     return parsed
 
 
@@ -140,7 +174,7 @@ def analyze_query(
     try:
         return rewrite_query(
             text,
-            base_url=_setting("LITELLM_BASE_URL", "http://localhost:4000/v1"),
+            base_url=_setting("LITELLM_BASE_URL", "http://127.0.0.1:4000/v1"),
             api_key=_setting("LITELLM_MASTER_KEY", "sk-1234"),
             model=_setting("ANALYZE_QUERY_MODEL", "gpt-4o-mini"),
         )
@@ -210,9 +244,10 @@ def graph_ingest(
             try:
                 graph = extract_graph(
                     c.text,
-                    base_url=_setting("LITELLM_BASE_URL", "http://localhost:4000/v1"),
+                    base_url=_setting("LITELLM_BASE_URL", "http://127.0.0.1:4000/v1"),
                     api_key=_setting("LITELLM_MASTER_KEY", "sk-1234"),
                     model=model,
+                    max_tokens=_int_setting("GRAPH_EXTRACT_MAX_TOKENS", EXTRACT_MAX_TOKENS_DEFAULT),
                 )
             except GraphError as exc:
                 # Đoạn lỗi vẫn được lưu (không có thực thể): truy hồi qua đoạn lân cận vẫn dùng được.
@@ -242,6 +277,24 @@ def graph_ingest(
             "chunking_prompt_tokens": embedder.prompt_tokens, **totals}
 
 
+@app.post("/graph/delete")
+def graph_delete(
+    payload: dict = Body(...),
+    x_internal_token: str | None = Header(default=None),
+) -> dict:
+    """Hybrid: xóa phần đồ thị của MỘT file (khi ghi kb_chunks thất bại sau khi đã nạp đồ thị). Chỉ trong phạm vi agent."""
+    _require_internal_token(x_internal_token)
+    agent_id = _require_id(str(payload.get("agent_id") or ""), "agent_id")
+    kb_id = _require_id(str(payload.get("knowledge_base_id") or ""), "knowledge_base_id")
+    store = _store_or_503()
+    try:
+        store.delete_kb(agent_id=agent_id, kb_id=kb_id)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Graph delete failed: %s", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="Graph delete failed") from exc
+    return {"deleted": True}
+
+
 @app.post("/graph/query")
 def graph_query(
     payload: dict = Body(...),
@@ -256,10 +309,13 @@ def graph_query(
     top_k = payload.get("top_k", 5)
     if isinstance(top_k, bool) or not isinstance(top_k, int) or not 1 <= top_k <= 20:
         raise HTTPException(status_code=422, detail="Field 'top_k' must be an integer between 1 and 20")
+    ranking = payload.get("ranking", "v2")
+    if ranking not in ("v1", "v2"):
+        raise HTTPException(status_code=422, detail="Field 'ranking' must be 'v1' or 'v2'")
     question = " ".join(question.split())[: _int_setting("MAX_QUERY_CHARS", 2000)]
     store = _store_or_503()
     try:
-        chunks = store.query(agent_id=agent_id, question=question, top_k=top_k)
+        chunks = store.query(agent_id=agent_id, question=question, top_k=top_k, ranking=ranking)
     except Exception as exc:  # noqa: BLE001
         logger.warning("Graph query failed: %s", type(exc).__name__)
         raise HTTPException(status_code=502, detail="Graph query failed") from exc
@@ -301,7 +357,7 @@ def chunk_embed(
 ) -> dict:
     """Đọc file -> chia đoạn (TASK-75: theo `method`/`params`) -> embedding. Chỉ backend gọi.
 
-    Không gửi `method` thì giữ hành vi cũ: cắt cố định CHUNK_SIZE/CHUNK_OVERLAP (mặc định 1000/150).
+    Không gửi `method` thì giữ hành vi cũ: cắt cố định CHUNK_SIZE/CHUNK_OVERLAP (mặc định 1000/0, theo kết quả TASK-76).
     Trường cũ (`index`, `text`, `embedding`) giữ nguyên tên; các trường mới chỉ thêm vào.
     """
     _require_internal_token(x_internal_token)
@@ -309,11 +365,11 @@ def chunk_embed(
     parsed = _parse_params(method, params)
     chunks, embedder = _chunk_document(text, method, parsed)
 
-    model, vectors, prompt_tokens = _embed([c.text for c in chunks])
+    model, vectors, prompt_tokens, calls = _embed_batched([c.text for c in chunks])
 
     logger.info(
-        "Embedded file=%s method=%s chunks=%d model=%s prompt_tokens=%s chunking_prompt_tokens=%s",
-        file.filename, method, len(chunks), model, prompt_tokens, embedder.prompt_tokens,
+        "Embedded file=%s method=%s chunks=%d requests=%d model=%s prompt_tokens=%s chunking_prompt_tokens=%s",
+        file.filename, method, len(chunks), calls, model, prompt_tokens, embedder.prompt_tokens,
     )
     return {
         "model": model,

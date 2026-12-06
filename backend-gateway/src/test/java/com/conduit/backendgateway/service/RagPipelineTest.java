@@ -91,6 +91,20 @@ class RagPipelineTest {
     }
 
     @Test
+    void hardenedContextFlagSwitchesTheFrameForTheRetrievedChunks() {
+        // TASK-77b: co "hardened-context" thi ngu canh datamark + cau nhac lai; tat thi khung goc (mac dinh).
+        when(vector.retrieve(AGENT, "hoc phi?", 5)).thenReturn(List.of(chunk("Hoc phi 10 trieu", "a.txt", 0)));
+        RagConfig cfg = config(KbType.vector, 5, false, true, true, true);
+
+        String original = pipeline.run(AGENT, cfg, "hoc phi?").referenceContext();
+        pipeline.setHardenedContext(true);
+        String hardened = pipeline.run(AGENT, cfg, "hoc phi?").referenceContext();
+
+        assertThat(original).contains("Hoc phi 10 trieu").doesNotContain("ˆ");
+        assertThat(hardened).contains("Hocˆphiˆ10ˆtrieu").endsWith("tin nhắn kế tiếp.");
+    }
+
+    @Test
     void analyzeQueryRewritesTheQuestionUsedForRetrieval() {
         when(ai.analyzeQuery("cho minh hoi hoc phi bao nhieu a"))
                 .thenReturn(new QueryRewrite("hoc phi", "gpt-4o-mini", 40, 5));
@@ -156,6 +170,40 @@ class RagPipelineTest {
         verify(graph).retrieve(AGENT, "x", 4);
         verify(vector, never()).retrieve(any(), anyString(), any());
         assertThat(result.referenceContext()).contains("quan he");
+    }
+
+    @Test
+    void hybridRetrievesDepthTwentyFromBothStoresAndFusesThemWithRrf() {
+        when(vector.retrieve(AGENT, "x", 20)).thenReturn(List.of(chunk("v1", "a.txt", 0), chunk("v2", "a.txt", 1)));
+        when(graph.retrieve(AGENT, "x", 20)).thenReturn(List.of(chunk("g1", "a.txt", 1), chunk("g2", "b.txt", 0)));
+
+        RagPipeline.Result result = pipeline.run(AGENT, config(KbType.hybrid, 3, false, true, true, true), "x");
+
+        verify(vector).retrieve(AGENT, "x", 20);
+        verify(graph).retrieve(AGENT, "x", 20);
+        // a#1: hang 2 vector + hang 1 graph; a#0: hang 1 vector; b#0: hang 2 graph -> cat o top_k = 3
+        assertThat(result.chunks()).extracting(c -> c.getSourceFile() + "#" + c.getChunkIndex())
+                .containsExactly("a.txt#1", "a.txt#0", "b.txt#0");
+    }
+
+    @Test
+    void hybridFallsBackToTheVectorSideWhenTheGraphReturnsNothing() {
+        when(vector.retrieve(AGENT, "x", 20)).thenReturn(List.of(chunk("v1", "a.txt", 0), chunk("v2", "a.txt", 1)));
+        when(graph.retrieve(AGENT, "x", 20)).thenReturn(List.of());
+
+        RagPipeline.Result result = pipeline.run(AGENT, config(KbType.hybrid, 5, false, true, true, true), "x");
+
+        assertThat(result.chunks()).extracting(RetrievedChunk::getChunkIndex).containsExactly(0, 1);
+    }
+
+    @Test
+    void retrieveOnlyFollowsTheHybridTypeAndTheTopKOverride() {
+        when(vector.retrieve(AGENT, "x", 20)).thenReturn(List.of(chunk("v1", "a.txt", 0), chunk("v2", "a.txt", 1)));
+        when(graph.retrieve(AGENT, "x", 20)).thenReturn(List.of(chunk("g1", "b.txt", 0)));
+
+        List<RetrievedChunk> hits = pipeline.retrieveOnly(AGENT, config(KbType.hybrid, 5, false, true, true, true), "x", 2);
+
+        assertThat(hits).hasSize(2);
     }
 
     @Test

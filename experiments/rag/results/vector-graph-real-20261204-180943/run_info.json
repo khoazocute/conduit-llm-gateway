@@ -1,0 +1,255 @@
+{
+  "timestamp": "20261204-180943",
+  "mode": "real",
+  "chunking": [
+    "fixed",
+    {
+      "size": 1000,
+      "overlap": 0
+    }
+  ],
+  "top_k": 10,
+  "questions": 20,
+  "docs": 16,
+  "chunks": 444,
+  "agent_id": "1201eb00-9b2f-47ea-a898-e41a496ea156",
+  "embedding_requests": 2,
+  "embedding_tokens": 90113,
+  "embedding_cost_usd": 0.0018,
+  "graph_prompt_tokens": 152159,
+  "graph_completion_tokens": 210070,
+  "graph_cost_usd": 0.14887,
+  "total_cost_usd": 0.15067,
+  "cost_cap_usd": 0.25,
+  "paired": {
+    "recall@5": {
+      "vector_minus_graph": 0.23,
+      "ci95": [
+        -0.04,
+        0.5
+      ],
+      "vector_only": 7,
+      "graph_only": 2,
+      "both": 0,
+      "neither": 11
+    },
+    "recall@10": {
+      "vector_minus_graph": 0.28,
+      "ci95": [
+        0.0,
+        0.55
+      ]
+    }
+  },
+  "graph_per_doc": {
+    "1805.06648": {
+      "source": "1805.06648.txt",
+      "method": "fixed",
+      "model": "gpt-4o-mini",
+      "chunks": 12,
+      "chunking_prompt_tokens": 0,
+      "entities": 113,
+      "relations": 60,
+      "prompt_tokens": 3979,
+      "completion_tokens": 4967,
+      "failed_chunks": 0,
+      "seconds": 76.7
+    },
+    "1906.04236": {
+      "source": "1906.04236.txt",
+      "method": "fixed",
+      "model": "gpt-4o-mini",
+      "chunks": 28,
+      "chunking_prompt_tokens": 0,
+      "entities": 278,
+      "relations": 179,
+      "prompt_tokens": 9340,
+      "completion_tokens": 12388,
+      "failed_chunks": 1,
+      "seconds": 188.2
+    },
+    "1908.10149": {
+      "source": "1908.10149.txt",
+      "method": "fixed",
+      "model": "gpt-4o-mini",
+      "chunks": 22,
+      "chunking_prompt_tokens": 0,
+      "entities": 243,
+      "relations": 140,
+      "prompt_tokens": 7426,
+      "completion_tokens": 10268,
+      "failed_chunks": 0,
+      "seconds": 151.0
+    },
+    "1802.03052": {
+      "source": "1802.03052.txt",
+      "method": "fixed",
+      "model": "gpt-4o-mini",
+      "chunks": 31,
+      "chunking_prompt_tokens": 0,
+      "entities": 335,
+      "relations": 206,
+      "prompt_tokens": 10153,
+      "completion_tokens": 14555,
+      "failed_chunks": 0,
+      "seconds": 207.6
+    },
+    "1912.10162": {
+      "source": "1912.10162.txt",
+      "method": "fixed",
+      "model": "gpt-4o-mini",
+      "chunks": 17,
+      "chunking_prompt_tokens": 0,
+      "entities": 171,
+      "relations": 116,
+      "prompt_tokens": 5439,
+      "completion_tokens": 7213,
+      "failed_chunks": 1,
+      "seconds": 116.2
+    },
+    "1905.07562": {
+      "source": "1905.07562.txt",
+      "method": "fixed",
+      "model": "gpt-4o-mini",
+      "chunks": 26,
+      "chunking_prompt_tokens": 0,
+      "entities": 278,
+      "relations": 187,
+      "prompt_tokens": 8873,
+      "completion_tokens": 12485,
+      "failed_chunks": 1,
+      "seconds": 180.6
+    },
+    "1911.06919": {
+      "source": "1911.06919.txt",
+      "method": "fixed",
+      "model": "gpt-4o-mini",
+      "chunks": 26,
+      "chunking_prompt_tokens": 0,
+      "entities": 281,
+      "relations": 153,
+      "prompt_tokens": 8915,
+      "completion_tokens": 12537,
+      "failed_chunks": 0,
+      "seconds": 183.4
+    },
+    "1610.00479": {
+      "source": "1610.00479.txt",
+      "method": "fixed",
+      "model": "gpt-4o-mini",
+      "chunks": 52,
+      "chunking_prompt_tokens": 0,
+      "entities": 583,
+      "relations": 327,
+      "prompt_tokens": 18198,
+      "completion_tokens": 23883,
+      "failed_chunks": 0,
+      "seconds": 352.4
+    },
+    "1911.09709": {
+      "source": "1911.09709.txt",
+      "method": "fixed",
+      "model": "gpt-4o-mini",
+      "chunks": 30,
+      "chunking_prompt_tokens": 0,
+      "entities": 346,
+      "relations": 188,
+      "prompt_tokens": 10647,
+      "completion_tokens": 15116,
+      "failed_chunks": 0,
+      "seconds": 226.3
+    },
+    "1806.07042": {
+      "source": "1806.07042.txt",
+      "method": "fixed",
+      "model": "gpt-4o-mini",
+      "chunks": 33,
+      "chunking_prompt_tokens": 0,
+      "entities": 355,
+      "relations": 182,
+      "prompt_tokens": 11141,
+      "completion_tokens": 15520,
+      "failed_chunks": 0,
+      "seconds": 234.5
+    },
+    "1706.02427": {
+      "source": "1706.02427.txt",
+      "method": "fixed",
+      "model": "gpt-4o-mini",
+      "chunks": 32,
+      "chunking_prompt_tokens": 0,
+      "entities": 324,
+      "relations": 207,
+      "prompt_tokens": 11802,
+      "completion_tokens": 14618,
+      "failed_chunks": 0,
+      "seconds": 218.1
+    },
+    "1912.02866": {
+      "source": "1912.02866.txt",
+      "method": "fixed",
+      "model": "gpt-4o-mini",
+      "chunks": 29,
+      "chunking_prompt_tokens": 0,
+      "entities": 320,
+      "relations": 220,
+      "prompt_tokens": 9808,
+      "completion_tokens": 14386,
+      "failed_chunks": 0,
+      "seconds": 211.8
+    },
+    "2003.09244": {
+      "source": "2003.09244.txt",
+      "method": "fixed",
+      "model": "gpt-4o-mini",
+      "chunks": 39,
+      "chunking_prompt_tokens": 0,
+      "entities": 432,
+      "relations": 282,
+      "prompt_tokens": 13266,
+      "completion_tokens": 19741,
+      "failed_chunks": 0,
+      "seconds": 285.3
+    },
+    "1611.06322": {
+      "source": "1611.06322.txt",
+      "method": "fixed",
+      "model": "gpt-4o-mini",
+      "chunks": 29,
+      "chunking_prompt_tokens": 0,
+      "entities": 292,
+      "relations": 180,
+      "prompt_tokens": 9765,
+      "completion_tokens": 13358,
+      "failed_chunks": 0,
+      "seconds": 192.1
+    },
+    "1908.06259": {
+      "source": "1908.06259.txt",
+      "method": "fixed",
+      "model": "gpt-4o-mini",
+      "chunks": 22,
+      "chunking_prompt_tokens": 0,
+      "entities": 234,
+      "relations": 155,
+      "prompt_tokens": 7706,
+      "completion_tokens": 10446,
+      "failed_chunks": 0,
+      "seconds": 150.5
+    },
+    "1910.01992": {
+      "source": "1910.01992.txt",
+      "method": "fixed",
+      "model": "gpt-4o-mini",
+      "chunks": 16,
+      "chunking_prompt_tokens": 0,
+      "entities": 188,
+      "relations": 102,
+      "prompt_tokens": 5701,
+      "completion_tokens": 8589,
+      "failed_chunks": 0,
+      "seconds": 118.5
+    }
+  },
+  "note": ""
+}

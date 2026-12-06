@@ -821,3 +821,79 @@ Không dùng để chọn lại proxy. Dữ liệu và script: `experiments/anal
 - **Ma trận lỗi** (LiteLLM, nhà cung cấp OpenAI giả, 5 câu × 4 loại, claude-haiku thật ≈ 0,013 USD):
   phục hồi 20/20; thời gian trung vị 500: 1,7 s; 503: 1,7 s (1 lượt 46,8 s); 429: 45,8 s; treo: 136,9 s (> 45 s
   của backend).
+
+---
+
+## 18. Chọn kho vector hay graph theo loại câu hỏi (TASK-82, 05/12/2026)
+
+Bản đăng ký trước và sai lệch khi chạy: `docs/tasks/2026-11-16/log-hung.md` (mục "bản đăng ký trước TASK-82" và "sai lệch").
+
+### Kết quả (chạy thật, 200 câu HotpotQA, 859 đoạn trong một agent)
+
+Nguồn số liệu thô: `experiments/rag/results/hotpot-vg-real-20261205-130515/` (`summary.csv`, `per_question.csv`, `paired.json`, `run_info.json`). Khoảng tin cậy 95% = bootstrap ghép cặp theo câu hỏi, 10.000 lần, seed 42.
+
+**Recall-all@5 (cả 2 đoạn vàng nằm trong 5 đoạn đầu), chỉ số chính**
+
+| Phương án | Tổng (200) | `bridge` (100) | `comparison` (100) |
+|---|---|---|---|
+| vector | **0,910** | **0,820** | **1,000** |
+| graph bản 1 | 0,040 | 0,010 | 0,070 |
+| graph bản 2 | 0,290 | 0,230 | 0,350 |
+| lai (RRF) | 0,840 | 0,780 | 0,900 |
+
+Chỉ số phụ (tổng): Recall-all@10 vector 0,965, graph v1 0,120, graph v2 0,535, lai 0,945; Recall-any@5 vector 1,000, graph v1 0,250, graph v2 0,750, lai 0,985; MRR@10 vector 0,978, graph v1 0,140, graph v2 0,481, lai 0,843. Không có câu nào graph trả rỗng.
+
+**Chênh lệch Recall-all@5 so với vector (KTC 95%)**
+- graph v1 trừ vector: -0,87 [-0,915; -0,82]; graph v2 trừ vector: **-0,62 [-0,69; -0,55]** (`bridge` -0,59 [-0,69; -0,48]; `comparison` -0,65 [-0,74; -0,55]). Vector đúng mà graph v2 sai: 127 câu; chiều ngược lại: 3 câu.
+- lai trừ vector: **-0,07 [-0,12; -0,02]** (`bridge` -0,04 [-0,12; +0,04]; `comparison` -0,10 [-0,16; -0,05]). Lai tốt hơn vector 6 câu, kém hơn 20 câu.
+- graph v2 trừ graph v1: **+0,25 [+0,185; +0,315]** (`bridge` +0,22 [+0,14; +0,30]; `comparison` +0,28 [+0,18; +0,38]).
+
+**Áp luật hướng dẫn creator (đã đăng ký):** ở cả hai loại câu hỏi, cận trên của (graph v2 trừ vector) < 0 nên ghi "**vector tốt hơn rõ ràng**"; graph v1 tương tự. Lai: cận trên < 0 ở tổng thể và ở `comparison`, chứa 0 ở `bridge` ("chưa phân biệt được"); không có loại nào lai được khuyến nghị. **Hướng dẫn: mặc định vector; graph chỉ nên chọn khi cần xem quan hệ giữa các thực thể, chấp nhận chi phí nạp gấp khoảng 126 lần.**
+
+**Giả thuyết:** H1 đúng (graph v2 hơn v1, KTC chặt trên 0). H2 **sai** (ở `bridge` graph v2 kém vector 0,59). H3 **sai** (lai kém vector, không hơn). H4 đúng (graph 0,252 USD so với vector khoảng 0,002 USD cho 859 đoạn, gấp khoảng 126 lần).
+
+**Chi phí:** nạp graph 0,252 USD (208.248 token vào, 367.860 token ra, 7.484 thực thể, 6.199 quan hệ), vector khoảng 0,002 USD (101.313 token embedding, tính ở lần chạy đầu, lần này lấy từ cache). Tổng 0,254 USD, dưới trần 0,40 USD. Chưa tính token của các lượt trích bị lỗi JSON (nhỏ). Độ trễ truy hồi graph: v1 trung bình 55 ms (p95 71 ms), v2 36 ms (p95 55 ms), không gọi LLM.
+
+**Sai lệch khi chạy (đã ghi trước khi truy hồi, xem mục trên):** 26/798 bài (3,3%) không trích được thực thể (gpt-4o-mini trả JSON không hợp lệ ở bài một đoạn) nên không có trong đồ thị; chấp nhận, cờ `--accept-failed`. **Độ nhạy (phân tích phụ, không dùng áp luật):** bỏ 8 câu có bài vàng không vào đồ thị, còn 192 câu: vector 0,906; graph v1 0,042; graph v2 0,302; lai 0,854. Kết luận không đổi.
+
+**Hạn chế phải ghi vào báo cáo:** HotpotQA tiếng Anh, văn bản Wikipedia ngắn (mỗi bài thường một đoạn); một mô hình trích (`gpt-4o-mini`), một lần chạy; xếp hạng graph chỉ so khớp từ khóa, chưa chuẩn hóa tên thực thể, chưa bỏ dấu; recall đo "tìm được đoạn vàng", chưa đo chất lượng câu trả lời; vector ở đây quét chính xác trong script (không qua index HNSW). Graph v2 là thiết kế đăng ký trước, không tinh chỉnh sau khi xem số; **chưa chứng minh graph không thể tốt hơn** với cách xếp hạng khác, chỉ cho biết với cách xếp hạng hiện có trong sản phẩm thì vector vượt rõ.
+
+### Cập nhật sau khi sửa lỗi trích thực thể (05/12/2026, tối)
+
+Nguyên nhân 26/798 bài không vào được đồ thị đã tìm ra: **23/26 bị cắt cụt ở `max_tokens=700`** (`finish_reason=length`), 3/26 tự qua khi gọi lại. Sau khi sửa (`max_tokens` 1.500, thử lại một lần khi bị cắt), nạp lại đúng 26 bài: **26/26 thành công, 0 đoạn lỗi** (8.021 token vào, 20.451 token ra, 0,0135 USD). **Các số ở bảng trên giữ nguyên** vì đo bằng bản cũ; phân tích độ nhạy (bỏ 8 câu bị ảnh hưởng) cho thấy chênh lệch nhỏ (graph bản 2 0,29 -> 0,30), kết luận không đổi. Chưa nạp lại cả 798 bài để đo lại với bản đã sửa.
+
+## 19. Chọn cỡ đoạn và cách cắt dưới cùng ngân sách ngữ cảnh (TASK-76b, 06/12/2026)
+
+**Câu hỏi:** cách cắt (fixed, recursive, structure) và cỡ đoạn (300, 500, 1000 ký tự) có làm truy hồi tốt hơn khi lượng ngữ cảnh đưa cho model là như nhau không? TASK-76 (so bốn cách cắt ở top_k cố định) không phân biệt được, vì đoạn ngắn thì top_k=5 lấy ít chữ hơn; 76b sửa chỗ đó.
+
+**Thiết kế (đăng ký trước, `docs/tasks/2026-11-16/log-khoa.md`):**
+- 3 bộ: Qasper (400 câu, tiếng Anh), ConditionalQA (271 câu, tiếng Anh), MLQA tiếng Việt (400 câu). 9 cấu hình mỗi bộ. Embedding `text-embedding-3-small`, chạy thật.
+- Luật lấy đoạn: luôn lấy đoạn đầu, dừng khi đoạn kế vượt ngân sách, tối đa 20 đoạn.
+- **Chỉ số chính: Recall@2000c** = tỉ lệ câu hỏi mà đoạn bằng chứng nằm trong phần ngữ cảnh khoảng 2.000 ký tự (đơn vị: tỉ lệ 0-1, càng cao càng tốt; nhóm tự định nghĩa theo cách đo Recall@k của BEIR nhưng cắt theo ký tự thay vì theo số đoạn). Phụ: Recall@1000c, Recall@5000c, Recall@5, MRR@10.
+- Luật quyết định khóa trước: một cấu hình qualified khi Recall@2000c **hơn fixed-1000** với khoảng tin cậy 95% (paired bootstrap, 10.000 lần, seed 42) không chứa 0 ở ít nhất 2/3 bộ và không kém có ý nghĩa ở bộ còn lại. Nhiều cấu hình qualified thì chọn chi phí embedding thấp nhất.
+- Chi phí chạy thật: 9,6M token embedding, 0,192 USD.
+
+**Kết quả: chênh lệch Recall@2000c so với fixed-1000** (in đậm = khoảng tin cậy không chứa 0)
+
+| Bộ | recursive-1000 | structure-1000 | structure-500 | structure-300 | fixed-500 | fixed-300 |
+|---|---|---|---|---|---|---|
+| Qasper (fixed-1000 = 0,211) | +0,020 | **+0,049** | +0,039 | -0,018 | -0,001 | **-0,048** (kém) |
+| ConditionalQA (0,613) | +0,004 | **+0,085** | **+0,097** | **+0,097** | **+0,065** | +0,028 |
+| MLQA (0,555) | **+0,110** | **+0,110** | **+0,203** | **+0,255** | **+0,125** | **+0,170** |
+
+Recursive-500 và recursive-300 chỉ hơn ở MLQA (+0,203 và +0,255). Số đầy đủ: `experiments/rag/results/chunking-size-real-20261206-142239/{summary.csv,decision.json}`.
+
+**Quyết định theo luật:** qualified gồm `structure-1000`, `structure-500`, `structure-300`, `fixed-500`. Tie-break chi phí chọn `structure-300`, nhưng khác biệt chi phí chỉ 0,28% (2.186.258 so với 2.192.134 token) nên **chưa đổi mặc định sản phẩm**; mặc định do đánh giá đầu-cuối (TASK-83, mục 20 khi có kết quả) quyết.
+
+**Đọc kết quả (điều được và không được kết luận):**
+- Dưới cùng ngân sách ngữ cảnh, `structure` hơn `fixed` ở hầu hết cặp (bộ, cỡ). Trừ ngoại lệ Qasper ở cỡ 300, nơi không hơn.
+- Cỡ đoạn nhỏ có lợi ở tài liệu ngắn (MLQA: 300 hơn 1000 tới +0,255) và trung tính hoặc có hại ở bài báo dài (Qasper: fixed-300 kém hơn fixed-1000 có ý nghĩa). **Không có cấu hình nào thắng ở mọi bộ.**
+- Ba cỡ của `structure` gần như ngang nhau ở Qasper và ConditionalQA; chỉ MLQA phân biệt được.
+- **Không được viết "cách cắt X là tốt nhất".** Chỉ được viết: nhóm structure-1000/500/300 và fixed-500 vượt fixed-1000 theo luật khóa trước, và chênh lệch giữa chúng không đủ để chọn trên recall.
+- structure-500 là lựa chọn an toàn nếu TASK-83 cũng ngang nhau: hơn có ý nghĩa ở ConditionalQA và MLQA, không kém ở Qasper (+0,039, khoảng tin cậy chứa 0).
+
+**Hạn chế phải ghi vào báo cáo:**
+- **Ở MLQA, `structure` và `recursive` cho đoạn y hệt** (cùng số đoạn, cùng độ dài): văn bản MLQA không có tiêu đề nên `structure` rơi về cắt đệ quy. Hai cột này ở MLQA không phải hai quan sát độc lập.
+- Recall đo "bằng chứng có nằm trong ngữ cảnh", chưa đo chất lượng câu trả lời; recall@5 (cố định 5 đoạn) của cỡ 300 thấp vì 5 đoạn 300 ký tự chỉ là 1.500 ký tự, đó là lý do dùng ngân sách ký tự.
+- Sản phẩm hiện lấy top_k đoạn chứ chưa cắt theo ngân sách ký tự (việc H3 tuần 07/12); số ở đây chỉ áp dụng cho sản phẩm sau khi có H3.
+- Hai bộ tiếng Anh, một bộ tiếng Việt; một mô hình embedding; một lần chạy.

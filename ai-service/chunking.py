@@ -93,7 +93,7 @@ def _validate_size_overlap(size: int, overlap: int) -> None:
 # ---------------------------------------------------------------------------------------------
 
 
-def chunk_fixed(text: str, size: int = 1000, overlap: int = 150) -> list[Chunk]:
+def chunk_fixed(text: str, size: int = 1000, overlap: int = 0) -> list[Chunk]:
     """Chia theo số ký tự cố định, cắt ở ranh giới từ, hai đoạn liền nhau gối lên nhau tối đa `overlap` ký tự.
 
     Cùng thuật toán với `ingest.chunk_text` cũ, khác ở chỗ: giữ xuống dòng, trả về vị trí ký tự.
@@ -142,7 +142,7 @@ RECURSIVE_SEPARATORS: tuple[str, ...] = ("\n\n", "\n", ". ", "? ", "! ", " ")
 def _recursive_spans(
     text: str, start: int, end: int, size: int, overlap: int, separators: tuple[str, ...]
 ) -> list[tuple[int, int]]:
-    """Thuật toán của LangChain `RecursiveCharacterTextSplitter._split_text`, giữ vị trí ký tự.
+    """Theo thuật toán LangChain `RecursiveCharacterTextSplitter._split_text` (gần giống), giữ vị trí ký tự.
 
     1. Chọn dấu tách THÔ NHẤT có mặt trong khoảng, tách thành các mảnh cùng cấp.
     2. Mảnh vừa `size` -> để dành; các mảnh để dành LIỀN NHAU được gộp lại (`_merge_spans`).
@@ -197,10 +197,10 @@ def _recursive_spans(
 def chunk_recursive(
     text: str,
     size: int = 1000,
-    overlap: int = 150,
+    overlap: int = 0,
     separators: tuple[str, ...] = RECURSIVE_SEPARATORS,
 ) -> list[Chunk]:
-    """Level 2 (Kamradt) = thuật toán `RecursiveCharacterTextSplitter` của LangChain (`_recursive_spans`).
+    """Level 2 (Kamradt), gần giống `RecursiveCharacterTextSplitter` của LangChain (`_recursive_spans`).
 
     Tách bằng dấu tách thô nhất (đoạn văn), gộp các mảnh liền nhau cùng cấp cho gần `size`; chỉ mảnh
     nào quá dài mới bị tách tiếp bằng dấu mịn hơn (dòng -> câu -> từ), và được cắt RIÊNG.
@@ -465,7 +465,7 @@ def _main_section(sections: list[_Section], start: int, end: int) -> _Section:
 
 
 def chunk_structure(
-    text: str, size: int = 1000, overlap: int = 150, min_size: int = 200
+    text: str, size: int = 1000, overlap: int = 0, min_size: int = 200
 ) -> list[Chunk]:
     """Cắt tại đầu mục của tài liệu: mỗi mục (Markdown #, Chương/Điều, mục bài báo) là một đơn vị.
 
@@ -529,9 +529,31 @@ METHOD_PARAMS: dict[str, frozenset[str]] = {
     "structure": frozenset({"size", "overlap", "min_size"}),
 }
 DEFAULT_METHOD = "fixed"
-# Trần độ dài đoạn: text-embedding-3-small nhận tối đa 8.191 token mỗi đầu vào; 8.000 ký tự an toàn
-# cả với tiếng Việt (nhiều token hơn trên mỗi ký tự so với tiếng Anh).
+# Trần độ dài đoạn: text-embedding-3-small nhận tối đa 8.191 token mỗi đầu vào. Đo bằng tiktoken cl100k_base (04/12)
+# trên dữ liệu TASK-76: tiếng Việt (MLQA-vi) trung bình 0,46 token/ký tự, tiếng Anh 0,21-0,24; đoạn 8.000 ký tự nhiều
+# token nhất là 0,56 token/ký tự (~4.500 token), nên 8.000 ký tự vẫn dưới giới hạn.
 MAX_CHUNK_CHARS = 8000
+# Mặc định của chữ ký các hàm chunk_*.
+# 0 từ 04/12/2026: TASK-76 (4 bộ đề, chạy thật 02/12) cho thấy gối đầu 150 ký tự không giúp truy hồi
+# trên bộ nào mà tốn thêm 10-17% số đoạn; mặc định Conduit = fixed 1.000 ký tự, overlap 0.
+DEFAULT_OVERLAP = 0
+DEFAULT_MIN_SIZE = 200
+
+
+def _scale_defaults(method: str, params: dict) -> None:
+    """Người dùng chỉ đặt kích thước đoạn thì `overlap` / `min_size` MẶC ĐỊNH co theo cho hợp lệ.
+
+    Không có bước này, `size` = 200 (không gửi overlap) bị từ chối vì overlap mặc định 150 >= 200/2,
+    và `size` = 150 với structure/semantic bị từ chối vì min_size mặc định 200 > 150 — dù form cấu hình
+    cho phép kích thước từ 100. Giá trị người dùng GỬI TƯỜNG MINH thì giữ nguyên và vẫn được kiểm chặt.
+    """
+    limit = params.get("max_size" if method == "semantic" else "size")
+    if limit is None:
+        return
+    if "overlap" in METHOD_PARAMS[method] and "overlap" not in params:
+        params["overlap"] = min(DEFAULT_OVERLAP, max(0, limit // 2 - 1))
+    if "min_size" in METHOD_PARAMS[method] and "min_size" not in params:
+        params["min_size"] = min(DEFAULT_MIN_SIZE, limit)
 
 
 def chunk(
@@ -561,6 +583,7 @@ def chunk(
     for name in ("size", "max_size"):
         if params.get(name, 0) > MAX_CHUNK_CHARS:
             raise ValueError(f"Parameter '{name}' must be <= {MAX_CHUNK_CHARS}")
+    _scale_defaults(method, params)
 
     if method == "fixed":
         return chunk_fixed(text, **params)

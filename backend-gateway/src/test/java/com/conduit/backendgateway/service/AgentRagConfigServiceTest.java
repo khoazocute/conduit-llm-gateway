@@ -106,6 +106,17 @@ class AgentRagConfigServiceTest {
     }
 
     @Test
+    void hybridKbTypeIsAccepted() {
+        stubFind();
+        stubSave();
+
+        RagConfigResponse res = service.put(agent.getId(), principal(ownerId, UserRole.creator),
+                request("hybrid", "fixed", 5, null));
+
+        assertThat(res.ragConfig().kbType()).isEqualTo(KbType.hybrid);
+    }
+
+    @Test
     void otherCreator_isForbidden_forGetPutAndDelete() {
         stubFind();
         UserPrincipal other = principal(UUID.randomUUID(), UserRole.creator);

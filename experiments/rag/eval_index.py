@@ -14,6 +14,8 @@ Nguồn vector:
   - recall@k so với top-k CHÍNH XÁC (tính bằng numpy, độc lập với DB);
   - độ trễ truy vấn phía server (EXPLAIN ANALYZE "Execution Time"): trung bình, p50, p95;
   - tỉ lệ truy vấn trả THIẾU kết quả (vấn đề lọc sau của index khi có WHERE agent_id);
+  - tỉ lệ truy vấn SAI THỨ TỰ: danh sách trả về không giảm dần theo cosine chính xác (relaxed_order được sắp
+    lại ở truy vấn ngoài như README pgvector);
   - tỉ lệ truy vấn planner thực sự dùng index vector;
   - thời gian tạo index, dung lượng index.
 
@@ -150,13 +152,28 @@ def vector_literal(v: np.ndarray) -> str:
     return "[" + ",".join(f"{float(a):.9g}" for a in v) + "]"
 
 
-def query_sql(literal: str, k: int, agent: int | None) -> str:
+def query_sql(literal: str, k: int, agent: int | None, reorder: bool = False) -> str:
     where = "" if agent is None else f" WHERE agent_id = {int(agent)}"
+    if reorder:
+        # iterative_scan = relaxed_order có thể trả kết quả hơi sai thứ tự -> sắp lại ở truy vấn ngoài, đúng mẫu
+        # trong README pgvector ("+ 0" cần cho PostgreSQL 17+ để planner không bỏ bước sắp xếp).
+        return (f"WITH relaxed AS MATERIALIZED (SELECT id, embedding <=> '{literal}'::vector AS distance"
+                f" FROM {TABLE}{where} ORDER BY distance LIMIT {int(k)})"
+                f" SELECT id FROM relaxed ORDER BY distance + 0")
     return f"SELECT id FROM {TABLE}{where} ORDER BY embedding <=> '{literal}'::vector LIMIT {int(k)}"
 
 
-def run_one(conn, literal, k, agent):
-    q = query_sql(literal, k, agent)
+def out_of_order(ids: list[int], x: np.ndarray, qv: np.ndarray, tol: float = 1e-6) -> bool:
+    """Sai thứ tự: danh sách trả về KHÔNG giảm dần theo độ giống cosine chính xác (numpy). Độc lập với recall:
+    đo riêng việc xếp hạng, kể cả khi tập kết quả đúng."""
+    if len(ids) < 2:
+        return False
+    sims = x[ids] @ qv
+    return bool(np.any(np.diff(sims) > tol))
+
+
+def run_one(conn, literal, k, agent, reorder=False):
+    q = query_sql(literal, k, agent, reorder)
     ids = [row[0] for row in conn.execute(q)]
     plan = conn.execute("EXPLAIN (ANALYZE, FORMAT JSON) " + q).fetchone()[0][0]
     uses_ann = ANN_INDEX in json.dumps(plan)
@@ -168,26 +185,29 @@ def run_one(conn, literal, k, agent):
 # ---------------------------------------------------------------------------------------------
 
 
-def measure(conn, label, params, settings, queries, literals, truth, k, query_agents, scope, per_query):
+def measure(conn, label, params, settings, x, queries, literals, truth, k, query_agents, scope, per_query):
     for s in settings:
         conn.execute(s)
+    reorder = params.get("iterative_scan") == "relaxed_order"
     # Làm nóng cache: 20 truy vấn đầu, không tính.
     for i in range(min(20, len(queries))):
-        conn.execute(query_sql(literals[i], k, None if scope == "global" else query_agents[i])).fetchall()
+        conn.execute(query_sql(literals[i], k, None if scope == "global" else query_agents[i], reorder)).fetchall()
 
-    recalls, latencies, short, ann = [], [], 0, 0
+    recalls, latencies, short, ann, disorder = [], [], 0, 0, 0
     for i in range(len(queries)):
         agent = None if scope == "global" else int(query_agents[i])
-        ids, ms, uses_ann = run_one(conn, literals[i], k, agent)
+        ids, ms, uses_ann = run_one(conn, literals[i], k, agent, reorder)
         expected = truth[scope][i]
         recall = len(set(ids) & set(expected)) / len(expected) if expected else 1.0
+        wrong_order = out_of_order(ids, x, queries[i])
         recalls.append(recall)
         latencies.append(ms)
         short += len(ids) < len(expected)
         ann += uses_ann
+        disorder += wrong_order
         per_query.append({"index": label, **params, "scope": scope, "query": i, "agent": agent,
                           "expected": len(expected), "returned": len(ids), "recall": round(recall, 4),
-                          "latency_ms": round(ms, 3), "uses_ann_index": uses_ann})
+                          "out_of_order": wrong_order, "latency_ms": round(ms, 3), "uses_ann_index": uses_ann})
     lat = np.array(latencies)
     row = {
         "index": label, **params, "scope": scope,
@@ -196,12 +216,27 @@ def measure(conn, label, params, settings, queries, literals, truth, k, query_ag
         "latency_p50_ms": round(float(np.percentile(lat, 50)), 3),
         "latency_p95_ms": round(float(np.percentile(lat, 95)), 3),
         "short_result_rate": round(short / len(queries), 4),
+        "out_of_order_rate": round(disorder / len(queries), 4),
         "ann_plan_rate": round(ann / len(queries), 4),
     }
     print(f"  {label:8} {json.dumps(params):55} {scope:8} recall@{k}={row['recall_at_k']:.3f}"
           f"  mean={row['latency_mean_ms']:.2f}ms p95={row['latency_p95_ms']:.2f}ms"
-          f"  short={row['short_result_rate']:.2f} ann_plan={row['ann_plan_rate']:.2f}")
+          f"  short={row['short_result_rate']:.2f} disorder={row['out_of_order_rate']:.2f}"
+          f" ann_plan={row['ann_plan_rate']:.2f}")
     return row
+
+
+RECALL_MIN = 0.95  # luật chọn đã đăng ký (log-khoa.md mục B)
+
+
+def decide(summary: list[dict]) -> dict:
+    """Luật đã đăng ký: trong các cấu hình có recall@10 >= 0,95 VÀ tỉ lệ trả thiếu = 0 trên truy vấn LỌC THEO
+    AGENT, chọn cấu hình có p95 thấp nhất. "none" (quét chính xác) luôn đạt điều kiện nên luôn được so."""
+    agent_rows = [r for r in summary if r["scope"] == "agent"]
+    eligible = [r for r in agent_rows if r["recall_at_k"] >= RECALL_MIN and r["short_result_rate"] == 0]
+    winner = min(eligible, key=lambda r: r["latency_p95_ms"])
+    return {"rule": f"scope=agent, recall@k >= {RECALL_MIN}, short_result_rate == 0 -> min latency_p95_ms",
+            "eligible": eligible, "winner": winner}
 
 
 def build_index(conn, label, ddl):
@@ -226,6 +261,7 @@ def write_csv(path: pathlib.Path, rows: list[dict]) -> None:
 
 
 def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8")
     args = parse_args()
     rng = np.random.default_rng(args.seed)
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -270,7 +306,7 @@ def main() -> None:
     conn.execute(f"DROP INDEX IF EXISTS {ANN_INDEX}")
     builds.append({"index": "none", "ddl": "", "build_seconds": 0, "size_mb": 0})
     for scope in ("global", "agent"):
-        summary.append(measure(conn, "none", {}, [], q, literals, truth, k, query_agents, scope, per_query))
+        summary.append(measure(conn, "none", {}, [], x, q, literals, truth, k, query_agents, scope, per_query))
 
     # 2. IVFFlat: lists theo README pgvector (rows/1000 khi <= 1M dòng, sqrt(rows) khi lớn hơn).
     if args.ivf_lists:
@@ -285,11 +321,11 @@ def main() -> None:
         base = [f"SET ivfflat.probes = {probes}"]
         params = {"lists": lists, "probes": probes}
         summary.append(measure(conn, "ivfflat", {**params, "iterative_scan": "off"},
-                               base + ["SET ivfflat.iterative_scan = off"], q, literals, truth, k,
+                               base + ["SET ivfflat.iterative_scan = off"], x, q, literals, truth, k,
                                query_agents, "global", per_query))
         for mode in ("off", "relaxed_order"):
             summary.append(measure(conn, "ivfflat", {**params, "iterative_scan": mode},
-                                   base + [f"SET ivfflat.iterative_scan = {mode}"], q, literals, truth, k,
+                                   base + [f"SET ivfflat.iterative_scan = {mode}"], x, q, literals, truth, k,
                                    query_agents, "agent", per_query))
 
     # 3. HNSW: đồ thị nhiều tầng; ef_search = độ rộng tìm kiếm lúc truy vấn.
@@ -300,11 +336,11 @@ def main() -> None:
         base = [f"SET hnsw.ef_search = {ef}"]
         params = {"m": args.hnsw_m, "ef_construction": args.hnsw_ef_construction, "ef_search": ef}
         summary.append(measure(conn, "hnsw", {**params, "iterative_scan": "off"},
-                               base + ["SET hnsw.iterative_scan = off"], q, literals, truth, k,
+                               base + ["SET hnsw.iterative_scan = off"], x, q, literals, truth, k,
                                query_agents, "global", per_query))
         for mode in ("off", "relaxed_order"):
             summary.append(measure(conn, "hnsw", {**params, "iterative_scan": mode},
-                                   base + [f"SET hnsw.iterative_scan = {mode}"], q, literals, truth, k,
+                                   base + [f"SET hnsw.iterative_scan = {mode}"], x, q, literals, truth, k,
                                    query_agents, "agent", per_query))
 
     agent_sizes = np.bincount(data_agents, minlength=args.agents)
@@ -319,6 +355,12 @@ def main() -> None:
     write_csv(out / "summary.csv", summary)
     write_csv(out / "build.csv", builds)
     write_csv(out / "per_query.csv", per_query)
+    decision = decide(summary)
+    (out / "decision.json").write_text(json.dumps(decision, ensure_ascii=False, indent=2), encoding="utf-8")
+    w = decision["winner"]
+    print(f"INDEX MẶC ĐỊNH (theo luật): {w['index']} "
+          f"{ {k_: v for k_, v in w.items() if k_ in ('lists', 'probes', 'm', 'ef_construction', 'ef_search', 'iterative_scan')} }"
+          f" recall@{k}={w['recall_at_k']} p95={w['latency_p95_ms']}ms ({len(decision['eligible'])} cấu hình đạt)")
 
     if not args.keep_table:
         conn.execute(f"DROP TABLE IF EXISTS {TABLE}")

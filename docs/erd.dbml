@@ -214,6 +214,7 @@ Table messages {
   credit_charged int [default: 0]
   model_used varchar
   latency_ms int
+  rag_sources jsonb [note: 'V7: [{source_file, chunk_index, distance}] cac doan RAG da dung; khong luu noi dung']
   created_at timestamp [default: `now()`]
 }
 

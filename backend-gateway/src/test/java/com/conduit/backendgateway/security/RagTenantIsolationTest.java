@@ -177,7 +177,8 @@ class RagTenantIsolationTest {
 
         ArgumentCaptor<List<ChatTurn>> turns = ArgumentCaptor.forClass(List.class);
         verify(proxyChatClient).complete(anyString(), turns.capture());
-        String prompt = turns.getValue().toString();
+        // Mac dinh bat hardened-context: khoang trang trong doan duoc thay bang dau ˆ (datamarking), khoi lai de so khop.
+        String prompt = turns.getValue().toString().replace("ˆ", " ");
         assertThat(prompt).as("ngu canh cua chinh agent B duoc dua vao").contains(DOC_OF_B);
         assertThat(prompt).as("doan cua agent A KHONG BAO GIO lot vao hoi thoai voi agent B")
                 .doesNotContain("BI_MAT_CUA_A").doesNotContain("KHOA-2026").doesNotContain("a-secret.txt");

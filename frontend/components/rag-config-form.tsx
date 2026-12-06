@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiClientError, apiFetch } from "@/lib/api/client";
 import {
   CHUNKING_METHODS,
   PIPELINE_STEPS,
   type ChunkingMethod,
   type ChunkingParams,
+  type KbStatus,
   type KbType,
+  type KnowledgeBaseFile,
   type PipelineStepName,
   type RagConfig,
   type RagConfigResponse,
@@ -18,6 +20,22 @@ const STEP_LABELS: Record<PipelineStepName, string> = {
   retrieve: "Retrieve from knowledge base",
   build_context: "Build reference context",
   call_llm: "Call LLM",
+};
+
+const KB_LABELS: Record<KbType, string> = {
+  vector: "Vector DB (pgvector)",
+  graph: "Graph DB (Neo4j)",
+  hybrid: "Hybrid (vector + graph)",
+};
+
+// Numbers: TASK-82, HotpotQA 200 multi-hop questions, share of questions where both needed passages are in the top 5.
+const KB_HINTS: Record<KbType, string> = {
+  vector:
+    "Default and recommended: matches meaning, cheap to upload. In our test it found all needed passages for 91% of questions.",
+  graph:
+    "Finds passages that mention the entities named in the question (people, products, article numbers) and their neighbours. In our test it reached 29%: use it only when questions name entities explicitly.",
+  hybrid:
+    "Runs both and fuses the two rankings (RRF). It keeps the vector safety net and adds exact entity hits; in our test it scored 84%, not better than vector alone (91%).",
 };
 
 const DEFAULT_STEPS: Record<PipelineStepName, boolean> = {
@@ -40,9 +58,10 @@ interface RagConfigFormProps {
 export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
   const [loaded, setLoaded] = useState<RagConfigResponse | null>(null);
   const [kbType, setKbType] = useState<KbType>("vector");
-  const [method, setMethod] = useState<ChunkingMethod>("recursive");
-  const [chunkSize, setChunkSize] = useState("800");
-  const [overlap, setOverlap] = useState("100");
+  // Defaults = configuration chosen by the TASK-76 evaluation (fixed, 1000 chars, no overlap).
+  const [method, setMethod] = useState<ChunkingMethod>("fixed");
+  const [chunkSize, setChunkSize] = useState("1000");
+  const [overlap, setOverlap] = useState("0");
   const [topK, setTopK] = useState("5");
   const [steps, setSteps] = useState<Record<PipelineStepName, boolean>>(DEFAULT_STEPS);
   const [saving, setSaving] = useState(false);
@@ -120,6 +139,7 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
   const enabled = loaded?.rag_config != null;
 
   return (
+    <>
     <form onSubmit={handleSave} className="card stack-md" style={{ marginTop: 24, maxWidth: 760 }}>
       <div className="row">
         <span className="mono faint">03</span>
@@ -136,22 +156,25 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
       <div>
         <div className="label">Knowledge base type</div>
         <div className="seg">
-          {(["vector", "graph"] as const).map((t) => (
+          {(["vector", "graph", "hybrid"] as const).map((t) => (
             <button
               key={t}
               type="button"
               className={kbType === t ? "is-active" : ""}
               onClick={() => setKbType(t)}
             >
-              {t === "vector" ? "Vector DB (pgvector)" : "Graph DB (Neo4j)"}
+              {KB_LABELS[t]}
             </button>
           ))}
         </div>
-        {kbType === "graph" && (
+        <div className="faint" style={{ fontSize: "var(--t-1)", marginTop: 6 }}>
+          {KB_HINTS[kbType]} Use the retrieval test below to check on your own documents (see docs/rag-guide.md).
+        </div>
+        {kbType !== "vector" && (
           <div className="mono" style={{ fontSize: "var(--t-1)", marginTop: 6, color: "var(--warn)" }}>
-            Graph ingestion extracts entities and relations with one gpt-4o-mini call per chunk (slower to upload, up to
-            100 chunks per file). Chat retrieves the chunks that mention the entities in the question or their
-            neighbours.
+            Uploading builds the graph with one gpt-4o-mini call per chunk (about 126x the cost of vector, slower, up to
+            100 chunks per file; about 3% of short passages may yield no entities).
+            {kbType === "hybrid" && " Hybrid also stores the vectors, so a failure on either side fails the file."}
           </div>
         )}
       </div>
@@ -230,6 +253,254 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
           </button>
         )}
       </div>
+      {!enabled && loaded && (
+        <p className="faint" style={{ fontSize: "var(--t-1)", margin: 0 }}>
+          Save the RAG config to enable document upload: files are chunked with the saved settings.
+        </p>
+      )}
+    </form>
+    {enabled && <KnowledgeFiles agentId={agentId} token={token} />}
+    {enabled && <RetrievalTest agentId={agentId} token={token} defaultTopK={topK} />}
+    </>
+  );
+}
+
+const MAX_FILE_BYTES = 5 * 1024 * 1024; // backend app.knowledge-base.max-file-bytes
+const ALLOWED_EXTENSIONS = [".pdf", ".txt"]; // backend KnowledgeBaseService.extensionOf
+const POLL_MS = 3000;
+
+const STATUS_BADGE: Record<KbStatus, string> = {
+  processing: "badge badge-warn",
+  ready: "badge badge-accent",
+  failed: "badge badge-danger",
+};
+
+/**
+ * Upload documents into the agent's knowledge base (POST /agents/{id}/knowledge-base, multipart).
+ * The backend answers 202 right away and chunks + embeds (or builds the graph) in the background,
+ * so the list is polled while any file is still "processing".
+ */
+function KnowledgeFiles({ agentId, token }: { agentId: string; token: string | null }) {
+  const [files, setFiles] = useState<KnowledgeBaseFile[] | null>(null);
+  const [picked, setPicked] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await apiFetch<KnowledgeBaseFile[]>(`/agents/${agentId}/knowledge-base`, { token });
+      setFiles(res);
+    } catch (err) {
+      setMessage({
+        kind: "error",
+        text: err instanceof ApiClientError ? err.apiError.message : "Could not load documents.",
+      });
+    }
+  }, [agentId, token]);
+
+  useEffect(() => {
+    if (!token) return;
+    // Fetch-on-mount: load() sets state only after the request resolves (same as the polling below).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load();
+  }, [load, token]);
+
+  const hasProcessing = files?.some((f) => f.status === "processing") ?? false;
+  useEffect(() => {
+    if (!hasProcessing) return;
+    const id = setInterval(load, POLL_MS);
+    return () => clearInterval(id);
+  }, [hasProcessing, load]);
+
+  function handlePick(e: React.ChangeEvent<HTMLInputElement>) {
+    setMessage(null);
+    const file = e.target.files?.[0] ?? null;
+    if (file) {
+      const lower = file.name.toLowerCase();
+      if (!ALLOWED_EXTENSIONS.some((ext) => lower.endsWith(ext))) {
+        setMessage({ kind: "error", text: "Only .pdf and .txt files are supported." });
+        e.target.value = "";
+        setPicked(null);
+        return;
+      }
+      if (file.size > MAX_FILE_BYTES) {
+        setMessage({ kind: "error", text: "File is larger than 5 MB." });
+        e.target.value = "";
+        setPicked(null);
+        return;
+      }
+    }
+    setPicked(file);
+  }
+
+  async function handleUpload(e: React.FormEvent) {
+    e.preventDefault();
+    if (!picked) return;
+    setUploading(true);
+    setMessage(null);
+    const form = new FormData();
+    form.append("file", picked);
+    try {
+      const kb = await apiFetch<KnowledgeBaseFile>(`/agents/${agentId}/knowledge-base`, {
+        method: "POST",
+        token,
+        body: form,
+      });
+      setFiles((prev) => [kb, ...(prev ?? [])]);
+      setPicked(null);
+      if (inputRef.current) inputRef.current.value = "";
+      setMessage({ kind: "ok", text: `Uploaded ${kb.file_name}: processing in the background.` });
+    } catch (err) {
+      setMessage({ kind: "error", text: err instanceof ApiClientError ? err.apiError.message : "Upload failed." });
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  return (
+    <form onSubmit={handleUpload} className="card stack-md" style={{ marginTop: 16, maxWidth: 760 }}>
+      <div className="row">
+        <span className="mono faint">04</span>
+        <span style={{ fontWeight: 500 }}>Documents</span>
+        <span className="spacer" />
+        <span className="badge">{files ? `${files.length} file(s)` : "-"}</span>
+      </div>
+      <p className="faint" style={{ fontSize: "var(--t-2)", margin: 0 }}>
+        .pdf (with a text layer) or .txt, up to 5 MB. Each file is chunked with the <b>saved</b> config above.
+        Deleting documents is not supported yet, so each upload adds a new copy: do not upload the same file twice.
+      </p>
+      <div className="row">
+        <input
+          ref={inputRef}
+          className="input"
+          style={{ flex: 1 }}
+          type="file"
+          accept={ALLOWED_EXTENSIONS.join(",")}
+          onChange={handlePick}
+        />
+        <button type="submit" className="btn btn-primary" disabled={uploading || !picked}>
+          {uploading ? "Uploading..." : "Upload"}
+        </button>
+      </div>
+      {message && (
+        <p style={{ margin: 0, color: message.kind === "ok" ? "var(--accent)" : "var(--danger)" }}>{message.text}</p>
+      )}
+      {files && files.length === 0 && <p className="faint" style={{ margin: 0 }}>No document yet.</p>}
+      {files && files.length > 0 && (
+        <div className="stack-sm">
+          {files.map((f) => (
+            <div key={f.id} className="row" style={{ fontSize: "var(--t-2)" }}>
+              <span className="mono" style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {f.file_name}
+              </span>
+              <span className="faint mono" style={{ fontSize: "var(--t-1)" }}>
+                {new Date(f.created_at).toLocaleString("vi-VN")}
+              </span>
+              <span className={STATUS_BADGE[f.status]}>{f.status}</span>
+            </div>
+          ))}
+          {files.some((f) => f.status === "failed") && (
+            <p className="faint" style={{ fontSize: "var(--t-1)", margin: 0 }}>
+              Failed: the file had no extractable text, produced too many chunks, or the RAG service was unavailable.
+            </p>
+          )}
+        </div>
+      )}
+    </form>
+  );
+}
+
+interface RetrievalHit {
+  source_file: string;
+  chunk_index: number;
+  distance: number;
+  text: string;
+}
+
+interface RetrievalTestResult {
+  kb_type: KbType;
+  top_k: number;
+  hits: RetrievalHit[];
+}
+
+/**
+ * Retrieval test (idea from Dify): shows which chunks the saved config retrieves for a question.
+ * No LLM call and no credit charged (one embedding call for vector agents), so creators can tune
+ * chunking / top-k / kb type before chatting.
+ */
+function RetrievalTest({ agentId, token, defaultTopK }: { agentId: string; token: string | null; defaultTopK: string }) {
+  const [question, setQuestion] = useState("");
+  const [running, setRunning] = useState(false);
+  const [result, setResult] = useState<RetrievalTestResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleRun(e: React.FormEvent) {
+    e.preventDefault();
+    setRunning(true);
+    setError(null);
+    try {
+      const res = await apiFetch<RetrievalTestResult>(`/agents/${agentId}/rag-config/retrieval-test`, {
+        method: "POST",
+        token,
+        body: { question, top_k: Number(defaultTopK) || undefined },
+      });
+      setResult(res);
+    } catch (err) {
+      setResult(null);
+      setError(err instanceof ApiClientError ? err.apiError.message : "Retrieval test failed.");
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  return (
+    <form onSubmit={handleRun} className="card stack-md" style={{ marginTop: 16, maxWidth: 760 }}>
+      <div className="row">
+        <span className="mono faint">05</span>
+        <span style={{ fontWeight: 500 }}>Retrieval test</span>
+      </div>
+      <p className="faint" style={{ fontSize: "var(--t-2)", margin: 0 }}>
+        Runs only the retrieve step with the <b>saved</b> config (save first if you changed it). No LLM call and no
+        credit charged. Lower distance = closer to the question.
+      </p>
+      <div className="row">
+        <input
+          className="input"
+          style={{ flex: 1 }}
+          maxLength={500}
+          placeholder="Type a question your users might ask"
+          value={question}
+          onChange={(e) => setQuestion(e.target.value)}
+          required
+        />
+        <button type="submit" className="btn" disabled={running || question.trim() === ""}>
+          {running ? "Searching..." : "Test"}
+        </button>
+      </div>
+      {error && <p style={{ margin: 0, color: "var(--danger)" }}>{error}</p>}
+      {result && (
+        <div className="stack-sm">
+          <div className="faint mono" style={{ fontSize: "var(--t-1)" }}>
+            {result.kb_type} - top {result.top_k} - {result.hits.length} chunk(s)
+          </div>
+          {result.hits.length === 0 && <p className="faint" style={{ margin: 0 }}>No chunk found.</p>}
+          {result.hits.map((h, i) => (
+            <div key={`${h.source_file}-${h.chunk_index}-${i}`} className="card">
+              <div className="row mono faint" style={{ fontSize: "var(--t-1)" }}>
+                <span>
+                  #{i + 1} {h.source_file} / chunk {h.chunk_index}
+                </span>
+                <span className="spacer" />
+                <span>distance {h.distance.toFixed(3)}</span>
+              </div>
+              <p style={{ margin: "6px 0 0", whiteSpace: "pre-wrap", fontSize: "var(--t-2)" }}>
+                {h.text.length > 400 ? `${h.text.slice(0, 400)}...` : h.text}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
     </form>
   );
 }

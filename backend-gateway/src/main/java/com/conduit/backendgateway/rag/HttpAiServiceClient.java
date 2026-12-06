@@ -89,6 +89,17 @@ public class HttpAiServiceClient implements AiServiceClient {
     }
 
     @Override
+    public void graphDelete(java.util.UUID agentId, java.util.UUID knowledgeBaseId) {
+        restClient.post()
+                .uri("/graph/delete")
+                .header("X-Internal-Token", token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("agent_id", agentId.toString(), "knowledge_base_id", knowledgeBaseId.toString()))
+                .retrieve()
+                .toBodilessEntity();
+    }
+
+    @Override
     public GraphQueryResult graphQuery(java.util.UUID agentId, String question, int topK) {
         return restClient.post()
                 .uri("/graph/query")

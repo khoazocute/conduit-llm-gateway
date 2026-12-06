@@ -1,0 +1,662 @@
+{
+  "rule": "dang-ky-76b.md: hơn fixed-1000 (KTC không chứa 0) ở >= 2/3 bộ, không kém có ý nghĩa ở bộ còn lại",
+  "per_dataset": {
+    "qasper": {
+      "vs_baseline": {
+        "recursive-1000": {
+          "diff_mean": 0.0196,
+          "ci95": [
+            -0.0189,
+            0.0576
+          ],
+          "better": false,
+          "worse": false
+        },
+        "structure-1000": {
+          "diff_mean": 0.0487,
+          "ci95": [
+            0.0071,
+            0.091
+          ],
+          "better": true,
+          "worse": false
+        },
+        "fixed-300": {
+          "diff_mean": -0.0478,
+          "ci95": [
+            -0.0919,
+            -0.0048
+          ],
+          "better": false,
+          "worse": true
+        },
+        "recursive-300": {
+          "diff_mean": -0.0184,
+          "ci95": [
+            -0.0616,
+            0.0249
+          ],
+          "better": false,
+          "worse": false
+        },
+        "structure-300": {
+          "diff_mean": -0.0181,
+          "ci95": [
+            -0.0612,
+            0.0244
+          ],
+          "better": false,
+          "worse": false
+        },
+        "fixed-500": {
+          "diff_mean": -0.0014,
+          "ci95": [
+            -0.04,
+            0.0367
+          ],
+          "better": false,
+          "worse": false
+        },
+        "recursive-500": {
+          "diff_mean": 0.0236,
+          "ci95": [
+            -0.0217,
+            0.0685
+          ],
+          "better": false,
+          "worse": false
+        },
+        "structure-500": {
+          "diff_mean": 0.0386,
+          "ci95": [
+            -0.0069,
+            0.0828
+          ],
+          "better": false,
+          "worse": false
+        }
+      },
+      "size_effect": {
+        "fixed": {
+          "300": {
+            "diff_mean": -0.0478,
+            "ci95": [
+              -0.0919,
+              -0.0048
+            ],
+            "better": false,
+            "worse": true
+          },
+          "500": {
+            "diff_mean": -0.0014,
+            "ci95": [
+              -0.04,
+              0.0367
+            ],
+            "better": false,
+            "worse": false
+          }
+        },
+        "recursive": {
+          "300": {
+            "diff_mean": -0.038,
+            "ci95": [
+              -0.0777,
+              0.0008
+            ],
+            "better": false,
+            "worse": false
+          },
+          "500": {
+            "diff_mean": 0.004,
+            "ci95": [
+              -0.0331,
+              0.041
+            ],
+            "better": false,
+            "worse": false
+          }
+        },
+        "structure": {
+          "300": {
+            "diff_mean": -0.0668,
+            "ci95": [
+              -0.1054,
+              -0.0286
+            ],
+            "better": false,
+            "worse": true
+          },
+          "500": {
+            "diff_mean": -0.0101,
+            "ci95": [
+              -0.0462,
+              0.026
+            ],
+            "better": false,
+            "worse": false
+          }
+        }
+      },
+      "method_effect": {
+        "300": {
+          "recursive": {
+            "diff_mean": 0.0294,
+            "ci95": [
+              -0.0055,
+              0.0657
+            ],
+            "better": false,
+            "worse": false
+          },
+          "structure": {
+            "diff_mean": 0.0297,
+            "ci95": [
+              -0.0052,
+              0.0649
+            ],
+            "better": false,
+            "worse": false
+          }
+        },
+        "500": {
+          "recursive": {
+            "diff_mean": 0.025,
+            "ci95": [
+              -0.0142,
+              0.0639
+            ],
+            "better": false,
+            "worse": false
+          },
+          "structure": {
+            "diff_mean": 0.04,
+            "ci95": [
+              0.0019,
+              0.0776
+            ],
+            "better": true,
+            "worse": false
+          }
+        },
+        "1000": {
+          "recursive": {
+            "diff_mean": 0.0196,
+            "ci95": [
+              -0.0189,
+              0.0576
+            ],
+            "better": false,
+            "worse": false
+          },
+          "structure": {
+            "diff_mean": 0.0487,
+            "ci95": [
+              0.0071,
+              0.091
+            ],
+            "better": true,
+            "worse": false
+          }
+        }
+      },
+      "magnitude": {
+        "size_range_by_method": {
+          "fixed": 0.0478,
+          "recursive": 0.042,
+          "structure": 0.0668
+        },
+        "method_range_by_size": {
+          "300": 0.0297,
+          "500": 0.04,
+          "1000": 0.0487
+        },
+        "largest_size_effect": 0.0668,
+        "largest_method_effect": 0.0487
+      }
+    },
+    "conditionalqa": {
+      "vs_baseline": {
+        "recursive-1000": {
+          "diff_mean": 0.004,
+          "ci95": [
+            -0.0469,
+            0.0538
+          ],
+          "better": false,
+          "worse": false
+        },
+        "structure-1000": {
+          "diff_mean": 0.0854,
+          "ci95": [
+            0.0346,
+            0.1356
+          ],
+          "better": true,
+          "worse": false
+        },
+        "fixed-300": {
+          "diff_mean": 0.0281,
+          "ci95": [
+            -0.0225,
+            0.0776
+          ],
+          "better": false,
+          "worse": false
+        },
+        "recursive-300": {
+          "diff_mean": 0.0426,
+          "ci95": [
+            -0.008,
+            0.0926
+          ],
+          "better": false,
+          "worse": false
+        },
+        "structure-300": {
+          "diff_mean": 0.0967,
+          "ci95": [
+            0.0447,
+            0.148
+          ],
+          "better": true,
+          "worse": false
+        },
+        "fixed-500": {
+          "diff_mean": 0.0651,
+          "ci95": [
+            0.0222,
+            0.1079
+          ],
+          "better": true,
+          "worse": false
+        },
+        "recursive-500": {
+          "diff_mean": 0.0381,
+          "ci95": [
+            -0.012,
+            0.0857
+          ],
+          "better": false,
+          "worse": false
+        },
+        "structure-500": {
+          "diff_mean": 0.0965,
+          "ci95": [
+            0.0445,
+            0.1477
+          ],
+          "better": true,
+          "worse": false
+        }
+      },
+      "size_effect": {
+        "fixed": {
+          "300": {
+            "diff_mean": 0.0281,
+            "ci95": [
+              -0.0225,
+              0.0776
+            ],
+            "better": false,
+            "worse": false
+          },
+          "500": {
+            "diff_mean": 0.0651,
+            "ci95": [
+              0.0222,
+              0.1079
+            ],
+            "better": true,
+            "worse": false
+          }
+        },
+        "recursive": {
+          "300": {
+            "diff_mean": 0.0385,
+            "ci95": [
+              -0.0114,
+              0.0884
+            ],
+            "better": false,
+            "worse": false
+          },
+          "500": {
+            "diff_mean": 0.0341,
+            "ci95": [
+              -0.0123,
+              0.0808
+            ],
+            "better": false,
+            "worse": false
+          }
+        },
+        "structure": {
+          "300": {
+            "diff_mean": 0.0113,
+            "ci95": [
+              -0.0227,
+              0.046
+            ],
+            "better": false,
+            "worse": false
+          },
+          "500": {
+            "diff_mean": 0.011,
+            "ci95": [
+              -0.0187,
+              0.0408
+            ],
+            "better": false,
+            "worse": false
+          }
+        }
+      },
+      "method_effect": {
+        "300": {
+          "recursive": {
+            "diff_mean": 0.0144,
+            "ci95": [
+              -0.0206,
+              0.0514
+            ],
+            "better": false,
+            "worse": false
+          },
+          "structure": {
+            "diff_mean": 0.0686,
+            "ci95": [
+              0.0306,
+              0.1066
+            ],
+            "better": true,
+            "worse": false
+          }
+        },
+        "500": {
+          "recursive": {
+            "diff_mean": -0.027,
+            "ci95": [
+              -0.0673,
+              0.0138
+            ],
+            "better": false,
+            "worse": false
+          },
+          "structure": {
+            "diff_mean": 0.0314,
+            "ci95": [
+              -0.0107,
+              0.0729
+            ],
+            "better": false,
+            "worse": false
+          }
+        },
+        "1000": {
+          "recursive": {
+            "diff_mean": 0.004,
+            "ci95": [
+              -0.0469,
+              0.0538
+            ],
+            "better": false,
+            "worse": false
+          },
+          "structure": {
+            "diff_mean": 0.0854,
+            "ci95": [
+              0.0346,
+              0.1356
+            ],
+            "better": true,
+            "worse": false
+          }
+        }
+      },
+      "magnitude": {
+        "size_range_by_method": {
+          "fixed": 0.0651,
+          "recursive": 0.0385,
+          "structure": 0.0113
+        },
+        "method_range_by_size": {
+          "300": 0.0686,
+          "500": 0.0583,
+          "1000": 0.0854
+        },
+        "largest_size_effect": 0.0651,
+        "largest_method_effect": 0.0854
+      }
+    },
+    "mlqa": {
+      "vs_baseline": {
+        "recursive-1000": {
+          "diff_mean": 0.11,
+          "ci95": [
+            0.0675,
+            0.1525
+          ],
+          "better": true,
+          "worse": false
+        },
+        "structure-1000": {
+          "diff_mean": 0.11,
+          "ci95": [
+            0.0675,
+            0.1525
+          ],
+          "better": true,
+          "worse": false
+        },
+        "fixed-300": {
+          "diff_mean": 0.17,
+          "ci95": [
+            0.12,
+            0.22
+          ],
+          "better": true,
+          "worse": false
+        },
+        "recursive-300": {
+          "diff_mean": 0.255,
+          "ci95": [
+            0.2075,
+            0.305
+          ],
+          "better": true,
+          "worse": false
+        },
+        "structure-300": {
+          "diff_mean": 0.255,
+          "ci95": [
+            0.2075,
+            0.305
+          ],
+          "better": true,
+          "worse": false
+        },
+        "fixed-500": {
+          "diff_mean": 0.125,
+          "ci95": [
+            0.0825,
+            0.17
+          ],
+          "better": true,
+          "worse": false
+        },
+        "recursive-500": {
+          "diff_mean": 0.2025,
+          "ci95": [
+            0.155,
+            0.25
+          ],
+          "better": true,
+          "worse": false
+        },
+        "structure-500": {
+          "diff_mean": 0.2025,
+          "ci95": [
+            0.155,
+            0.25
+          ],
+          "better": true,
+          "worse": false
+        }
+      },
+      "size_effect": {
+        "fixed": {
+          "300": {
+            "diff_mean": 0.17,
+            "ci95": [
+              0.12,
+              0.22
+            ],
+            "better": true,
+            "worse": false
+          },
+          "500": {
+            "diff_mean": 0.125,
+            "ci95": [
+              0.0825,
+              0.17
+            ],
+            "better": true,
+            "worse": false
+          }
+        },
+        "recursive": {
+          "300": {
+            "diff_mean": 0.145,
+            "ci95": [
+              0.1,
+              0.19
+            ],
+            "better": true,
+            "worse": false
+          },
+          "500": {
+            "diff_mean": 0.0925,
+            "ci95": [
+              0.0525,
+              0.1325
+            ],
+            "better": true,
+            "worse": false
+          }
+        },
+        "structure": {
+          "300": {
+            "diff_mean": 0.145,
+            "ci95": [
+              0.1,
+              0.19
+            ],
+            "better": true,
+            "worse": false
+          },
+          "500": {
+            "diff_mean": 0.0925,
+            "ci95": [
+              0.0525,
+              0.1325
+            ],
+            "better": true,
+            "worse": false
+          }
+        }
+      },
+      "method_effect": {
+        "300": {
+          "recursive": {
+            "diff_mean": 0.085,
+            "ci95": [
+              0.0425,
+              0.1275
+            ],
+            "better": true,
+            "worse": false
+          },
+          "structure": {
+            "diff_mean": 0.085,
+            "ci95": [
+              0.0425,
+              0.1275
+            ],
+            "better": true,
+            "worse": false
+          }
+        },
+        "500": {
+          "recursive": {
+            "diff_mean": 0.0775,
+            "ci95": [
+              0.035,
+              0.12
+            ],
+            "better": true,
+            "worse": false
+          },
+          "structure": {
+            "diff_mean": 0.0775,
+            "ci95": [
+              0.035,
+              0.12
+            ],
+            "better": true,
+            "worse": false
+          }
+        },
+        "1000": {
+          "recursive": {
+            "diff_mean": 0.11,
+            "ci95": [
+              0.0675,
+              0.1525
+            ],
+            "better": true,
+            "worse": false
+          },
+          "structure": {
+            "diff_mean": 0.11,
+            "ci95": [
+              0.0675,
+              0.1525
+            ],
+            "better": true,
+            "worse": false
+          }
+        }
+      },
+      "magnitude": {
+        "size_range_by_method": {
+          "fixed": 0.17,
+          "recursive": 0.145,
+          "structure": 0.145
+        },
+        "method_range_by_size": {
+          "300": 0.085,
+          "500": 0.0775,
+          "1000": 0.11
+        },
+        "largest_size_effect": 0.17,
+        "largest_method_effect": 0.11
+      }
+    }
+  },
+  "decision": {
+    "qualified": [
+      "structure-1000",
+      "structure-300",
+      "fixed-500",
+      "structure-500"
+    ],
+    "default": "structure-300",
+    "cost_full_tokens": {
+      "structure-1000": 2192134,
+      "structure-300": 2186258,
+      "fixed-500": 2192321,
+      "structure-500": 2187669
+    }
+  }
+}

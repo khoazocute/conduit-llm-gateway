@@ -76,7 +76,7 @@ export default function EditAgentPage() {
       {!editable && (
         <p style={{ color: "var(--danger)", marginBottom: 16 }}>
           This agent is currently &quot;{agent.status}&quot; and can only be edited while draft or
-          rejected.
+          rejected. The knowledge base (RAG) section below can still be changed.
         </p>
       )}
       <AgentForm

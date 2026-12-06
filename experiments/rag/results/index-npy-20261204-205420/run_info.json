@@ -1,0 +1,39 @@
+{
+  "timestamp": "20261204-205420",
+  "args": {
+    "dsn": "postgresql://conduit:conduit@localhost:5432/conduit_eval",
+    "admin_dsn": "postgresql://conduit:conduit@localhost:5432/conduit",
+    "source": "npy",
+    "vectors": "experiments/rag/cache/fiqa-real/chunks.npy",
+    "queries": "experiments/rag/cache/fiqa-real/queries.npy",
+    "n": 20000,
+    "clusters": 200,
+    "noise": 0.6,
+    "agents": 50,
+    "zipf": 1.1,
+    "num_queries": 648,
+    "k": 10,
+    "seed": 42,
+    "ivf_lists": 0,
+    "ivf_probes": "1,2,4,8,16",
+    "hnsw_m": 16,
+    "hnsw_ef_construction": 64,
+    "hnsw_ef_search": "10,20,40,80,160",
+    "maintenance_work_mem": "1GB",
+    "parallel_workers": 0,
+    "out": null,
+    "keep_table": false
+  },
+  "versions": {
+    "pgvector": "0.8.6",
+    "postgres": "16.15 (Debian 16.15-1.pgdg12+2)"
+  },
+  "dim": 1536,
+  "num_vectors": 76773,
+  "num_queries": 648,
+  "ivf_lists": 77,
+  "agent_size_min": 269,
+  "agent_size_median": 567,
+  "agent_size_max": 20004,
+  "note": ""
+}

@@ -1,0 +1,150 @@
+{
+  "qasper": {
+    "best_recall@5": "fixed",
+    "equivalent_to_best": [
+      "fixed",
+      "recursive",
+      "structure",
+      "semantic"
+    ],
+    "winner": "fixed",
+    "vs_best": {
+      "recursive": {
+        "diff_mean": 0.0441,
+        "ci95": [
+          -0.0163,
+          0.1043
+        ],
+        "equivalent": true
+      },
+      "structure": {
+        "diff_mean": 0.0351,
+        "ci95": [
+          -0.0255,
+          0.0961
+        ],
+        "equivalent": true
+      },
+      "semantic": {
+        "diff_mean": 0.0232,
+        "ci95": [
+          -0.0327,
+          0.0798
+        ],
+        "equivalent": true
+      }
+    }
+  },
+  "conditionalqa": {
+    "best_recall@5": "recursive",
+    "equivalent_to_best": [
+      "fixed",
+      "recursive"
+    ],
+    "winner": "fixed",
+    "vs_best": {
+      "fixed": {
+        "diff_mean": 0.0258,
+        "ci95": [
+          -0.0193,
+          0.0716
+        ],
+        "equivalent": true
+      },
+      "structure": {
+        "diff_mean": 0.0655,
+        "ci95": [
+          0.0223,
+          0.109
+        ],
+        "equivalent": false
+      },
+      "semantic": {
+        "diff_mean": 0.0814,
+        "ci95": [
+          0.0357,
+          0.1286
+        ],
+        "equivalent": false
+      }
+    }
+  },
+  "nq": {
+    "best_recall@5": "recursive",
+    "equivalent_to_best": [
+      "fixed",
+      "recursive",
+      "structure",
+      "semantic"
+    ],
+    "winner": "fixed",
+    "vs_best": {
+      "fixed": {
+        "diff_mean": 0.03,
+        "ci95": [
+          -0.02,
+          0.08
+        ],
+        "equivalent": true
+      },
+      "structure": {
+        "diff_mean": 0.01,
+        "ci95": [
+          -0.01,
+          0.03
+        ],
+        "equivalent": true
+      },
+      "semantic": {
+        "diff_mean": 0.03,
+        "ci95": [
+          -0.02,
+          0.08
+        ],
+        "equivalent": true
+      }
+    }
+  },
+  "mlqa": {
+    "best_recall@5": "recursive",
+    "equivalent_to_best": [
+      "fixed",
+      "recursive",
+      "structure",
+      "semantic"
+    ],
+    "winner": "fixed",
+    "vs_best": {
+      "fixed": {
+        "diff_mean": 0.03,
+        "ci95": [
+          -0.02,
+          0.08
+        ],
+        "equivalent": true
+      },
+      "structure": {
+        "diff_mean": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "equivalent": true
+      },
+      "semantic": {
+        "diff_mean": 0.01,
+        "ci95": [
+          -0.035,
+          0.055
+        ],
+        "equivalent": true
+      }
+    }
+  },
+  "_default_for_conduit": {
+    "wins_per_dataset": {
+      "fixed": 4
+    },
+    "default": "fixed"
+  }
+}

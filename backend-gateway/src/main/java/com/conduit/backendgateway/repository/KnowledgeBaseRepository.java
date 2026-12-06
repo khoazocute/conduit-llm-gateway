@@ -44,12 +44,17 @@ public interface KnowledgeBaseRepository extends JpaRepository<KnowledgeBase, UU
     // TASK-57b: top-k doan gan cau hoi nhat (khoang cach cosine, toan tu <=> cua pgvector).
     // Loc CUNG theo agent_id (tenant isolation, CLAUDE.md muc 7) - agentId lay tu hoi thoai phia
     // server, khong bao gio tu noi dung nguoi dung gui.
-    @Query(value = "SELECT c.chunk_text AS chunkText, c.source_file AS sourceFile,"
+    // TASK-75 (V5): co index HNSW va hnsw.iterative_scan = relaxed_order (application.yml), ket qua tu index
+    // co the hoi sai thu tu -> sap lai o truy van ngoai, dung mau README pgvector ("+ 0" de PostgreSQL 17+
+    // khong bo buoc sap xep). Khi planner khong dung index (agent nho, quet theo agent_id) ket qua van chinh xac.
+    @Query(value = "WITH nearest AS MATERIALIZED ("
+            + " SELECT c.chunk_text AS chunkText, c.source_file AS sourceFile,"
             + " c.chunk_index AS chunkIndex, (c.embedding <=> CAST(:queryEmbedding AS vector)) AS distance"
             + " FROM kb_chunks c JOIN knowledge_bases kb ON kb.id = c.knowledge_base_id"
             + " WHERE c.agent_id = :agentId AND kb.status = 'ready'"
-            + " ORDER BY c.embedding <=> CAST(:queryEmbedding AS vector)"
-            + " LIMIT :limit",
+            + " ORDER BY distance"
+            + " LIMIT :limit)"
+            + " SELECT chunkText, sourceFile, chunkIndex, distance FROM nearest ORDER BY distance + 0",
             nativeQuery = true)
     List<RetrievedChunk> findNearestChunks(
             @Param("agentId") UUID agentId,

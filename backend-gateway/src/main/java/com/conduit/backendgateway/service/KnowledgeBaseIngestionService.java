@@ -44,36 +44,86 @@ public class KnowledgeBaseIngestionService {
     }
 
     // TASK-80/78: nap theo cau hinh RAG cua agent (config == null -> vector, mac dinh cua ai-service).
-    // kb_type = graph -> do thi Neo4j, KHONG ghi kb_chunks.
+    // kb_type = graph -> do thi Neo4j, KHONG ghi kb_chunks. kb_type = hybrid -> CA HAI (xem processHybrid).
     public void process(UUID knowledgeBaseId, String fileName, byte[] data, RagConfig config) {
         if (config != null && config.kbType() == KbType.graph) {
             processGraph(knowledgeBaseId, fileName, data, config.chunking());
             return;
         }
+        if (config != null && config.kbType() == KbType.hybrid) {
+            processHybrid(knowledgeBaseId, fileName, data, config.chunking());
+            return;
+        }
         RagConfig.Chunking chunking = config == null ? null : config.chunking();
         try {
-            ChunkEmbeddingResult result = chunking == null
-                    ? aiServiceClient.chunkAndEmbed(fileName, data)
-                    : aiServiceClient.chunkAndEmbed(fileName, data, chunking.method(),
-                            ChunkingParams.forAiService(chunking.method(), chunking.params()));
+            ChunkEmbeddingResult result = embed(fileName, data, chunking);
             List<ChunkEmbeddingResult.Chunk> chunks = validate(result);
-            // Ghi het cac doan va doi trang thai trong MOT transaction: hoac du doan + ready,
-            // hoac khong co doan nao.
-            transactionTemplate.executeWithoutResult(status -> {
-                for (ChunkEmbeddingResult.Chunk chunk : chunks) {
-                    int inserted = knowledgeBaseRepository.insertChunk(
-                            knowledgeBaseId, chunk.text(), chunk.index(), toVectorLiteral(chunk.embedding()));
-                    if (inserted != 1) {
-                        throw new IllegalStateException("Knowledge base row disappeared: " + knowledgeBaseId);
-                    }
-                }
-                setStatus(knowledgeBaseId, KbStatus.ready);
-            });
+            writeChunksAndMarkReady(knowledgeBaseId, chunks);
             // Chi phi embedding hien chi ghi log (usage_logs gan voi tin nhan chat) - xem log-khoa.
             log.info("Knowledge base ready: kb={} chunks={} model={} prompt_tokens={}",
                     knowledgeBaseId, chunks.size(), result.model(), result.promptTokens());
         } catch (RuntimeException e) {
             log.warn("Knowledge base ingestion failed: kb={}", knowledgeBaseId, e);
+            markFailed(knowledgeBaseId);
+        }
+    }
+
+    private ChunkEmbeddingResult embed(String fileName, byte[] data, RagConfig.Chunking chunking) {
+        return chunking == null
+                ? aiServiceClient.chunkAndEmbed(fileName, data)
+                : aiServiceClient.chunkAndEmbed(fileName, data, chunking.method(),
+                        ChunkingParams.forAiService(chunking.method(), chunking.params()));
+    }
+
+    // Ghi het cac doan va doi trang thai trong MOT transaction: hoac du doan + ready, hoac khong co doan nao.
+    private void writeChunksAndMarkReady(UUID knowledgeBaseId, List<ChunkEmbeddingResult.Chunk> chunks) {
+        transactionTemplate.executeWithoutResult(status -> {
+            for (ChunkEmbeddingResult.Chunk chunk : chunks) {
+                int inserted = knowledgeBaseRepository.insertChunk(
+                        knowledgeBaseId, chunk.text(), chunk.index(), toVectorLiteral(chunk.embedding()));
+                if (inserted != 1) {
+                    throw new IllegalStateException("Knowledge base row disappeared: " + knowledgeBaseId);
+                }
+            }
+            setStatus(knowledgeBaseId, KbStatus.ready);
+        });
+    }
+
+    /**
+     * kb_type = hybrid: nap vao CA pgvector va Neo4j de truy hoi gop RRF. Thu tu chon de khong de du lieu mo coi:
+     * (1) chia doan + embedding (chua ghi); (2) nap do thi (ai-service tu don khi loi); (3) ghi kb_chunks + ready
+     * trong mot transaction. Loi o (3) -> xoa phan do thi da nap roi failed. Mot ben loi la ca file failed.
+     */
+    private void processHybrid(UUID knowledgeBaseId, String fileName, byte[] data, RagConfig.Chunking chunking) {
+        UUID agentId = null;
+        boolean graphWritten = false;
+        try {
+            KnowledgeBase kb = knowledgeBaseRepository.findById(knowledgeBaseId)
+                    .orElseThrow(() -> new IllegalStateException("Knowledge base not found: " + knowledgeBaseId));
+            agentId = kb.getAgentId();
+            ChunkEmbeddingResult embedded = embed(fileName, data, chunking);
+            List<ChunkEmbeddingResult.Chunk> chunks = validate(embedded);
+            GraphIngestResult graph = aiServiceClient.graphIngest(fileName, data, agentId, knowledgeBaseId,
+                    chunking.method(), ChunkingParams.forAiService(chunking.method(), chunking.params()));
+            if (graph == null || graph.chunks() == null || graph.chunks() == 0) {
+                throw new IllegalStateException("ai-service wrote no graph chunks");
+            }
+            graphWritten = true;
+            writeChunksAndMarkReady(knowledgeBaseId, chunks);
+            log.info("Hybrid knowledge base ready: kb={} vector_chunks={} graph_chunks={} entities={} relations={}"
+                            + " failed_graph_chunks={} embed_tokens={} graph_prompt_tokens={} graph_completion_tokens={}",
+                    knowledgeBaseId, chunks.size(), graph.chunks(), graph.entities(), graph.relations(),
+                    graph.failedChunks(), embedded.promptTokens(), graph.promptTokens(), graph.completionTokens());
+        } catch (RuntimeException e) {
+            log.warn("Hybrid knowledge base ingestion failed: kb={}", knowledgeBaseId, e);
+            if (graphWritten) {
+                try {
+                    aiServiceClient.graphDelete(agentId, knowledgeBaseId);
+                } catch (RuntimeException cleanup) {
+                    log.error("Could not remove the graph of a failed hybrid knowledge base: kb={}",
+                            knowledgeBaseId, cleanup);
+                }
+            }
             markFailed(knowledgeBaseId);
         }
     }

@@ -147,6 +147,13 @@ export interface ConversationListResponse {
 
 export type MessageRole = "user" | "assistant";
 
+/** One retrieved chunk that fed an answer (identifiers only, never the chunk text). */
+export interface RagSource {
+  source_file: string;
+  chunk_index: number;
+  distance: number | null;
+}
+
 export interface ChatMessage {
   id: string;
   conversation_id: string;
@@ -155,6 +162,7 @@ export interface ChatMessage {
   credit_charged: number | null;
   model_used: string | null;
   latency_ms: number | null;
+  rag_sources?: RagSource[] | null;
   created_at: string;
 }
 
@@ -185,7 +193,7 @@ export interface PurchasedAgentListResponse {
 }
 
 /** TASK-79 (Flyway V4): RAG config of an agent. Must match backend RagConfigOptions. */
-export type KbType = "vector" | "graph";
+export type KbType = "vector" | "graph" | "hybrid";
 
 /** Must equal the strings the ai-service chunker accepts (chunking.METHOD_PARAMS). */
 export const CHUNKING_METHODS = ["fixed", "recursive", "structure", "semantic"] as const;
@@ -214,6 +222,18 @@ export interface RagConfig {
   chunking: { method: ChunkingMethod; params: ChunkingParams };
   top_k: number;
   pipeline: RagPipelineStep[];
+}
+
+/** Uploaded knowledge file (POST/GET /agents/{id}/knowledge-base). Chunking + embedding run in the background. */
+export type KbStatus = "processing" | "ready" | "failed";
+
+export interface KnowledgeBaseFile {
+  id: string;
+  agent_id: string;
+  file_name: string;
+  file_url: string;
+  status: KbStatus;
+  created_at: string;
 }
 
 export interface RagConfigResponse {

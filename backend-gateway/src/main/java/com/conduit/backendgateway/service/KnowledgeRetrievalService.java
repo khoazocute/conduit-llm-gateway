@@ -28,6 +28,10 @@ public class KnowledgeRetrievalService {
     private final AiServiceClient aiServiceClient;
     private final int topK;
 
+    // TASK-77b: nhu RagPipeline (duong legacy khi agent chua co rag_config).
+    @Value("${app.rag.hardened-context:false}")
+    private boolean hardenedContext;
+
     public KnowledgeRetrievalService(
             KnowledgeBaseRepository knowledgeBaseRepository,
             AiServiceClient aiServiceClient,
@@ -38,7 +42,7 @@ public class KnowledgeRetrievalService {
     }
 
     public String referenceContextFor(UUID agentId, String question) {
-        return ReferenceContext.format(retrieve(agentId, question, null));
+        return ReferenceContext.format(retrieve(agentId, question, null), hardenedContext);
     }
 
     // TASK-80: truy hoi top-k doan (topKOverride = rag_config.top_k cua agent, null -> app.rag.top-k).

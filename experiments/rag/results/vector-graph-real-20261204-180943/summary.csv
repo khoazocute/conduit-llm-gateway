@@ -1,0 +1,3 @@
+path,recall@1,recall@3,recall@5,recall@10,mrr@10,ndcg@10,recall@5000c,questions,empty_questions,ingest_cost_usd,ingest_seconds,ingest_tokens,chunks,entities,relations
+vector,0.13,0.18,0.33,0.48,0.2181,0.2562,0.33,20,0,0.0018,9.0,90113,444,,
+graph,0.0,0.05,0.1,0.2,0.0431,0.0794,0.15,20,0,0.14887,830.6,362229,444,4773,2884

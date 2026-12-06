@@ -19,6 +19,11 @@ public interface AiServiceClient {
         throw new UnsupportedOperationException("graphIngest is not supported by this client");
     }
 
+    // Hybrid: don phan do thi cua MOT file (khi ghi kb_chunks that bai sau khi da nap do thi).
+    default void graphDelete(java.util.UUID agentId, java.util.UUID knowledgeBaseId) {
+        throw new UnsupportedOperationException("graphDelete is not supported by this client");
+    }
+
     // TASK-78: truy hoi tu do thi cho MOT agent (khong goi LLM).
     default GraphQueryResult graphQuery(java.util.UUID agentId, String question, int topK) {
         throw new UnsupportedOperationException("graphQuery is not supported by this client");
