@@ -408,6 +408,45 @@ Chỉ số phụ (tổng): Recall-all@10 vector 0,965, graph v1 0,120, graph v2 
 - **Lỗi có sẵn tìm được và sửa:** body JSON hỏng hoặc sai mã hóa (vd. `curl -d` tiếng Việt trên Windows) trả **500**; nay **400** (`GlobalExceptionHandler`, có check e2e).
 - Chi phí API đợt này: chẩn đoán 26 lượt + nạp lại 26 lượt (0,0135 USD), thử tay khoảng 4 lượt, workflow 1 lượt; tổng dưới 0,03 USD.
 
+## 06/12/2026: bản đăng ký trước TASK-83 (đánh giá RAG đầu-cuối bằng chỉ số chuẩn, chọn cách cắt mặc định)
+
+**Khóa khi commit, trước khi gọi API có phí.** Sau khi thấy kết quả không đổi câu hỏi, cấu hình, chỉ số, luật hay cách đọc; kết quả báo đúng như ra. Lệch (nếu buộc phải) thì ghi lệch gì, vì sao, **trước** khi chạy phần bị ảnh hưởng. Script `experiments/rag/eval_rag_e2e.py` và `prepare_task83.py` được commit cùng bản đăng ký, đã kiểm logic bằng `--mode fake` (0 USD) và `--mode count`.
+
+**Vì sao làm.** TASK-76 (Recall@5) cho thấy các cách cắt không phân biệt được. TASK-76b (Recall theo ngân sách ký tự, Khoa) cho thấy ở cùng ~5.000 ký tự ngữ cảnh, cắt theo cấu trúc tìm thấy bằng chứng nhiều hơn rõ (Qasper 0,35 lên 0,42-0,44; MLQA 0,74 lên 0,80-0,88). Còn hai lỗ hổng: (1) cấu hình thắng được chọn trên chính dữ liệu đã xem; (2) Recall mới đo "tìm được đoạn", chưa đo "trả lời đúng". Hùng yêu cầu (06/12): chọn cách tốt nhất ở **cùng mức chi phí mỗi lượt chat**, không phải rẻ nhất; chỉ dùng OpenAI.
+
+**Dữ liệu (chưa dùng ở TASK-76/76b; `prepare_task83.py` loại 1.071 qid đã dùng)**
+- Qasper (NAACL 2021, SHA-256 `6e29ad41…aa884e5`): **200 câu có đáp án chuẩn** (bốc `Random(42)` trên 747 câu hợp lệ chưa dùng, sắp theo qid). Đáp án chuẩn = mỗi người gán nhãn một đáp án (free-form, hoặc các span trích nối lại, hoặc yes/no); chỉ số lấy max theo các đáp án (đúng Answer-F1 của Qasper).
+- MLQA tiếng Việt (ACL 2020, SHA-256 `4783e233…c098`): **200 câu** (từ 1.776 câu chưa dùng), đáp án chuẩn là span của người gán nhãn.
+- Qasper không trả lời được: **79 câu** mà mọi người gán nhãn đều ghi unanswerable (còn 79 sau khi loại câu đã dùng; kế hoạch ghi 100, **lệch: ít hơn vì không đủ ứng viên**). Dùng cho Negative Rejection.
+- ConditionalQA **không dùng**: tập dev đã dùng hết ở 76b, tập train chưa tải, đáp án kèm điều kiện nên F1 không rõ nghĩa. Ghi vào hạn chế.
+- Mỗi câu truy hồi trong pool 10 tài liệu (tài liệu của nó + 9 tài liệu khác của mẫu), cùng cách TASK-76.
+
+**Bốn cấu hình, cùng ngân sách 5.000 ký tự ngữ cảnh:** `fixed-1000` (đối chứng, hiện tại), `structure-300`, `structure-500`, `structure-1000` (overlap 0, `min_size` 200). Embedding `text-embedding-3-small`, cosine. Lấy đoạn theo quy tắc ngân sách của 76b: luôn lấy đoạn đầu, dừng hẳn khi đoạn kế làm tổng vượt 5.000 ký tự, tối đa 20 đoạn. (`fixed-1000` với đoạn gần 1.000 ký tự thường lấy ~5 đoạn, đúng cấu hình sản phẩm hiện tại; vì vậy token ngữ cảnh, tức credit mỗi lượt, của các cấu hình gần bằng nhau.)
+
+**Model trả lời:** `gpt-4o-mini` qua LiteLLM, nhiệt độ 0, `max_tokens` 150. Prompt: lượt system (trả lời cùng ngôn ngữ câu hỏi, ngắn gọn, chỉ dùng tài liệu, không có thông tin thì trả lời đúng "KHÔNG CÓ THÔNG TIN"), lượt user thứ nhất là ngữ cảnh đúng khuôn `ReferenceContext` ở chế độ hardened (đánh dấu dữ liệu bằng ˆ và câu nhắc lại), lượt user thứ hai là câu hỏi.
+
+**Chỉ số (nguồn định nghĩa)**
+- **Quyết định: Answer F1 theo token** (SQuAD, Rajpurkar 2016; Answer-F1 của Qasper, Dasigi 2021; chuẩn hóa: chữ thường, bỏ dấu câu và mạo từ tiếng Anh, tách theo khoảng trắng, max theo đáp án chuẩn). Kèm Exact Match.
+- Truy hồi: Context Recall (bằng chứng nằm trong đoạn đã đưa vào, quy tắc 76b), Context Precision@k (tỷ lệ đoạn đưa vào có giao với bằng chứng ít nhất 1 ký tự), tỷ lệ ký tự hữu ích (ký tự bằng chứng trên ký tự ngữ cảnh).
+- Negative Rejection (RGB, Chen 2024): tỷ lệ trả lời đúng câu từ chối ở 79 câu không trả lời được; kèm tỷ lệ từ chối nhầm ở câu trả lời được. Chấm bằng khớp chuỗi, không dùng LLM.
+- Faithfulness và Answer Relevancy (RAGAS, Es 2024), **chỉ tính trên 100 câu đầu mỗi bộ có đáp án** (để giữ chi phí), **do gpt-4o-mini chấm** (cùng họ với model trả lời, có thể thiên vị). **Chỉ để mô tả, không dùng trong luật quyết định.** Tự cài đặt đúng công thức (một lượt tách mệnh đề và kiểm từng mệnh đề với ngữ cảnh; một lượt sinh 3 câu hỏi từ câu trả lời, lấy cosine trung bình với câu hỏi gốc, trả 0 nếu noncommittal), không dùng thư viện `ragas` để tránh phụ thuộc phiên bản.
+- Vận hành: token vào và ra mỗi lượt, chi phí gpt-4o-mini mỗi câu (0,15 và 0,60 USD mỗi triệu token), thời gian gọi LLM (trung bình, p95). TTFT qua sản phẩm thật **chưa đo** ở đợt này (đo riêng sau, 30 lượt qua backend với cấu hình được chọn).
+
+**Luật quyết định (khóa trước)**
+1. Chỉ số quyết định: F1 gộp 400 câu có đáp án (hai bộ), ghép cặp theo câu.
+2. Mỗi ứng viên (structure-300/500/1000) so với `fixed-1000`: bootstrap ghép cặp 10.000 lần, seed 42, khoảng tin cậy 95% của chênh lệch F1 trung bình. **Đạt** khi cận dưới > 0.
+3. Không ứng viên nào đạt: **giữ `fixed-1000`**, không đổi sản phẩm.
+4. Một ứng viên đạt: chọn nó.
+5. Nhiều ứng viên đạt: chọn F1 gộp cao nhất. Nếu cận dưới của (cao nhất trừ ứng viên khác) <= 0 (chưa phân biệt được) thì chọn trong nhóm hòa cái có đoạn lớn hơn (`structure-1000` rồi `-500` rồi `-300`).
+6. Báo thêm từng bộ và mọi chỉ số khác; chúng **không đổi quyết định**. Bộ nào ngược chiều với quyết định thì ghi rõ.
+7. Nếu cấu hình được chọn khác `fixed-1000`, sản phẩm đổi theo: lấy đoạn theo ngân sách ký tự (`context_chars`, mặc định 5.000) thay vì `top_k` cố định, để chi phí token mỗi lượt không đổi.
+
+**Hạn chế đã biết (ghi vào báo cáo):** một mô hình trả lời (gpt-4o-mini), một lần chạy; Qasper là tiếng Anh, bài báo khoa học, đáp án tự do nên F1 tuyệt đối thấp, chỉ so tương đối; MLQA là tiếng Việt, tài liệu Wikipedia; pool 10 tài liệu mỗi câu; ConditionalQA không có; Faithfulness và Answer Relevancy do LLM cùng họ chấm trên tập con; chưa đo TTFT và độ trễ đầu-cuối qua sản phẩm; chưa có đánh giá bởi người.
+
+**Chi phí (D1), chỉ OpenAI, chưa chạy - chờ Hùng duyệt, trần cứng 2,50 USD**
+- `--mode count` (tiktoken, miễn phí, 06/12): embedding chưa có trong cache **6.054.685 token = 0,121 USD**; sinh câu trả lời **1.916 lượt** (479 câu x 4 cấu hình), khoảng **7.499.274 token vào = 1,154 USD**; chấm Faithfulness và Answer Relevancy **1.600 lượt** khoảng **0,576 USD**. **Tổng ước tính 1,851 USD.**
+- Luật giảm chi phí (chốt trước): nếu số thật cho thấy sẽ vượt 2,50 USD thì dừng và báo Hùng; không tự giảm cỡ mẫu giữa chừng. Lỗi giữa chừng chỉ chạy lại phần lỗi (cache LLM khóa theo băm yêu cầu, chạy lại không tính tiền phần đã có).
+
 ## Review - Khoa (05/12/2026)
 
 Đã pull đến `f286785` (nhánh `dangkhoa` chứa đủ commit của `lhung`). Chạy lại trên máy Khoa:
