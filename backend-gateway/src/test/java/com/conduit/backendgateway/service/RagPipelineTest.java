@@ -13,6 +13,9 @@ import com.conduit.backendgateway.domain.rag.KbType;
 import com.conduit.backendgateway.domain.rag.RagConfig;
 import com.conduit.backendgateway.rag.AiServiceClient;
 import com.conduit.backendgateway.rag.ChunkingParams;
+import com.conduit.backendgateway.rag.PipelineState;
+import com.conduit.backendgateway.rag.PipelineStepHandler;
+import com.conduit.backendgateway.rag.RetrievalSource;
 import com.conduit.backendgateway.rag.QueryRewrite;
 import com.conduit.backendgateway.repository.KnowledgeBaseRepository.RetrievedChunk;
 import java.util.List;
@@ -214,5 +217,208 @@ class RagPipelineTest {
         assertThat(ChunkingParams.forAiService("semantic", Map.of("chunk_size", 800, "buffer", 1)))
                 .containsOnly(Map.entry("max_size", 800), Map.entry("buffer", 1));
         assertThat(ChunkingParams.forAiService("fixed", null)).isEmpty();
+    }
+
+    // ---- D21 (c): module, thu tu va tham so ------------------------------------------------------------------
+
+    private static RagConfig custom(KbType kb, RagConfig.PipelineStep... steps) {
+        return new RagConfig(kb, new RagConfig.Chunking("fixed", Map.of()), 5, List.of(steps));
+    }
+
+    private static RagConfig.PipelineStep on(String name, Map<String, Object> params) {
+        return new RagConfig.PipelineStep(name, true, params);
+    }
+
+    private static RagConfig.PipelineStep on(String name) {
+        return on(name, Map.of());
+    }
+
+    private RagPipeline withHandlers(List<PipelineStepHandler> handlers, List<RetrievalSource> sources) {
+        return new RagPipeline(vector, graph, ai, handlers, sources);
+    }
+
+    @Test
+    void stepsRunInTheOrderTheCreatorArranged() {
+        List<String> ran = new java.util.ArrayList<>();
+        PipelineStepHandler first = recorder("detect_language", ran);
+        PipelineStepHandler second = recorder("rewrite_query", ran);
+        PipelineStepHandler third = recorder("filter_relevance", ran);
+        RagPipeline p = withHandlers(List.of(first, second, third), List.of());
+        // rewrite_query dung truoc detect_language; filter_relevance sau retrieve
+        p.run(AGENT, custom(KbType.vector, on("rewrite_query"), on("detect_language"), on("retrieve"),
+                on("filter_relevance"), on("build_context"), on("call_llm")), "x");
+
+        assertThat(ran).containsExactly("rewrite_query", "detect_language", "filter_relevance");
+    }
+
+    @Test
+    void aDisabledStepIsSkippedEvenWhenItsHandlerIsRegistered() {
+        List<String> ran = new java.util.ArrayList<>();
+        RagPipeline p = withHandlers(List.of(recorder("detect_language", ran)), List.of());
+        p.run(AGENT, custom(KbType.vector, new RagConfig.PipelineStep("detect_language", false), on("retrieve"),
+                on("build_context"), on("call_llm")), "x");
+        assertThat(ran).isEmpty();
+    }
+
+    @Test
+    void anExternalBeanReplacesTheBuiltInModuleOfTheSameNameAndGetsTheParams() {
+        // Khoa cai recall_memory/rewrite co lich su bang bean cung ten: thay module dung san, nhan params.
+        Map<String, Object> seen = new java.util.HashMap<>();
+        PipelineStepHandler recall = new PipelineStepHandler() {
+            @Override
+            public String name() {
+                return "recall_memory";
+            }
+
+            @Override
+            public void apply(PipelineState state, Map<String, Object> params) {
+                seen.putAll(params);
+                state.memories().add("Nguoi dung ten Lan");
+            }
+        };
+        RagPipeline p = withHandlers(List.of(recall), List.of());
+        p.run(AGENT, custom(KbType.vector, on("recall_memory", Map.of("top_k", 3)), on("retrieve"),
+                on("build_context"), on("call_llm")), "x");
+        assertThat(seen).containsEntry("top_k", 3);
+    }
+
+    @Test
+    void detectLanguageAddsAHintForVietnameseAndEnglishAndStaysSilentWhenUnsure() {
+        RagPipeline.Result vi = pipeline.run(AGENT, custom(KbType.vector, on("detect_language"), on("retrieve"),
+                on("build_context"), on("call_llm")), "Học phí là bao nhiêu?");
+        RagPipeline.Result en = pipeline.run(AGENT, custom(KbType.vector, on("detect_language"), on("retrieve"),
+                on("build_context"), on("call_llm")), "What is the tuition fee for the course?");
+        RagPipeline.Result unsure = pipeline.run(AGENT, custom(KbType.vector, on("detect_language"), on("retrieve"),
+                on("build_context"), on("call_llm")), "hoc phi bao nhieu");
+        RagPipeline.Result off = pipeline.run(AGENT, config(KbType.vector, 5, false, true, true, true), "Học phí?");
+
+        assertThat(vi.languageHint()).isEqualTo("Trả lời bằng tiếng Việt.");
+        assertThat(en.languageHint()).isEqualTo("Answer in English.");
+        assertThat(unsure.languageHint()).isNull(); // khong dau, khong du tu English: khong doan
+        assertThat(off.languageHint()).isNull();
+    }
+
+    @Test
+    void retrieveParamTopKOverridesTheAgentTopK() {
+        when(vector.retrieve(AGENT, "x", 2)).thenReturn(List.of(chunk("a", "a.txt", 0)));
+        RagPipeline.Result result = pipeline.run(AGENT, custom(KbType.vector, on("retrieve", Map.of("top_k", 2)),
+                on("build_context"), on("call_llm")), "x");
+        verify(vector).retrieve(AGENT, "x", 2);
+        assertThat(result.chunks()).hasSize(1);
+    }
+
+    @Test
+    void contextCharsTakesChunksByBudgetAlwaysKeepingTheFirstOne() {
+        when(vector.retrieve(AGENT, "x", 20)).thenReturn(List.of(
+                chunk("a".repeat(600), "a.txt", 0), chunk("b".repeat(300), "a.txt", 1),
+                chunk("c".repeat(300), "a.txt", 2), chunk("d".repeat(100), "a.txt", 3)));
+
+        RagPipeline.Result result = pipeline.run(AGENT, custom(KbType.vector,
+                on("retrieve", Map.of("context_chars", 1000)), on("build_context"), on("call_llm")), "x");
+        // 600 + 300 = 900 <= 1000; them 300 se vuot -> dung (khong nhay qua de lay doan nho phia sau)
+        assertThat(result.chunks()).extracting(RetrievedChunk::getChunkIndex).containsExactly(0, 1);
+
+        List<RetrievedChunk> huge = List.of(chunk("z".repeat(5000), "a.txt", 7), chunk("y", "a.txt", 8));
+        assertThat(RagPipeline.withinBudget(huge, 1000)).extracting(RetrievedChunk::getChunkIndex).containsExactly(7);
+    }
+
+    @Test
+    void filterRelevanceDropsChunksFartherThanMaxDistanceAndDoesNothingWithoutIt() {
+        RetrievedChunk near = chunkAt("gan", 0, 0.2);
+        RetrievedChunk far = chunkAt("xa", 1, 0.9);
+        when(vector.retrieve(AGENT, "x", 5)).thenReturn(List.of(near, far));
+
+        RagPipeline.Result filtered = pipeline.run(AGENT, custom(KbType.vector, on("retrieve"),
+                on("filter_relevance", Map.of("max_distance", 0.5)), on("build_context"), on("call_llm")), "x");
+        RagPipeline.Result unfiltered = pipeline.run(AGENT, custom(KbType.vector, on("retrieve"),
+                on("filter_relevance"), on("build_context"), on("call_llm")), "x");
+
+        assertThat(filtered.chunks()).extracting(RetrievedChunk::getChunkIndex).containsExactly(0);
+        assertThat(unfiltered.chunks()).hasSize(2);
+    }
+
+    @Test
+    void extraRetrievalSourcesAreMergedByDistanceAndCutToTheLimit() {
+        when(vector.retrieve(AGENT, "x", 3)).thenReturn(List.of(chunkAt("agent-1", 0, 0.30), chunkAt("agent-2", 1, 0.60)));
+        RetrievalSource conversationFiles = (state, limit) -> List.of(chunkAt("file-1", 0, 0.10), chunkAt("file-2", 1, 0.40));
+        RagPipeline p = withHandlers(List.of(), List.of(conversationFiles));
+
+        RagPipeline.Result result = p.run(AGENT, custom(KbType.vector, on("retrieve", Map.of("top_k", 3)),
+                on("build_context"), on("call_llm")), "x");
+
+        assertThat(result.chunks()).extracting(RetrievedChunk::getChunkText).containsExactly("file-1", "agent-1", "file-2");
+    }
+
+    @Test
+    void aFailingExtraSourceDoesNotBreakRetrieval() {
+        when(vector.retrieve(AGENT, "x", 5)).thenReturn(List.of(chunk("agent", "a.txt", 0)));
+        RetrievalSource broken = (state, limit) -> {
+            throw new IllegalStateException("boom");
+        };
+        RagPipeline p = withHandlers(List.of(), List.of(broken));
+
+        RagPipeline.Result result = p.run(AGENT, config(KbType.vector, 5, false, true, true, true), "x");
+
+        assertThat(result.chunks()).hasSize(1);
+    }
+
+    @Test
+    void oldStoredFourStepConfigWithAnalyzeQueryNameStillRewritesTheQuestion() {
+        when(ai.analyzeQuery("cau dai")).thenReturn(new QueryRewrite("ngan", "gpt-4o-mini", 1, 1));
+        when(vector.retrieve(AGENT, "ngan", 5)).thenReturn(List.of(chunk("x", "a.txt", 1)));
+
+        pipeline.run(AGENT, config(KbType.vector, 5, true, true, true, true), "cau dai"); // helper dung ten cu
+
+        verify(vector).retrieve(AGENT, "ngan", 5);
+    }
+
+    @Test
+    void retrieveOnlyRunsRewriteAndFilterButNeverBuildContextOrCallLlm() {
+        when(ai.analyzeQuery("dai")).thenReturn(new QueryRewrite("ngan", "gpt-4o-mini", 1, 1));
+        when(vector.retrieve(AGENT, "ngan", 5)).thenReturn(List.of(chunkAt("gan", 0, 0.2), chunkAt("xa", 1, 0.9)));
+
+        List<RetrievedChunk> hits = pipeline.retrieveOnly(AGENT, custom(KbType.vector, on("rewrite_query"),
+                on("retrieve"), on("filter_relevance", Map.of("max_distance", 0.5)), on("build_context"),
+                new RagConfig.PipelineStep("call_llm", false)), "dai", null);
+
+        assertThat(hits).extracting(RetrievedChunk::getChunkIndex).containsExactly(0);
+    }
+
+    private static PipelineStepHandler recorder(String name, List<String> ran) {
+        return new PipelineStepHandler() {
+            @Override
+            public String name() {
+                return name;
+            }
+
+            @Override
+            public void apply(PipelineState state, Map<String, Object> params) {
+                ran.add(name);
+            }
+        };
+    }
+
+    private static RetrievedChunk chunkAt(String text, int index, double distance) {
+        return new RetrievedChunk() {
+            @Override
+            public String getChunkText() {
+                return text;
+            }
+
+            @Override
+            public String getSourceFile() {
+                return "f.txt";
+            }
+
+            @Override
+            public Integer getChunkIndex() {
+                return index;
+            }
+
+            @Override
+            public Double getDistance() {
+                return distance;
+            }
+        };
     }
 }

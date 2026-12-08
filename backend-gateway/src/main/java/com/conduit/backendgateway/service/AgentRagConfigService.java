@@ -64,7 +64,7 @@ public class AgentRagConfigService {
         agentRepository.saveAndFlush(agent);
     }
 
-    /** Kiem gia tri va dua ve dang chuan: pipeline du 4 buoc theo thu tu co dinh. */
+    /** Kiem gia tri va dua ve dang chuan: pipeline du cac module, giu thu tu creator chon. */
     static RagConfig normalize(RagConfigRequest request) {
         KbType kbType = Arrays.stream(KbType.values())
                 .filter(t -> t.name().equals(request.kbType()))
@@ -140,29 +140,134 @@ public class AgentRagConfigService {
         throw new InvalidRagConfigException("chunking.params." + key + " must be an integer");
     }
 
-    private static List<RagConfig.PipelineStep> normalizePipeline(List<RagConfigRequest.PipelineStep> raw) {
-        Map<String, Boolean> enabled = new LinkedHashMap<>(RagConfigOptions.PIPELINE_DEFAULTS);
+    /**
+     * D21 (c): giu NGUYEN thu tu creator gui, kiem tung module (ten, tham so) va luat thu tu tren cac buoc dang bat.
+     * Module thieu duoc chen vao vi tri chuan (truoc module chuan ke tiep dang co trong danh sach), mac dinh theo
+     * RagConfigOptions.PIPELINE_DEFAULTS; cau hinh 4 buoc cu van hop le. Ten cu analyze_query duoc doi thanh rewrite_query.
+     */
+    static List<RagConfig.PipelineStep> normalizePipeline(List<RagConfigRequest.PipelineStep> raw) {
+        List<RagConfig.PipelineStep> steps = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
         if (raw != null) {
-            Set<String> seen = new HashSet<>();
-            for (RagConfigRequest.PipelineStep step : raw) {
-                if (!RagConfigOptions.PIPELINE_STEPS.contains(step.step())) {
+            for (RagConfigRequest.PipelineStep in : raw) {
+                String name = RagConfigOptions.STEP_ALIASES.getOrDefault(in.step(), in.step());
+                if (!RagConfigOptions.PIPELINE_STEPS.contains(name)) {
                     throw new InvalidRagConfigException(
                             "pipeline step must be one of " + RagConfigOptions.PIPELINE_STEPS);
                 }
-                if (!seen.add(step.step())) {
-                    throw new InvalidRagConfigException("pipeline step is duplicated: " + step.step());
+                if (!seen.add(name)) {
+                    throw new InvalidRagConfigException("pipeline step is duplicated: " + name);
                 }
-                enabled.put(step.step(), step.enabled());
+                steps.add(new RagConfig.PipelineStep(name, in.enabled(), normalizeStepParams(name, in.params())));
             }
         }
-        if (enabled.get("build_context") && !enabled.get("retrieve")) {
-            throw new InvalidRagConfigException("pipeline step build_context needs retrieve to be enabled");
+        insertMissing(steps);
+        checkOrder(steps);
+        return steps;
+    }
+
+    /** Chen module chuan con thieu (mac dinh) vao vi tri chuan; dung chung voi RagPipeline cho cau hinh luu tu truoc. */
+    static void insertMissing(List<RagConfig.PipelineStep> steps) {
+        List<String> canonical = RagConfigOptions.PIPELINE_STEPS;
+        for (int i = 0; i < canonical.size(); i++) {
+            String name = canonical.get(i);
+            if (steps.stream().anyMatch(s -> s.step().equals(name))) {
+                continue;
+            }
+            int at = steps.size();
+            for (int j = i + 1; j < canonical.size() && at == steps.size(); j++) {
+                String next = canonical.get(j);
+                for (int k = 0; k < steps.size(); k++) {
+                    if (steps.get(k).step().equals(next)) {
+                        at = k;
+                        break;
+                    }
+                }
+            }
+            steps.add(at, new RagConfig.PipelineStep(name, RagConfigOptions.PIPELINE_DEFAULTS.get(name), Map.of()));
         }
-        List<RagConfig.PipelineStep> pipeline = new ArrayList<>();
-        for (String step : RagConfigOptions.PIPELINE_STEPS) {
-            pipeline.add(new RagConfig.PipelineStep(step, enabled.get(step)));
+    }
+
+    private static Map<String, Object> normalizeStepParams(String step, Map<String, Object> raw) {
+        Map<String, RagConfigOptions.ParamSpec> specs = RagConfigOptions.STEP_PARAMS.getOrDefault(step, Map.of());
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (raw == null) {
+            return out;
         }
-        return pipeline;
+        for (Map.Entry<String, Object> e : raw.entrySet()) {
+            String key = e.getKey();
+            RagConfigOptions.ParamSpec spec = specs.get(key);
+            if (spec == null) {
+                throw new InvalidRagConfigException("pipeline step " + step + " does not accept param '" + key
+                        + "', allowed: " + specs.keySet().stream().sorted().toList());
+            }
+            Object value = e.getValue();
+            if (value == null) {
+                continue; // null = khong dat
+            }
+            String where = "pipeline step " + step + " param " + key;
+            switch (spec.type()) {
+                case BOOLEAN -> {
+                    if (!(value instanceof Boolean)) {
+                        throw new InvalidRagConfigException(where + " must be true or false");
+                    }
+                }
+                case INT -> {
+                    if (!(value instanceof Integer i) || i < spec.min() || i > spec.max()) {
+                        throw new InvalidRagConfigException(where + " must be an integer between "
+                                + (int) spec.min() + " and " + (int) spec.max());
+                    }
+                }
+                case NUMBER -> {
+                    if (!(value instanceof Number n) || n.doubleValue() < spec.min() || n.doubleValue() > spec.max()) {
+                        throw new InvalidRagConfigException(where + " must be a number between "
+                                + spec.min() + " and " + spec.max());
+                    }
+                }
+                default -> throw new IllegalStateException();
+            }
+            out.put(key, value);
+        }
+        return out;
+    }
+
+    /** Luat thu tu (chi tinh cac buoc dang bat, tru call_llm phai la phan tu cuoi cua danh sach). */
+    private static void checkOrder(List<RagConfig.PipelineStep> steps) {
+        Map<String, Integer> pos = new LinkedHashMap<>();
+        Map<String, Boolean> on = new LinkedHashMap<>();
+        for (int i = 0; i < steps.size(); i++) {
+            pos.put(steps.get(i).step(), i);
+            on.put(steps.get(i).step(), steps.get(i).enabled());
+        }
+        if (pos.get("call_llm") != steps.size() - 1) {
+            throw new InvalidRagConfigException("pipeline step call_llm must be the last step");
+        }
+        boolean retrieve = on.get("retrieve");
+        boolean recall = on.get("recall_memory");
+        if (on.get("filter_relevance") && !retrieve) {
+            throw new InvalidRagConfigException("pipeline step filter_relevance needs retrieve to be enabled");
+        }
+        if (on.get("build_context") && !retrieve && !recall) {
+            throw new InvalidRagConfigException(
+                    "pipeline step build_context needs retrieve or recall_memory to be enabled");
+        }
+        if (retrieve) {
+            mustPrecede(on, pos, "detect_language", "retrieve");
+            mustPrecede(on, pos, "rewrite_query", "retrieve");
+            mustPrecede(on, pos, "retrieve", "filter_relevance");
+        }
+        mustPrecede(on, pos, "retrieve", "build_context");
+        mustPrecede(on, pos, "recall_memory", "build_context");
+        if (on.get("filter_relevance")) {
+            mustPrecede(on, pos, "filter_relevance", "build_context");
+        }
+    }
+
+    /** Neu ca hai buoc dang bat thi {@code before} phai dung truoc {@code after}. */
+    private static void mustPrecede(Map<String, Boolean> on, Map<String, Integer> pos, String before, String after) {
+        if (on.get(before) && on.get(after) && pos.get(before) > pos.get(after)) {
+            throw new InvalidRagConfigException("pipeline step " + before + " must come before " + after);
+        }
     }
 
     private Agent findAuthorized(UUID agentId, UserPrincipal principal) {

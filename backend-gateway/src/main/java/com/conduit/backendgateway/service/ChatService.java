@@ -121,8 +121,10 @@ public class ChatService {
         // TASK-57b/80 (RAG): doan tai lieu cua DUNG agent cua hoi thoai, thanh luot "ngu canh tham khao"
         // ngay truoc cau hoi, theo pipeline cau hinh cua agent (RagPipeline). Agent khong co tai lieu
         // hoac khong co rag_config -> khong them gi, request y het truoc day.
+        // history da gom luot hien tai (vua luu); pipeline chi can cac luot truoc do.
         RagPipeline.Result rag = ragPipeline.run(
-                conversation.getAgentId(), agent == null ? null : agent.getRagConfig(), content);
+                conversation.getAgentId(), agent == null ? null : agent.getRagConfig(), content,
+                history.isEmpty() ? history : history.subList(0, history.size() - 1));
         if (!rag.callLlm()) {
             // Pipeline tat buoc call_llm: khong goi nha cung cap -> khong co usage thuong nguon, khong
             // tru credit, khong ghi usage_logs (CLAUDE.md muc 5). Chi tra nguon cac doan tim duoc.
@@ -131,8 +133,12 @@ public class ChatService {
             emitSuccess(emitter, retrievalOnly.getContent(), retrievalOnly);
             return;
         }
+        // detect_language: them cau huong dan ngon ngu vao system prompt (null thi khong doi gi).
+        String systemPrompt = rag.languageHint() == null ? instructions
+                : instructions == null || instructions.isBlank() ? rag.languageHint()
+                : instructions + "\n\n" + rag.languageHint();
         List<ChatTurn> turns = ChatTurn.withSystemPrompt(
-                instructions, ChatTurn.withReferenceContext(rag.referenceContext(), history));
+                systemPrompt, ChatTurn.withReferenceContext(rag.referenceContext(), history));
 
         String model = chatProxyProperties.effectiveDefaultModel();
         RoutingProxy activeProxy = RoutingProxy.valueOf(chatProxyProperties.getActiveProxy());

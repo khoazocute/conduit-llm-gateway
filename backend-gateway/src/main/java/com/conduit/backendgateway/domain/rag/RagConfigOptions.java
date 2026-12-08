@@ -26,16 +26,49 @@ public final class RagConfigOptions {
             "structure", Set.of("chunk_size", "overlap", "min_size"),
             "semantic", Set.of("chunk_size", "min_size", "breakpoint_percentile", "buffer"));
 
-    /** Cac buoc pipeline tuyen tinh (TASK-80), theo DUNG thu tu chay. */
-    public static final List<String> PIPELINE_STEPS =
-            List.of("analyze_query", "retrieve", "build_context", "call_llm");
+    /**
+     * Danh muc module cua pipeline (D21 (c)), theo thu tu CHUAN. Creator co the doi thu tu tren giao dien, mien la
+     * thoa luat o AgentRagConfigService.normalizePipeline (chi kiem cac buoc dang bat).
+     */
+    public static final List<String> PIPELINE_STEPS = List.of(
+            "detect_language", "rewrite_query", "recall_memory", "retrieve", "filter_relevance",
+            "build_context", "call_llm");
 
-    /** Bat/tat mac dinh khi creator khong gui buoc do. Phan tich cau hoi tat de khong ton them 1 luot LLM. */
+    /** Ten cu van duoc nhan (cau hinh da luu truoc 07/12 dung analyze_query); khi luu se doi sang ten moi. */
+    public static final Map<String, String> STEP_ALIASES = Map.of("analyze_query", "rewrite_query");
+
+    /**
+     * Bat/tat mac dinh khi creator khong gui buoc do. rewrite_query tat de khong ton them 1 luot LLM;
+     * detect_language/recall_memory/filter_relevance la module them, tat de hanh vi cu khong doi.
+     */
     public static final Map<String, Boolean> PIPELINE_DEFAULTS = Map.of(
-            "analyze_query", false,
+            "detect_language", false,
+            "rewrite_query", false,
+            "recall_memory", false,
             "retrieve", true,
+            "filter_relevance", false,
             "build_context", true,
             "call_llm", true);
+
+    /** Kieu tham so cua module. */
+    public enum ParamType { INT, NUMBER, BOOLEAN }
+
+    /** Mot tham so cua module: kieu va khoang gia tri (min/max bo qua voi BOOLEAN). */
+    public record ParamSpec(ParamType type, double min, double max) {
+    }
+
+    /** Tham so cho phep cua tung module; module khong co trong map thi khong nhan tham so nao. */
+    public static final Map<String, Map<String, ParamSpec>> STEP_PARAMS = Map.of(
+            "rewrite_query", Map.of(
+                    "use_history", new ParamSpec(ParamType.BOOLEAN, 0, 0),
+                    "history_turns", new ParamSpec(ParamType.INT, 1, 10)),
+            "recall_memory", Map.of(
+                    "top_k", new ParamSpec(ParamType.INT, 1, 5)),
+            "retrieve", Map.of(
+                    "top_k", new ParamSpec(ParamType.INT, 1, 20),
+                    "context_chars", new ParamSpec(ParamType.INT, 500, 20000)),
+            "filter_relevance", Map.of(
+                    "max_distance", new ParamSpec(ParamType.NUMBER, 0.01, 2.0)));
 
     public static final int TOP_K_MIN = 1;
     public static final int TOP_K_MAX = 20;
