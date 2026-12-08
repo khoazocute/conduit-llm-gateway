@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiClientError, apiFetch } from "@/lib/api/client";
+import { DEFAULT_PIPELINE, PipelineEditor, cleanPipeline } from "@/components/pipeline-editor";
 import {
   CHUNKING_METHODS,
   PIPELINE_STEPS,
@@ -10,17 +11,10 @@ import {
   type KbStatus,
   type KbType,
   type KnowledgeBaseFile,
-  type PipelineStepName,
   type RagConfig,
+  type RagPipelineStep,
   type RagConfigResponse,
 } from "@/lib/api/types";
-
-const STEP_LABELS: Record<PipelineStepName, string> = {
-  analyze_query: "Analyze question",
-  retrieve: "Retrieve from knowledge base",
-  build_context: "Build reference context",
-  call_llm: "Call LLM",
-};
 
 const KB_LABELS: Record<KbType, string> = {
   vector: "Vector DB (pgvector)",
@@ -36,13 +30,6 @@ const KB_HINTS: Record<KbType, string> = {
     "Finds passages that mention the entities named in the question (people, products, article numbers) and their neighbours. In our test it reached 29%: use it only when questions name entities explicitly.",
   hybrid:
     "Runs both and fuses the two rankings (RRF). It keeps the vector safety net and adds exact entity hits; in our test it scored 84%, not better than vector alone (91%).",
-};
-
-const DEFAULT_STEPS: Record<PipelineStepName, boolean> = {
-  analyze_query: false,
-  retrieve: true,
-  build_context: true,
-  call_llm: true,
 };
 
 interface RagConfigFormProps {
@@ -63,7 +50,7 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
   const [chunkSize, setChunkSize] = useState("1000");
   const [overlap, setOverlap] = useState("0");
   const [topK, setTopK] = useState("5");
-  const [steps, setSteps] = useState<Record<PipelineStepName, boolean>>(DEFAULT_STEPS);
+  const [steps, setSteps] = useState<RagPipelineStep[]>(DEFAULT_PIPELINE);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
@@ -74,7 +61,12 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
     setChunkSize(String(cfg.chunking.params.chunk_size ?? ""));
     setOverlap(String(cfg.chunking.params.overlap ?? ""));
     setTopK(String(cfg.top_k));
-    setSteps(Object.fromEntries(cfg.pipeline.map((s) => [s.step, s.enabled])) as Record<PipelineStepName, boolean>);
+    // Saved pipelines may lack newer modules (old 4-step configs): append them switched off, call_llm kept last.
+    const known = new Set<string>(cfg.pipeline.map((s) => s.step));
+    const missing = PIPELINE_STEPS.filter((name) => !known.has(name)).map((step) => ({ step, enabled: false, params: {} }));
+    const last = cfg.pipeline[cfg.pipeline.length - 1];
+    const body = last?.step === "call_llm" ? cfg.pipeline.slice(0, -1) : cfg.pipeline;
+    setSteps([...body, ...missing, ...(last?.step === "call_llm" ? [last] : [])]);
   }
 
   useEffect(() => {
@@ -109,7 +101,7 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
           kb_type: kbType,
           chunking: { method, params },
           top_k: Number(topK),
-          pipeline: PIPELINE_STEPS.map((step) => ({ step, enabled: steps[step] })),
+          pipeline: cleanPipeline(steps),
         },
       });
       setLoaded(res);
@@ -220,23 +212,11 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
       <div>
         <div className="label">Pipeline (runs in this order)</div>
         <p className="faint" style={{ fontSize: "var(--t-1)", margin: "0 0 6px" }}>
-          Turning off &ldquo;Call LLM&rdquo; makes the chat only list the sources found (no answer, no credit charged).
-          &ldquo;Analyze question&rdquo; rewrites the question into a search query (one extra gpt-4o-mini call, logged, not
-          charged to the user).
+          Drag modules (or use the arrows) to change the order, add or remove optional modules, and set their
+          parameters. The server rejects orders that make no sense (for example filtering before retrieving) and says
+          which rule was broken.
         </p>
-        <div className="stack-sm">
-          {PIPELINE_STEPS.map((step, i) => (
-            <label key={step} className="row" style={{ cursor: "pointer" }}>
-              <input
-                type="checkbox"
-                checked={steps[step]}
-                onChange={(e) => setSteps((prev) => ({ ...prev, [step]: e.target.checked }))}
-              />
-              <span className="mono faint">{i + 1}.</span>
-              <span>{STEP_LABELS[step]}</span>
-            </label>
-          ))}
-        </div>
+        <PipelineEditor steps={steps} onChange={setSteps} />
       </div>
 
       {message && (

@@ -349,6 +349,36 @@ RESP=$(http PUT "$RAG_URL" '{"kb_type":"vector","chunking":{"method":"structure"
 split_body_code "$RESP"
 check "RAG: structure + chi truy hoi (call_llm tat) -> 200" "200" "$CODE" "$BODY"
 
+# D21 (c): pipeline module doi thu tu duoc; sai luat thu tu / tham so -> 400 kem ten luat
+PIPE_OK='{"kb_type":"vector","chunking":{"method":"fixed","params":{"chunk_size":800}},"top_k":4,"pipeline":[{"step":"rewrite_query","enabled":true,"params":{"use_history":false}},{"step":"detect_language","enabled":true},{"step":"retrieve","enabled":true,"params":{"context_chars":3000}},{"step":"filter_relevance","enabled":true,"params":{"max_distance":0.6}},{"step":"build_context","enabled":true},{"step":"call_llm","enabled":true}]}'
+RESP=$(http PUT "$RAG_URL" "$PIPE_OK" -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+check "RAG pipeline: doi thu tu hop le (rewrite truoc detect, filter sau retrieve) -> 200" "200" "$CODE" "$BODY"
+echo "$BODY" | grep -q '"step":"rewrite_query".*"step":"detect_language".*"step":"retrieve"' && check "RAG pipeline: thu tu creator chon duoc giu nguyen" "true" "true" "" || check "RAG pipeline: thu tu creator chon duoc giu nguyen" "true" "false" "$BODY"
+echo "$BODY" | grep -q '"context_chars":3000' && check "RAG pipeline: tham so module duoc luu" "true" "true" "" || check "RAG pipeline: tham so module duoc luu" "true" "false" "$BODY"
+
+PIPE_BAD='{"kb_type":"vector","chunking":{"method":"fixed","params":{"chunk_size":800}},"top_k":4,"pipeline":[{"step":"filter_relevance","enabled":true},{"step":"retrieve","enabled":true},{"step":"build_context","enabled":true},{"step":"call_llm","enabled":true}]}'
+RESP=$(http PUT "$RAG_URL" "$PIPE_BAD" -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+check "RAG pipeline: filter_relevance truoc retrieve -> 400" "400" "$CODE" "$BODY"
+echo "$BODY" | grep -q 'must come before' && check "RAG pipeline: loi neu ro luat thu tu" "true" "true" "" || check "RAG pipeline: loi neu ro luat thu tu" "true" "false" "$BODY"
+
+PIPE_LAST='{"kb_type":"vector","chunking":{"method":"fixed","params":{"chunk_size":800}},"top_k":4,"pipeline":[{"step":"call_llm","enabled":true},{"step":"retrieve","enabled":true}]}'
+RESP=$(http PUT "$RAG_URL" "$PIPE_LAST" -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+check "RAG pipeline: call_llm khong o cuoi -> 400" "400" "$CODE" "$BODY"
+
+PIPE_PARAM='{"kb_type":"vector","chunking":{"method":"fixed","params":{"chunk_size":800}},"top_k":4,"pipeline":[{"step":"retrieve","enabled":true,"params":{"top_k":99}},{"step":"call_llm","enabled":true}]}'
+RESP=$(http PUT "$RAG_URL" "$PIPE_PARAM" -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+check "RAG pipeline: tham so ngoai khoang (top_k=99) -> 400" "400" "$CODE" "$BODY"
+
+PIPE_OLD='{"kb_type":"vector","chunking":{"method":"fixed","params":{"chunk_size":800}},"top_k":4,"pipeline":[{"step":"analyze_query","enabled":true},{"step":"retrieve","enabled":true},{"step":"build_context","enabled":true},{"step":"call_llm","enabled":true}]}'
+RESP=$(http PUT "$RAG_URL" "$PIPE_OLD" -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+check "RAG pipeline: cau hinh 4 buoc cu (analyze_query) van hop le -> 200" "200" "$CODE" "$BODY"
+echo "$BODY" | grep -q '"step":"rewrite_query","enabled":true' && check "RAG pipeline: analyze_query duoc doi thanh rewrite_query" "true" "true" "" || check "RAG pipeline: analyze_query duoc doi thanh rewrite_query" "true" "false" "$BODY"
+
 RESP=$(curl -s -w "\n%{http_code}" "$BASE/agents/$AGENT_ID")
 split_body_code "$RESP"
 echo "$BODY" | grep -q 'rag_config\|kb_type' && check "RAG: GET /agents/{id} cong khai khong lo rag_config" "absent" "present" "$BODY" || check "RAG: GET /agents/{id} cong khai khong lo rag_config" "absent" "absent" ""
