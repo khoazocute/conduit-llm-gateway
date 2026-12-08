@@ -129,7 +129,7 @@ public class ChatService {
             // Pipeline tat buoc call_llm: khong goi nha cung cap -> khong co usage thuong nguon, khong
             // tru credit, khong ghi usage_logs (CLAUDE.md muc 5). Chi tra nguon cac doan tim duoc.
             Message retrievalOnly = recordRetrievalOnlyTurn(
-                    conversationId, ReferenceContext.citations(rag.chunks()), ragSources(rag.chunks()));
+                    conversationId, ReferenceContext.citations(rag.chunks()), ragSources(rag.chunks()), rag.grounded());
             emitSuccess(emitter, retrievalOnly.getContent(), retrievalOnly);
             return;
         }
@@ -161,7 +161,7 @@ public class ChatService {
         try {
             Message assistantMessage = recordSuccessfulTurnWithRetry(
                     userId, conversationId, model, activeProxy, result,
-                    rag.referenceContext() == null ? null : ragSources(rag.chunks()));
+                    rag.referenceContext() == null ? null : ragSources(rag.chunks()), rag.grounded());
             emitSuccess(emitter, result.content(), assistantMessage);
         } catch (InsufficientCreditException e) {
             emitError(emitter, "Insufficient credit balance");
@@ -176,10 +176,10 @@ public class ChatService {
     // mot transaction MOI qua proxy `self`, doc lai so du moi nhat; tru credit + ghi log van nguyen tu.
     private Message recordSuccessfulTurnWithRetry(
             UUID userId, UUID conversationId, String model, RoutingProxy activeProxy, ChatCompletionResult result,
-            List<RagSource> sources) {
+            List<RagSource> sources, Boolean grounded) {
         for (int attempt = 1; ; attempt++) {
             try {
-                return self.recordSuccessfulTurn(userId, conversationId, model, activeProxy, result, sources);
+                return self.recordSuccessfulTurn(userId, conversationId, model, activeProxy, result, sources, grounded);
             } catch (ObjectOptimisticLockingFailureException e) {
                 if (attempt >= BILLING_MAX_ATTEMPTS) {
                     log.warn("Billing gave up after {} optimistic-lock conflicts: user={} conversation={}",
@@ -217,9 +217,10 @@ public class ChatService {
     @Transactional
     protected Message recordSuccessfulTurn(
             UUID userId, UUID conversationId, String requestedModel, RoutingProxy activeProxy,
-            ChatCompletionResult result, List<RagSource> sources) {
+            ChatCompletionResult result, List<RagSource> sources, Boolean grounded) {
         Message assistantMessage = new Message();
         assistantMessage.setRagSources(sources);
+        assistantMessage.setGrounded(grounded);
         assistantMessage.setConversationId(conversationId);
         assistantMessage.setRole(MessageRole.assistant);
         assistantMessage.setContent(result.content());
@@ -401,9 +402,11 @@ public class ChatService {
     }
 
     // TASK-80: luot tra loi cua pipeline "chi truy hoi" (call_llm tat). credit_charged = 0.
-    private Message recordRetrievalOnlyTurn(UUID conversationId, String content, List<RagSource> sources) {
+    private Message recordRetrievalOnlyTurn(
+            UUID conversationId, String content, List<RagSource> sources, Boolean grounded) {
         Message message = new Message();
         message.setRagSources(sources);
+        message.setGrounded(grounded);
         message.setConversationId(conversationId);
         message.setRole(MessageRole.assistant);
         message.setContent(content);
@@ -426,8 +429,12 @@ public class ChatService {
     private void emitSuccess(SseEmitter emitter, String content, Message assistantMessage) {
         try {
             emitter.send(SseEmitter.event().name("chunk").data(Map.of("delta", content)));
-            if (assistantMessage.getRagSources() != null) {
-                emitter.send(SseEmitter.event().name("sources").data(Map.of("sources", assistantMessage.getRagSources())));
+            if (assistantMessage.getRagSources() != null || assistantMessage.getGrounded() != null) {
+                // {sources, grounded}: grounded=false (agent co tai lieu nhung khong doan nao lien quan) khong co nguon.
+                Map<String, Object> payload = new java.util.LinkedHashMap<>();
+                payload.put("sources", assistantMessage.getRagSources() == null ? List.of() : assistantMessage.getRagSources());
+                payload.put("grounded", assistantMessage.getGrounded());
+                emitter.send(SseEmitter.event().name("sources").data(payload));
             }
             emitter.send(SseEmitter.event().name("done").data(Map.of("message", MessageResponse.from(assistantMessage))));
             emitter.complete();

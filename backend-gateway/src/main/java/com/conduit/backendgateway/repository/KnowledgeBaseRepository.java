@@ -41,6 +41,12 @@ public interface KnowledgeBaseRepository extends JpaRepository<KnowledgeBase, UU
             nativeQuery = true)
     boolean hasReadyChunks(@Param("agentId") UUID agentId);
 
+    // Agent co tai lieu san sang o BAT KY kho nao (ke ca graph, von khong co dong kb_chunks). Dung de noi
+    // "tai lieu khong co thong tin" chi khi agent thuc su co tai lieu.
+    @Query(value = "SELECT EXISTS (SELECT 1 FROM knowledge_bases WHERE agent_id = :agentId AND status = 'ready')",
+            nativeQuery = true)
+    boolean hasReadyKnowledgeBase(@Param("agentId") UUID agentId);
+
     // TASK-57b: top-k doan gan cau hoi nhat (khoang cach cosine, toan tu <=> cua pgvector).
     // Loc CUNG theo agent_id (tenant isolation, CLAUDE.md muc 7) - agentId lay tu hoi thoai phia
     // server, khong bao gio tu noi dung nguoi dung gui.

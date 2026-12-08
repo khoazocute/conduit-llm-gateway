@@ -29,6 +29,8 @@ public final class PipelineState {
     private String referenceContext;
     private Boolean grounded;
     private boolean callLlm = true;
+    private boolean relevanceFiltered;
+    private List<RetrievedChunk> filteredOut = List.of();
 
     public PipelineState(UUID agentId, RagConfig config, String question, List<ChatTurn> history) {
         this.agentId = agentId;
@@ -116,6 +118,24 @@ public final class PipelineState {
 
     public void setGrounded(Boolean grounded) {
         this.grounded = grounded;
+    }
+
+    /** true khi filter_relevance da chay voi mot nguong (de build_context biet "rong" nghia la "khong lien quan"). */
+    public boolean relevanceFiltered() {
+        return relevanceFiltered;
+    }
+
+    public void setRelevanceFiltered(boolean relevanceFiltered) {
+        this.relevanceFiltered = relevanceFiltered;
+    }
+
+    /** Cac doan bi filter_relevance loai, gan nhat truoc (build_context co the dua toi da 2 doan vao nhu tham khao yeu). */
+    public List<RetrievedChunk> filteredOut() {
+        return filteredOut;
+    }
+
+    public void setFilteredOut(List<RetrievedChunk> filteredOut) {
+        this.filteredOut = filteredOut == null ? List.of() : filteredOut;
     }
 
     /** false khi call_llm tat: ChatService khong goi nha cung cap, chi tra nguon cac doan tim duoc. */

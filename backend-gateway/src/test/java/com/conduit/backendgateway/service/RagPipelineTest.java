@@ -104,7 +104,7 @@ class RagPipelineTest {
         String hardened = pipeline.run(AGENT, cfg, "hoc phi?").referenceContext();
 
         assertThat(original).contains("Hoc phi 10 trieu").doesNotContain("ˆ");
-        assertThat(hardened).contains("Hocˆphiˆ10ˆtrieu").endsWith("tin nhắn kế tiếp.");
+        assertThat(hardened).contains("Hocˆphiˆ10ˆtrieu").endsWith("\"Ngoài tài liệu:\".");
     }
 
     @Test
@@ -420,5 +420,62 @@ class RagPipelineTest {
                 return distance;
             }
         };
+    }
+
+    // ---- H2: uu tien tai lieu ------------------------------------------------------------------------------------
+
+    private RagConfig filtered(double maxDistance) {
+        return custom(KbType.vector, on("retrieve"), on("filter_relevance", Map.of("max_distance", maxDistance)),
+                on("build_context"), on("call_llm"));
+    }
+
+    @Test
+    void whenNoPassageIsRelevantButTheAgentHasDocumentsTheModelIsToldToSayTheDocsLackTheAnswer() {
+        when(vector.retrieve(AGENT, "x", 5)).thenReturn(List.of(chunkAt("xa 1", 0, 0.9), chunkAt("xa 2", 1, 0.95),
+                chunkAt("xa 3", 2, 0.97)));
+        when(vector.hasDocuments(AGENT)).thenReturn(true);
+
+        RagPipeline.Result result = pipeline.run(AGENT, filtered(0.5), "x");
+
+        assertThat(result.chunks()).isEmpty();
+        assertThat(result.grounded()).isFalse();
+        assertThat(result.referenceContext()).contains(com.conduit.backendgateway.rag.ReferenceContext.NO_DOC_PHRASE)
+                .contains("Ngoài tài liệu:")
+                .contains("độ liên quan THẤP")
+                .contains("xa 1").contains("xa 2").doesNotContain("xa 3"); // toi da 2 doan gan nhat
+    }
+
+    @Test
+    void passagesThatPassTheThresholdKeepTheNormalContextAndMarkTheAnswerGrounded() {
+        when(vector.retrieve(AGENT, "x", 5)).thenReturn(List.of(chunkAt("gan", 0, 0.2), chunkAt("xa", 1, 0.9)));
+
+        RagPipeline.Result result = pipeline.run(AGENT, filtered(0.5), "x");
+
+        assertThat(result.grounded()).isTrue();
+        assertThat(result.referenceContext()).contains("gan").doesNotContain("xa").doesNotContain("THẤP");
+    }
+
+    @Test
+    void anAgentWithoutDocumentsGetsNoNoDocumentNoteAndNoGroundedFlag() {
+        when(vector.retrieve(AGENT, "x", 5)).thenReturn(List.of());
+        when(vector.hasDocuments(AGENT)).thenReturn(false);
+
+        RagPipeline.Result result = pipeline.run(AGENT, filtered(0.5), "x");
+
+        assertThat(result.referenceContext()).isNull();
+        assertThat(result.grounded()).isNull();
+    }
+
+    @Test
+    void withoutAnyThresholdFilterRelevanceDoesNothingSoAnEmptyResultIsNeverReportedAsIrrelevant() {
+        // Khong co max_distance va khong co nguong he thong: khong loc; rong co the la loi truy hoi, khong khang dinh.
+        when(vector.retrieve(AGENT, "x", 5)).thenReturn(List.of());
+        when(vector.hasDocuments(AGENT)).thenReturn(true);
+
+        RagPipeline.Result result = pipeline.run(AGENT, custom(KbType.vector, on("retrieve"), on("filter_relevance"),
+                on("build_context"), on("call_llm")), "x");
+
+        assertThat(result.referenceContext()).isNull();
+        assertThat(result.grounded()).isNull();
     }
 }

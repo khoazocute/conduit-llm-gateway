@@ -51,13 +51,18 @@ public class RagPipeline {
     /** Toi da so doan khi lay theo ngan sach ky tu (quy tac TASK-76b). */
     static final int MAX_BUDGET_CHUNKS = 20;
 
-    public record Result(String referenceContext, boolean callLlm, List<RetrievedChunk> chunks, String languageHint) {
+    /**
+     * grounded: true = ngu canh co doan lien quan; false = agent co tai lieu nhung khong doan nao du lien quan;
+     * null = khong dung RAG hoac khong xac dinh (xem messages.grounded, V8).
+     */
+    public record Result(String referenceContext, boolean callLlm, List<RetrievedChunk> chunks, String languageHint,
+            Boolean grounded) {
         public Result(String referenceContext, boolean callLlm, List<RetrievedChunk> chunks) {
-            this(referenceContext, callLlm, chunks, null);
+            this(referenceContext, callLlm, chunks, null, null);
         }
 
         public static Result legacy(String referenceContext) {
-            return new Result(referenceContext, true, List.of(), null);
+            return new Result(referenceContext, true, List.of(), null, null);
         }
     }
 
@@ -70,6 +75,11 @@ public class RagPipeline {
     // TASK-77b: bat ban sua (b) (datamarking + nhac lai sau khoi ngu canh). Mac dinh tat = khung goc.
     @Value("${app.rag.hardened-context:false}")
     private boolean hardenedContext;
+
+    // Nguong khoang cach mac dinh cua filter_relevance khi creator khong dat max_distance (H2, hieu chinh bang
+    // experiments/rag/calibrate_relevance.py). <= 0 = khong loc.
+    @Value("${app.rag.relevance.max-distance:0}")
+    private double defaultMaxDistance;
 
     // Cat danh sach gop khi agent khong cau hinh top_k (cung gia tri mac dinh voi hai service truy hoi).
     @Value("${app.rag.top-k:4}")
@@ -106,7 +116,7 @@ public class RagPipeline {
         register("rewrite_query", (s, p) -> rewriteQuery(s));
         register("retrieve", this::retrieve);
         register("filter_relevance", this::filterRelevance);
-        register("build_context", (s, p) -> s.setReferenceContext(ReferenceContext.format(s.chunks(), hardenedContext)));
+        register("build_context", (s, p) -> buildContext(s));
         register("call_llm", (s, p) -> { });
         // Bean ben ngoai THAY module cung ten (vd. rewrite_query co lich su, recall_memory).
         extraHandlers.forEach(h -> handlers.put(h.name(), h));
@@ -140,7 +150,8 @@ public class RagPipeline {
         PipelineState state = new PipelineState(agentId, config, question, history);
         state.setCallLlm(stepEnabled(config, "call_llm", true));
         execute(state, config, null, false);
-        return new Result(state.referenceContext(), state.callLlm(), state.chunks(), state.languageHint());
+        return new Result(state.referenceContext(), state.callLlm(), state.chunks(), state.languageHint(),
+                state.grounded());
     }
 
     /**
@@ -282,13 +293,34 @@ public class RagPipeline {
     // ---- module filter_relevance -----------------------------------------------------------------------------
 
     private void filterRelevance(PipelineState state, Map<String, Object> params) {
-        Object raw = params.get("max_distance");
-        if (!(raw instanceof Number max)) {
-            return; // chua dat nguong thi khong loc (H2 se hieu chinh nguong mac dinh)
+        double max = params.get("max_distance") instanceof Number n ? n.doubleValue() : defaultMaxDistance;
+        if (max <= 0) {
+            return; // khong co nguong (creator khong dat, he thong chua hieu chinh): khong loc
         }
-        state.setChunks(state.chunks().stream()
-                .filter(c -> c.getDistance() == null || c.getDistance() <= max.doubleValue())
-                .toList());
+        List<RetrievedChunk> kept = new ArrayList<>();
+        List<RetrievedChunk> dropped = new ArrayList<>();
+        for (RetrievedChunk c : state.chunks()) {
+            (c.getDistance() == null || c.getDistance() <= max ? kept : dropped).add(c);
+        }
+        state.setChunks(kept);
+        state.setFilteredOut(dropped);
+        state.setRelevanceFiltered(true);
+    }
+
+    // ---- module build_context --------------------------------------------------------------------------------
+
+    private void buildContext(PipelineState state) {
+        if (!state.chunks().isEmpty()) {
+            state.setReferenceContext(ReferenceContext.format(state.chunks(), hardenedContext));
+            state.setGrounded(true);
+            return;
+        }
+        // Rong: neu da loc theo do lien quan va agent thuc su co tai lieu thi day la "tai lieu khong co thong tin",
+        // khong phai loi truy hoi -> huong dan mo dau bang NO_DOC_PHRASE roi tra loi bang kien thuc chung co nhan.
+        if (state.relevanceFiltered() && vectorRetrieval.hasDocuments(state.agentId())) {
+            state.setReferenceContext(ReferenceContext.noRelevant(state.filteredOut(), hardenedContext));
+            state.setGrounded(false);
+        }
     }
 
     // ---- module rewrite_query --------------------------------------------------------------------------------
