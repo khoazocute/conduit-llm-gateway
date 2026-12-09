@@ -270,3 +270,56 @@ Theo `docs/tasks/2026-12-07/tasks.md`. Thứ tự: K4 trước (không phụ thu
     - Chat với agent bật `recall_memory`, câu hỏi có embedding trùng hướng bộ nhớ của **người khác**: prompt chỉ có bộ nhớ của chính người hỏi.
 - Gọi thật `/memory/extract` một lần (1 lượt gpt-4o-mini, 318 token vào, 57 token ra, cộng 1 embedding 70 token). Câu có tên, nghề, mục tiêu, thời gian học **và một mật khẩu** cho ra 4 mục đúng. **Mật khẩu không bị rút.**
 - **Chưa chạy** chat thật có rút và gọi lại bộ nhớ qua backend. Sẽ làm cùng lúc test tay K5.
+
+## K5 — Giao diện chat: đính kèm tệp, bộ nhớ, nguồn (10/12)
+
+### Làm gì
+- `frontend/components/chat-attachments.tsx`:
+  - Nút "Attach" (chỉ .pdf/.txt, ≤ 5 MB, tối đa 5 tệp, hiện `n/5`).
+  - Nhãn trạng thái từng tệp. Tự hỏi lại mỗi 2 giây khi còn tệp `processing`.
+  - Nút xóa tệp.
+  - Gọi `POST/GET /conversations/{id}/files` và `DELETE /conversations/{id}/files/{fileId}` (K3).
+- `frontend/components/agent-memories.tsx`:
+  - Liệt kê bộ nhớ của mình với agent.
+  - Các nút "Refresh", "Forget all" và "Forget" từng mục.
+  - Tự tải lại 4 giây sau mỗi câu trả lời, vì việc rút bộ nhớ chạy nền.
+  - Gọi các API K2.
+- `frontend/app/(app)/agents/[id]/chat/page.tsx`:
+  - Ô `<details>` "Files & memory" chứa 2 thành phần trên.
+  - `streamChat` đọc thêm sự kiện SSE `sources` (`{sources, grounded}`, đúng lưu ý của Hùng) và gắn vào tin nhắn trả lời.
+  - Nguồn có `origin: "conversation"` hiển thị là "your file".
+  - Câu trả lời có `grounded === false` mang nhãn "Ngoài tài liệu" (`badge-warn`).
+- `frontend/lib/api/types.ts`: `RagSource.origin?`, `ChatMessage.grounded?`, `ChatSourcesEvent`, `UserMemory`.
+- Ô "Use chat history" của `rewrite_query` đã mở ở K1; `recall_memory` đã mở ở K2. Cả hai nằm trong `pipeline-editor.tsx`.
+
+### Kiểm tra
+- `tsc --noEmit` và `eslint` không lỗi.
+- Trang `/agents/{id}/chat` biên dịch và trả về 200 trên dev server.
+- **Chưa test tay trên trình duyệt** (đính kèm, xóa, bộ nhớ, nhãn "Ngoài tài liệu"). Khoa sẽ test tay.
+
+### Chạy thật K1 + K2 + K3 qua backend (10/12)
+Thiết lập:
+- Backend thật (8081), ai-service thật (8010), LiteLLM, gpt-4o-mini.
+- Cửa sổ ngắn hạn tạm hạ xuống 2 tin nhắn (`APP_CHAT_MEMORY_RECENTTURNS=2`) để thấy tóm tắt sau ít lượt.
+- Agent mới với pipeline `rewrite_query(use_history, history_turns 2) → recall_memory → retrieve → filter_relevance → build_context → call_llm`.
+- Agent không có tài liệu riêng. Người mua đính kèm `don-hang.txt`, có mã đơn `DH-2026-7788`.
+
+| Bước | Kết quả |
+|---|---|
+| Đính kèm tệp | 202 → `ready`; `chunking_used` = vector, auto → fixed, chunk_size 1000 |
+| Lượt 1: "Mình tên Minh, làm data analyst ở Đà Nẵng. Mã đơn hàng trong file là gì?" | SSE `sources` = `[{source_file: don-hang.txt, origin: "conversation"}]`, `grounded: true`. Trả lời "DH-2026-7788" ✅ |
+| Rút bộ nhớ sau lượt 1 | 3 mục: tên Minh, data analyst, ở Đà Nẵng ✅ |
+| Lượt 2: "Bạn còn nhớ mình làm nghề gì và ở đâu không?" | Có `recall_memory` (3 mục) và `rewrite_query` dùng lịch sử. Trả lời đúng nghề và nơi ở ✅. Lần rút bộ nhớ thứ hai không thêm mục trùng (`added=0 merged=0`) ✅ |
+| Lượt 3: "Vậy đơn hàng đó giao ở thành phố nào?" | Tóm tắt nền chạy (3 tin nhắn cũ rơi khỏi cửa sổ). `conversations.summary` = "User tên là Minh, đang làm data analyst ở Đà Nẵng. Mã đơn hàng trong file đã gửi là DH-2026-7788. …" ✅. Lượt này trả về `Insufficient credit balance` vì ví người mua chỉ còn 147 credit (2000 − 694 − 1159), không liên quan K1–K3 |
+
+Chi phí: 9 lượt gpt-4o-mini (2 rút bộ nhớ, 3 viết lại câu hỏi, 3 trả lời, 1 tóm tắt), cộng vài embedding. Dưới ngưỡng 10 lượt của D1. Dữ liệu test (6 user, 2 agent, hội thoại, tệp trên S3) đã xóa hết. Backend đã chạy lại với cửa sổ mặc định 10.
+
+### Phát hiện cần bàn với Hùng
+1. **Câu trả lời dùng bộ nhớ bị đóng khung là "ngoài tài liệu".**
+   - Ở lượt 2, mô hình trả lời: "Tài liệu của agent không có thông tin về câu hỏi này. Ngoài tài liệu: Bạn là một nhà phân tích dữ liệu và hiện đang sống tại Đà Nẵng."
+   - Thông tin đúng, nhưng câu dẫn khó chịu vì chỉ dẫn (b) "ưu tiên tài liệu" coi mọi thứ không có trong `<reference_context>` là ngoài tài liệu. Bộ nhớ người dùng không phải tài liệu, nhưng cũng không phải kiến thức chung.
+   - Đề xuất: thêm 1 câu vào chỉ dẫn (b) của Hùng, kiểu "thông tin trong `<user_memory>` là điều người dùng đã nói, dùng trực tiếp, không cần ghi 'ngoài tài liệu'". Đây là phần prompt của Hùng nên chưa sửa.
+2. **(Có từ trước, không do K1–K3)** Lượt 3 hết credit nhưng LLM **đã được gọi** (kiểm tra số dư chỉ chạy khi ghi nhận lượt thành công).
+   - Chi phí thượng nguồn của lượt đó mất, và người dùng không thấy câu trả lời.
+   - Đúng chính sách "chỉ tính credit khi có usage", nhưng nên chặn trước khi gọi LLM khi số dư ≤ 0 hoặc thấp hơn mức tối thiểu.
+   - Để sau, ghi lại cho báo cáo.

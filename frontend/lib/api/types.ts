@@ -152,6 +152,8 @@ export interface RagSource {
   source_file: string;
   chunk_index: number;
   distance: number | null;
+  /** K3: "conversation" = a file the user attached to this chat; absent = the agent's own documents. */
+  origin?: "conversation";
 }
 
 export interface ChatMessage {
@@ -163,7 +165,26 @@ export interface ChatMessage {
   model_used: string | null;
   latency_ms: number | null;
   rag_sources?: RagSource[] | null;
+  /**
+   * V8: true = answered from relevant documents; false = the agent has documents but none was relevant (the answer
+   * opens with the "no information" sentence and labels general knowledge "Ngoài tài liệu:"); null = no RAG.
+   */
+  grounded?: boolean | null;
   created_at: string;
+}
+
+/** SSE "sources" event, sent right before "done" when RAG was used. */
+export interface ChatSourcesEvent {
+  sources: RagSource[];
+  grounded: boolean | null;
+}
+
+/** K2: GET /agents/{id}/memories - what the agent remembers about the signed-in user. */
+export interface UserMemory {
+  id: string;
+  content: string;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface MessageListResponse {
