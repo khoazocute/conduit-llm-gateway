@@ -1,18 +1,19 @@
 """H2 (tuần 07/12): hiệu chỉnh ngưỡng `max_distance` của module filter_relevance. KHÔNG gọi API.
 
 Đăng ký trước (ghi vào docs/tasks/2026-12-07/log-hung.md trước khi chạy):
-- Dữ liệu: TASK-76b (data/prepared-76b: qasper, conditionalqa, mlqa); embedding đọc từ cache/embeddings.sqlite
-  (chế độ "count": thiếu cache thì dừng, không bao giờ gọi API).
+- Dữ liệu: TASK-76b (data/prepared-76b: qasper, conditionalqa, mlqa; sinh lại bằng prepare_data.py --task76b, tập
+  qid trùng hẳn bản chạy của Khoa). Embedding text-embedding-3-small qua LiteLLM, cache cache/embeddings.sqlite.
 - Khoảng cách = cosine distance (1 - cos), đúng toán tử `<=>` của pgvector mà kho vector của sản phẩm dùng.
 - "Đúng tài liệu": câu hỏi của bộ X hỏi trên kho = pool 10 tài liệu của chính nó. Số đo = khoảng cách top-1.
 - "Lạc chủ đề": câu hỏi của bộ X hỏi trên pool của một câu thuộc bộ Y khác (ghép theo thứ tự, cố định). Hai mức:
   khác bộ khác ngôn ngữ (qasper/conditionalqa tiếng Anh <-> mlqa tiếng Việt) và khác bộ cùng ngôn ngữ
   (qasper <-> conditionalqa). Mức thứ hai khó hơn vì cùng ngôn ngữ.
+- Ngưỡng tính RIÊNG cho từng cấu hình chunking mà TASK-83 so (fixed-1000, structure-300/500/1000).
 - Luật chọn ngưỡng (khóa trước): ngưỡng = phân vị 95 của khoảng cách top-1 "đúng tài liệu" gộp 3 bộ, làm tròn lên
   0,01; tức giữ >= 95% câu đúng tài liệu. Báo thêm tỉ lệ câu lạc chủ đề bị loại ở ngưỡng đó, theo từng mức.
   Không chọn ngưỡng để tối đa hóa việc loại câu lạc chủ đề (tránh chỉnh theo kết quả).
 
-Chạy: python calibrate_relevance.py [--config structure-500]
+Chạy: python calibrate_relevance.py --embed count   (đếm token), rồi --embed real
 """
 from __future__ import annotations
 
@@ -29,7 +30,7 @@ import numpy as np
 sys.stdout.reconfigure(encoding="utf-8")
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from eval_chunking import Embedder, chunk  # noqa: E402
+from eval_chunking import PRICE_PER_MTOK, Embedder, chunk  # noqa: E402
 import eval_chunking_size as ecs  # noqa: E402
 from eval_chunking_size import CONFIGS  # noqa: E402
 
@@ -56,8 +57,6 @@ def run(config: str, embedder: Embedder, datasets: list[str]):
             rows_of.setdefault(d, []).append(i)
         q_vecs = embedder([q["question"] for q in questions])
         side[name] = (questions, vecs, rows_of, q_vecs)
-    if embedder.mode == "count" and embedder.needed_tokens:
-        sys.exit(f"Thiếu cache: {embedder.needed_tokens:,} token chưa có embedding; dừng (không gọi API).")
 
     in_domain, off = {}, {}
     for x in datasets:
@@ -75,31 +74,23 @@ def run(config: str, embedder: Embedder, datasets: list[str]):
     return in_domain, off
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--config", default="fixed-1000", choices=list(CONFIGS))
-    ap.add_argument("--datasets", default=",".join(DATASETS))
-    ap.add_argument("--data", help="mặc định data/prepared-76b (cần prepare_data.py --task76b)")
-    ap.add_argument("--embed", choices=["count", "fake"], default="count",
-                    help="count = đọc cache, dừng nếu thiếu (mặc định); fake = vector giả, chỉ kiểm logic, KHÔNG phải kết quả")
-    ap.add_argument("--cache", default=str(HERE / "cache" / "embeddings.sqlite"))
-    ap.add_argument("--out")
-    args = ap.parse_args()
-
-    if args.data:
-        ecs.DATA = pathlib.Path(args.data)
-    datasets = args.datasets.split(",")
-    in_domain, off = run(args.config, Embedder(args.embed, pathlib.Path(args.cache)), datasets)
+def summarise(config: str, in_domain: dict, off: dict, mode: str, datasets: list[str]) -> dict:
     pooled = np.array([d for v in in_domain.values() for d in v])
     threshold = math.ceil(float(np.percentile(pooled, KEEP)) * 100) / 100
 
     def rate_above(vals) -> float:
-        return float(np.mean(np.array(vals) > threshold))
+        return round(float(np.mean(np.array(vals) > threshold)), 4)
 
-    cross_lang = [v for (x, y), vs in off.items() if LANG[x] != LANG[y] for v in vs] or [float("nan")]
-    same_lang = [v for (x, y), vs in off.items() if LANG[x] == LANG[y] for v in vs] or [float("nan")]
-    result = {
-        "embed_mode": args.embed, "datasets": datasets, "config": args.config, "keep_percent": KEEP, "threshold_max_distance": threshold,
+    def stats(vals) -> dict:
+        vals = vals or [float("nan")]
+        return {"n": len(vals), "mean": round(float(np.mean(vals)), 4), "p5": round(float(np.percentile(vals, 5)), 4),
+                "rejected_at_threshold": rate_above(vals)}
+
+    cross_lang = [v for (x, y), vs in off.items() if LANG[x] != LANG[y] for v in vs]
+    same_lang = [v for (x, y), vs in off.items() if LANG[x] == LANG[y] for v in vs]
+    return {
+        "embed_mode": mode, "datasets": datasets, "config": config, "keep_percent": KEEP,
+        "threshold_max_distance": threshold,
         "in_domain": {"n": len(pooled), "mean": round(float(pooled.mean()), 4),
                       "p50": round(float(np.percentile(pooled, 50)), 4),
                       "p95": round(float(np.percentile(pooled, 95)), 4),
@@ -108,31 +99,66 @@ def main():
                                          "p95": round(float(np.percentile(v, 95)), 4),
                                          "kept_at_threshold": round(float(np.mean(np.array(v) <= threshold)), 4)}
                                      for k, v in in_domain.items()}},
-        "off_topic": {
-            "different_language": {"n": len(cross_lang), "mean": round(float(np.mean(cross_lang)), 4),
-                                   "p5": round(float(np.percentile(cross_lang, 5)), 4),
-                                   "rejected_at_threshold": round(rate_above(cross_lang), 4)},
-            "same_language": {"n": len(same_lang), "mean": round(float(np.mean(same_lang)), 4),
-                              "p5": round(float(np.percentile(same_lang, 5)), 4),
-                              "rejected_at_threshold": round(rate_above(same_lang), 4)},
-            "by_pair": {f"{x}->{y}": {"n": len(v), "mean": round(float(np.mean(v)), 4),
-                                      "rejected_at_threshold": round(rate_above(v), 4)}
-                        for (x, y), v in off.items()}},
-        "note": "Câu hỏi đúng tài liệu ở đây đều có bằng chứng trong pool; câu hỏi không trả lời được nhưng đúng chủ "
-                "đề (Negative Rejection) KHÔNG nằm trong phép đo này và sẽ không bị lọc ngưỡng này bắt.",
+        "off_topic": {"different_language": stats(cross_lang), "same_language": stats(same_lang),
+                      "by_pair": {f"{x}->{y}": {"n": len(v), "mean": round(float(np.mean(v)), 4),
+                                                "rejected_at_threshold": rate_above(v)} for (x, y), v in off.items()}},
     }
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--configs", default="fixed-1000,structure-300,structure-500,structure-1000",
+                    help="các cấu hình TASK-83, mỗi cấu hình một ngưỡng")
+    ap.add_argument("--datasets", default=",".join(DATASETS))
+    ap.add_argument("--data", help="mặc định data/prepared-76b (cần prepare_data.py --task76b)")
+    ap.add_argument("--embed", choices=["count", "fake", "real"], default="count",
+                    help="count = chỉ đếm token chưa có cache (không gọi API); real = gọi text-embedding-3-small qua "
+                         "LiteLLM cho phần thiếu; fake = vector giả, chỉ kiểm logic")
+    ap.add_argument("--cache", default=str(HERE / "cache" / "embeddings.sqlite"))
+    ap.add_argument("--out")
+    args = ap.parse_args()
+
+    if args.data:
+        ecs.DATA = pathlib.Path(args.data)
+    datasets = args.datasets.split(",")
+    configs = args.configs.split(",")
+    embedder = Embedder(args.embed, pathlib.Path(args.cache))
+    runs = {c: run(c, embedder, datasets) for c in configs}
+
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-    out = pathlib.Path(args.out or HERE / "results" / f"relevance-calibration-{args.config}-{stamp}")
+    out = pathlib.Path(args.out or HERE / "results" / f"relevance-calibration-{args.embed}-{stamp}")
     out.mkdir(parents=True, exist_ok=True)
-    (out / "calibration.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    if args.embed == "count":
+        need = embedder.needed_tokens
+        info = {"uncached_texts": len(embedder.needed_texts), "uncached_tokens": need,
+                "estimated_cost_usd": round(need / 1e6 * PRICE_PER_MTOK, 4), "configs": configs}
+        (out / "count.json").write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(json.dumps(info, ensure_ascii=False, indent=2))
+        print(f"-> {out}")
+        return
+
+    results = {c: summarise(c, *runs[c], args.embed, datasets) for c in configs}
+    results["_note"] = ("Câu hỏi đúng tài liệu ở đây đều có bằng chứng trong pool; câu hỏi đúng chủ đề nhưng không trả "
+                        "lời được (Negative Rejection) KHÔNG nằm trong phép đo này và ngưỡng không bắt được chúng.")
+    if args.embed == "real":
+        results["_cost"] = {"api_requests": embedder.calls, "api_tokens": embedder.api_tokens,
+                            "cost_usd": round(embedder.api_tokens / 1e6 * PRICE_PER_MTOK, 5)}
+    (out / "calibration.json").write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
     with (out / "distances.csv").open("w", encoding="utf-8", newline="") as fh:
         w = csv.writer(fh)
-        w.writerow(["kind", "from", "pool_of", "top1_distance"])
-        for k, v in in_domain.items():
-            w.writerows(["in_domain", k, k, round(d, 5)] for d in v)
-        for (x, y), v in off.items():
-            w.writerows(["off_topic", x, y, round(d, 5)] for d in v)
-    print(json.dumps(result, ensure_ascii=False, indent=2))
+        w.writerow(["config", "kind", "from", "pool_of", "top1_distance"])
+        for c, (in_domain, off) in runs.items():
+            for k, v in in_domain.items():
+                w.writerows([c, "in_domain", k, k, round(d, 5)] for d in v)
+            for (x, y), v in off.items():
+                w.writerows([c, "off_topic", x, y, round(d, 5)] for d in v)
+    for c in configs:
+        r = results[c]
+        print(f"{c:15} nguong={r['threshold_max_distance']:.2f}  giu dung tai lieu={r['in_domain']['kept_at_threshold']:.3f}"
+              f"  loai lac chu de: khac ngon ngu={r['off_topic']['different_language']['rejected_at_threshold']:.3f}"
+              f" cung ngon ngu={r['off_topic']['same_language']['rejected_at_threshold']:.3f}")
+    if "_cost" in results:
+        print("chi phi:", results["_cost"])
     print(f"-> {out}")
 
 

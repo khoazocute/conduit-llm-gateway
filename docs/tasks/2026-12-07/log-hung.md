@@ -40,3 +40,26 @@
 - H4 (đánh giá cuối, TTFT): đợi H1-H3 và K1-K5 merge.
 - Thử tay giao diện kéo thả trên trình duyệt.
 - Chạy `e2e_workflow_test.sh` (gọi LLM thật ít nhất 1 lượt, cần Hùng xác nhận theo D1).
+
+## 09/12: Đăng ký trước - hiệu chỉnh ngưỡng liên quan (H2), ghi TRƯỚC khi chạy thật
+
+- **Mục đích:** chọn `max_distance` mặc định cho module `filter_relevance` (chế độ "ưu tiên tài liệu").
+- **Dữ liệu:** TASK-76b (`data/prepared-76b`), sinh lại trên máy Hùng bằng `prepare_data.py --task76b`.
+  - Kiểm tái lập: tập `qid` của cả 3 bộ (qasper 400, conditionalqa 271, mlqa 400) **trùng hẳn** cột `qid` trong `results/chunking-size-real-20261206-142239/per_question.csv` (bản chạy của Khoa).
+  - SHA-256 ConditionalQA `dev.json` `a06cfe3e…02fb7c7`, khớp README.
+  - Không chồng với TASK-83: `prepare_task83.py` đã loại mọi qid này.
+- **Khoảng cách:** cosine distance (1 - cos), đúng toán tử `<=>` của pgvector.
+- **"Đúng tài liệu":** câu hỏi hỏi trên pool 10 tài liệu của chính nó; số đo là khoảng cách top-1.
+- **"Lạc chủ đề":** câu hỏi bộ X hỏi trên pool của câu cùng thứ tự ở bộ Y. Hai mức:
+  - khác ngôn ngữ: qasper/conditionalqa ↔ mlqa;
+  - cùng ngôn ngữ: qasper ↔ conditionalqa.
+- **Luật (khóa):** mỗi cấu hình TASK-83 (fixed-1000, structure-300, structure-500, structure-1000) một ngưỡng.
+  - Ngưỡng = phân vị 95 khoảng cách top-1 "đúng tài liệu" gộp 3 bộ, làm tròn lên 0,01 (giữ ≥ 95% câu đúng tài liệu).
+  - Tỷ lệ loại câu lạc chủ đề chỉ báo cáo, **không dùng để chỉnh ngưỡng**.
+- **Áp dụng:**
+  - Ngưỡng của fixed-1000 (chunking mặc định hiện tại) thành `app.rag.relevance.max-distance`.
+  - `filter_relevance` bật mặc định.
+  - Nếu TASK-83 đổi chunking mặc định thì đổi ngưỡng theo cấu hình đó.
+- **Chi phí (D1):** `--embed count` ra 78.607 đoạn/câu chưa có cache = 8.114.246 token `text-embedding-3-small` ≈ **0,162 USD**.
+  - Trần Hùng duyệt trong plan 09/12: 0,30 USD.
+  - Không gọi model sinh văn bản.
