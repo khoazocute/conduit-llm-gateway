@@ -348,6 +348,16 @@ public class RagPipeline {
     // ---- module build_context --------------------------------------------------------------------------------
 
     private void buildContext(PipelineState state) {
+        buildDocumentContext(state);
+        // K2: bo nho dai han (recall_memory) dat TRUOC khoi tai lieu; khong anh huong grounded (chi tinh theo tai lieu).
+        String memory = ReferenceContext.memories(state.memories());
+        if (memory != null) {
+            state.setReferenceContext(state.referenceContext() == null ? memory
+                    : memory + "\n\n" + state.referenceContext());
+        }
+    }
+
+    private void buildDocumentContext(PipelineState state) {
         if (!state.chunks().isEmpty()) {
             state.setReferenceContext(ReferenceContext.format(state.chunks(), hardenedContext));
             state.setGrounded(true);

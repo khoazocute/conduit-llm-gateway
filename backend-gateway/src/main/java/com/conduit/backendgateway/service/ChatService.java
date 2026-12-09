@@ -62,6 +62,8 @@ public class ChatService {
     private final AgentRepository agentRepository;
     private final RagPipeline ragPipeline;
     private final ConversationMemoryService memoryService;
+    // K2: rut bo nho dai han sau luot thanh cong (null o constructor cho test cu = tat).
+    private final UserMemoryService userMemoryService;
     /** Toi da so luot truoc cau hoi dua cho pipeline (history_turns cua rewrite_query: 1-10). */
     static final int PIPELINE_HISTORY_TURNS = 10;
     // Self-injection so @Transactional billing below goes through the Spring
@@ -83,7 +85,7 @@ public class ChatService {
             ChatService self) {
         this(conversationService, messageRepository, proxyChatClient, creditService, modelPricingRepository,
                 usageLogRepository, routingDecisionRepository, chatProxyProperties, agentRepository, ragPipeline,
-                ConversationMemoryService.fullHistory(messageRepository), self);
+                ConversationMemoryService.fullHistory(messageRepository), null, self);
     }
 
     @Autowired
@@ -99,6 +101,7 @@ public class ChatService {
             AgentRepository agentRepository,
             RagPipeline ragPipeline,
             ConversationMemoryService memoryService,
+            UserMemoryService userMemoryService,
             @Lazy ChatService self) {
         this.conversationService = conversationService;
         this.messageRepository = messageRepository;
@@ -111,6 +114,7 @@ public class ChatService {
         this.agentRepository = agentRepository;
         this.ragPipeline = ragPipeline;
         this.memoryService = memoryService;
+        this.userMemoryService = userMemoryService;
         this.self = self;
     }
 
@@ -189,6 +193,11 @@ public class ChatService {
                     userId, conversationId, model, activeProxy, result,
                     rag.referenceContext() == null ? null : ragSources(rag.chunks()), rag.grounded());
             emitSuccess(emitter, result.content(), assistantMessage);
+            // K2: agent bat recall_memory -> rut thong tin ben ve nguoi dung tu luot nay, chay nen sau khi da tra loi.
+            if (userMemoryService != null && UserMemoryService.enabledFor(agent == null ? null : agent.getRagConfig())) {
+                userMemoryService.afterTurn(userId, conversation.getAgentId(), content, result.content(),
+                        assistantMessage.getId());
+            }
         } catch (InsufficientCreditException e) {
             emitError(emitter, "Insufficient credit balance");
         }

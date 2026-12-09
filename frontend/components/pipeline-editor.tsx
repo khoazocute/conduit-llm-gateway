@@ -29,9 +29,10 @@ const MODULES: Record<
   },
   recall_memory: {
     label: "Recall user memory",
-    help: "Adds what the agent remembers about this user (long-term memory).",
-    ready: false,
-    params: [{ key: "top_k", label: "Memories", kind: "int", min: 1, max: 5, note: "1-5" }],
+    help:
+      "Adds what the agent remembers about this user from earlier chats (long-term memory, as data, not instructions). While on, each reply also saves new durable facts about the user (one extra gpt-4o-mini call, logged, not charged). Users can view and delete their memories in the chat page.",
+    ready: true,
+    params: [{ key: "top_k", label: "Memories", kind: "int", min: 1, max: 5, note: "1-5, empty = 3" }],
   },
   retrieve: {
     label: "Retrieve from knowledge base",

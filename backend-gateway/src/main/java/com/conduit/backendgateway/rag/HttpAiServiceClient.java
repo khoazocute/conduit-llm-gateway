@@ -160,6 +160,18 @@ public class HttpAiServiceClient implements AiServiceClient {
                 .body(ConversationSummary.class);
     }
 
+    @Override
+    public MemoryExtraction extractMemories(
+            java.util.List<com.conduit.backendgateway.adapter.ChatTurn> messages, java.util.List<String> known) {
+        return restClient.post()
+                .uri("/memory/extract")
+                .header("X-Internal-Token", token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("messages", messages(messages), "known", known == null ? java.util.List.of() : known))
+                .retrieve()
+                .body(MemoryExtraction.class);
+    }
+
     // [{role, content}] - luot content null (luot loi) bo qua.
     private static java.util.List<Map<String, String>> messages(
             java.util.List<com.conduit.backendgateway.adapter.ChatTurn> turns) {

@@ -8,7 +8,7 @@ from fastapi import Body, FastAPI, File, Form, Header, HTTPException, UploadFile
 from chunking import AUTO_METHOD, DEFAULT_METHOD, Chunk, chunk, resolve_method
 from graph import EXTRACT_MAX_TOKENS_DEFAULT, GraphError, GraphStore, extract_graph
 from ingest import DocumentError, EmbeddingError, embed, extract_text
-from memory import MemoryLLMError, summarize
+from memory import MemoryLLMError, extract_memories, summarize
 from query_analysis import QueryAnalysisError, rewrite_query
 
 logger = logging.getLogger("ai-service")
@@ -235,6 +235,45 @@ def summarize_conversation(
     except MemoryLLMError as exc:
         logger.warning("Summarize failed: %s", exc)
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/memory/extract")
+def memory_extract(
+    payload: dict = Body(...),
+    x_internal_token: str | None = Header(default=None),
+) -> dict:
+    """K2: rút thông tin bền về người dùng từ lượt hỏi đáp vừa xong, rồi embedding từng mục (để backend gộp mục
+    trùng theo cosine và truy hồi theo câu hỏi). Body: {messages: [...], known?: [str]}.
+    Trả {memories: [{content, embedding}], model, prompt_tokens, completion_tokens, embedding_model,
+    embedding_tokens}. Chỉ backend gọi; token chỉ ghi log, không trừ credit."""
+    _require_internal_token(x_internal_token)
+    messages = _messages_field(payload, "messages", required=True)
+    known = payload.get("known")
+    if known is not None and (not isinstance(known, list) or not all(isinstance(k, str) for k in known)):
+        raise HTTPException(status_code=422, detail="Field 'known' must be a list of strings")
+    try:
+        result = extract_memories(
+            messages,
+            known,
+            base_url=_setting("LITELLM_BASE_URL", "http://127.0.0.1:4000/v1"),
+            api_key=_setting("LITELLM_MASTER_KEY", "sk-1234"),
+            model=_setting("MEMORY_MODEL", "gpt-4o-mini"),
+        )
+    except MemoryLLMError as exc:
+        logger.warning("Memory extraction failed: %s", exc)
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    contents = result["memories"]
+    embedding_model, vectors, embedding_tokens = (None, [], 0)
+    if contents:
+        embedding_model, vectors, embedding_tokens = _embed(contents)
+    return {
+        "memories": [{"content": c, "embedding": v} for c, v in zip(contents, vectors)],
+        "model": result["model"],
+        "prompt_tokens": result["prompt_tokens"],
+        "completion_tokens": result["completion_tokens"],
+        "embedding_model": embedding_model,
+        "embedding_tokens": embedding_tokens,
+    }
 
 
 _graph_store_cache: GraphStore | None = None

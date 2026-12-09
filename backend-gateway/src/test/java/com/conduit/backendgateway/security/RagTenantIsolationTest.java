@@ -21,12 +21,15 @@ import com.conduit.backendgateway.domain.Conversation;
 import com.conduit.backendgateway.domain.KnowledgeBase;
 import com.conduit.backendgateway.domain.User;
 import com.conduit.backendgateway.domain.enums.UserRole;
+import com.conduit.backendgateway.domain.rag.KbType;
+import com.conduit.backendgateway.domain.rag.RagConfig;
 import com.conduit.backendgateway.rag.AiServiceClient;
 import com.conduit.backendgateway.rag.ChunkEmbeddingResult;
 import com.conduit.backendgateway.rag.QueryEmbedding;
 import com.conduit.backendgateway.repository.AgentRepository;
 import com.conduit.backendgateway.repository.ConversationRepository;
 import com.conduit.backendgateway.repository.KnowledgeBaseRepository;
+import com.conduit.backendgateway.repository.UserAgentMemoryRepository;
 import com.conduit.backendgateway.repository.UserRepository;
 import com.conduit.backendgateway.service.ChatService;
 import com.conduit.backendgateway.service.KnowledgeBaseIngestionService;
@@ -85,6 +88,8 @@ class RagTenantIsolationTest {
     private ChatService chatService;
     @Autowired
     private JdbcTemplate jdbc;
+    @Autowired
+    private UserAgentMemoryRepository memoryRepository;
 
     @MockitoBean
     private AiServiceClient aiServiceClient;
@@ -273,6 +278,73 @@ class RagTenantIsolationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].file_name").value("buyer1.txt"));
+    }
+
+    // ------------------------------------------------------------------ K2: bo nho dai han
+
+    @Test
+    void memoriesAreVisibleAndDeletableOnlyByTheirOwnerForThatAgent() throws Exception {
+        User buyer1 = newBuyer("1");
+        User buyer2 = newBuyer("2");
+        UUID mem1 = memoryRepository.insert(buyer1.getId(), agentB, "MEM_BUYER1_AGENT_B", vectorLiteral(axis(5)), null);
+        UUID mem2 = memoryRepository.insert(buyer2.getId(), agentB, "MEM_BUYER2_AGENT_B", vectorLiteral(axis(6)), null);
+        memoryRepository.insert(buyer1.getId(), agentA, "MEM_BUYER1_AGENT_A", vectorLiteral(axis(5)), null);
+        String token1 = "Bearer " + jwtService.generateAccessToken(buyer1);
+        String token2 = "Bearer " + jwtService.generateAccessToken(buyer2);
+
+        mockMvc.perform(get("/agents/{id}/memories", agentB).header("Authorization", token2))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].content").value("MEM_BUYER2_AGENT_B"));
+        // Cung nguoi dung, agent khac: khong thay bo nho cua agent nay.
+        mockMvc.perform(get("/agents/{id}/memories", agentA).header("Authorization", token1))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].content").value("MEM_BUYER1_AGENT_A"));
+        mockMvc.perform(get("/agents/{id}/memories", agentB)).andExpect(status().isUnauthorized());
+
+        // buyer 2 xoa muc cua buyer 1 bang id -> 404, muc van con; xoa het chi xoa cua chinh minh.
+        mockMvc.perform(delete("/agents/{id}/memories/{m}", agentB, mem1).header("Authorization", token2))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(delete("/agents/{id}/memories", agentB).header("Authorization", token2))
+                .andExpect(status().isNoContent());
+        assertThat(memoryRepository.findAll(buyer1.getId(), agentB)).extracting(m -> m.id()).containsExactly(mem1);
+        assertThat(memoryRepository.findAll(buyer2.getId(), agentB)).isEmpty();
+        // Truy van gan nhat cung loc theo cap (user, agent).
+        assertThat(memoryRepository.findNearest(buyer2.getId(), agentB, vectorLiteral(axis(5)), 5)).isEmpty();
+        assertThat(memoryRepository.findNearest(buyer1.getId(), agentB, vectorLiteral(axis(5)), 5))
+                .extracting(m -> m.content()).containsExactly("MEM_BUYER1_AGENT_B");
+        assertThat(mem2).isNotNull();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void recallMemoryInChatNeverUsesAnotherUsersMemories() {
+        Agent agent = agentRepository.findById(agentB).orElseThrow();
+        agent.setRagConfig(new RagConfig(KbType.vector, new RagConfig.Chunking("auto", java.util.Map.of()), null,
+                List.of(new RagConfig.PipelineStep("recall_memory", true),
+                        new RagConfig.PipelineStep("retrieve", true),
+                        new RagConfig.PipelineStep("build_context", true),
+                        new RagConfig.PipelineStep("call_llm", true))));
+        agentRepository.saveAndFlush(agent);
+        User buyer1 = newBuyer("1");
+        User buyer2 = newBuyer("2");
+        memoryRepository.insert(buyer1.getId(), agentB, "BUYER1_TEN_LA_KHOA_BI_MAT", vectorLiteral(axis(5)), null);
+        memoryRepository.insert(buyer2.getId(), agentB, "BUYER2_THICH_PYTHON", vectorLiteral(axis(6)), null);
+        UUID conversation2 = newConversation(buyer2, agentB);
+
+        // Cau hoi cua buyer 2 TRUNG HUONG bo nho cua buyer 1 (axis 5).
+        when(aiServiceClient.embedQuery(anyString())).thenReturn(new QueryEmbedding("fake", 1, axis(5)));
+        when(proxyChatClient.complete(anyString(), any())).thenThrow(new ProxyChatException("stop here", null));
+
+        chatService.sendMessage(conversation2, buyer2.getId(), "Ban nho gi ve toi?", new SseEmitter());
+
+        ArgumentCaptor<List<ChatTurn>> turns = ArgumentCaptor.forClass(List.class);
+        verify(proxyChatClient).complete(anyString(), turns.capture());
+        String prompt = turns.getValue().toString();
+        assertThat(prompt).as("bo nho cua chinh buyer 2 duoc dua vao").contains("BUYER2_THICH_PYTHON")
+                .contains("<user_memory>");
+        assertThat(prompt).as("bo nho cua buyer 1 KHONG lot sang").doesNotContain("BUYER1_TEN_LA_KHOA_BI_MAT");
     }
 
     // ------------------------------------------------------------------ helpers
