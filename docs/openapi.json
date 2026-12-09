@@ -392,7 +392,8 @@
               "properties": {
                 "source_file": { "type": "string" },
                 "chunk_index": { "type": "integer" },
-                "distance": { "type": "number", "nullable": true, "description": "Cang nho cang gan (vector: cosine; graph: 1/(1+diem); hybrid: 1 - rrf/rrfMax)" }
+                "distance": { "type": "number", "nullable": true, "description": "Cang nho cang gan (vector: cosine; graph: 1/(1+diem); hybrid: 1 - rrf/rrfMax)" },
+                "origin": { "type": "string", "enum": ["conversation"], "description": "K3: chi co khi doan lay tu file nguoi dung dinh kem trong hoi thoai; vang mat = tai lieu cua agent" }
               }
             }
           },
@@ -501,7 +502,17 @@
           "file_name": { "type": "string" },
           "file_url": { "type": "string" },
           "status": { "$ref": "#/components/schemas/KbStatus" },
-          "created_at": { "type": "string", "format": "date-time" }
+          "created_at": { "type": "string", "format": "date-time" },
+          "chunking_used": {
+            "type": "object", "nullable": true,
+            "description": "K4 (V9): kho + cach cat chot luc tai len. method = cach cat that da chay (auto -> structure/fixed), null khi chua xong. null o file tai truoc V9",
+            "properties": {
+              "kb_type": { "type": "string", "enum": ["vector", "graph", "hybrid"] },
+              "requested_method": { "type": "string", "nullable": true },
+              "method": { "type": "string", "nullable": true },
+              "params": { "type": "object", "additionalProperties": true }
+            }
+          }
         }
       }
     },
@@ -1071,15 +1082,64 @@
         }
       }
     },
-    "/knowledge-base/{kbId}": {
+    "/agents/{agentId}/knowledge-base/{kbId}": {
       "delete": {
         "tags": ["Knowledge Base (Should-have)"],
-        "summary": "Xoa 1 file kien thuc (xoa ca kb_chunks lien quan)",
+        "summary": "K4: xoa 1 file kien thuc cua agent. Thu tu: kb_chunks -> phan do thi (graph/hybrid) -> file S3 -> dong knowledge_bases",
         "security": [{ "bearerAuth": [] }],
-        "parameters": [{ "name": "kbId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "parameters": [
+          { "name": "agentId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "kbId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
         "responses": {
           "204": { "description": "No Content" },
-          "403": { "description": "ABAC: chi creator so huu agent (tenant isolation - CLAUDE.md muc 7)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+          "403": { "description": "ABAC: chi creator so huu agent (tenant isolation - CLAUDE.md muc 7)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "404": { "description": "Khong co file, file thuoc agent khac hoac la file nguoi mua dinh kem (K3)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "409": { "description": "file_processing: file dang chia doan, thu lai khi ready/failed", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "502": { "description": "file_delete_failed: loi kho S3/Neo4j, thu lai duoc (doan da xoa, dong van con)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/conversations/{conversationId}/files": {
+      "get": {
+        "tags": ["Conversations & Chat"],
+        "summary": "K3: danh sach file nguoi dung dinh kem trong hoi thoai cua minh (moi nhat truoc)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "conversationId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": {
+          "200": { "description": "OK", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/KnowledgeBase" } } } } },
+          "403": { "description": "Khong phai chu hoi thoai (ke ca creator cua agent)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "404": { "description": "Khong co hoi thoai", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      },
+      "post": {
+        "tags": ["Conversations & Chat"],
+        "summary": "K3: dinh kem file pdf/txt (<= 5 MB, <= 200 doan, <= 5 file moi hoi thoai). Luon nap vector + cat auto; chi truy hoi trong dung hoi thoai nay",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "conversationId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "requestBody": { "required": true, "content": { "multipart/form-data": { "schema": { "type": "object", "properties": { "file": { "type": "string", "format": "binary" } } } } } },
+        "responses": {
+          "202": { "description": "Accepted - dang xu ly bat dong bo (processing -> ready/failed)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/KnowledgeBase" } } } },
+          "400": { "description": "File rong, sai dinh dang, qua 5 MB hoac hoi thoai da co 5 file", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "403": { "description": "Khong phai chu hoi thoai", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/conversations/{conversationId}/files/{fileId}": {
+      "delete": {
+        "tags": ["Conversations & Chat"],
+        "summary": "K3: xoa file dinh kem. Thu tu: kb_chunks -> file S3 -> dong knowledge_bases",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "conversationId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "fileId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "204": { "description": "No Content" },
+          "403": { "description": "Khong phai chu hoi thoai", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "404": { "description": "File khong thuoc hoi thoai nay", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "409": { "description": "file_processing", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "502": { "description": "file_delete_failed: loi kho S3, thu lai duoc", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
         }
       }
     }

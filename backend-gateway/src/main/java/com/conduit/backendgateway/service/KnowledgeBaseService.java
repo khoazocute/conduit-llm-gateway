@@ -1,8 +1,10 @@
 package com.conduit.backendgateway.service;
 
 import com.conduit.backendgateway.domain.Agent;
+import com.conduit.backendgateway.domain.Conversation;
 import com.conduit.backendgateway.domain.KnowledgeBase;
 import com.conduit.backendgateway.domain.rag.ChunkingUsed;
+import com.conduit.backendgateway.domain.rag.KbType;
 import com.conduit.backendgateway.domain.rag.RagConfig;
 import com.conduit.backendgateway.domain.enums.KbStatus;
 import com.conduit.backendgateway.dto.knowledgebase.KnowledgeBaseResponse;
@@ -20,6 +22,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Executor;
@@ -43,11 +46,24 @@ public class KnowledgeBaseService {
     private static final Logger log = LoggerFactory.getLogger(KnowledgeBaseService.class);
     private static final int MAX_FILE_NAME_LENGTH = 255;
 
+    /** K3: so file toi da nguoi dung dinh kem trong MOT hoi thoai. */
+    static final int MAX_CONVERSATION_FILES = 5;
+
+    /**
+     * K3: file nguoi dung dinh kem LUON nap vao pgvector bang cach cat tu dong (K4), khong theo rag_config cua agent
+     * (agent graph khong ap cho file nguoi dung: graph ton LLM moi doan va theo agent_id, khong theo hoi thoai).
+     * Gioi han 200 doan/file do ai-service chan (MAX_CHUNKS) TRUOC khi goi embedding.
+     */
+    public static final RagConfig CONVERSATION_FILE_CONFIG = new RagConfig(KbType.vector,
+            new RagConfig.Chunking(KnowledgeBaseIngestionService.AUTO_METHOD, Map.of("chunk_size", 1000, "overlap", 0)),
+            null, null);
+
     private final AgentRepository agentRepository;
     private final KnowledgeBaseRepository knowledgeBaseRepository;
     private final ObjectStorage objectStorage;
     private final KnowledgeBaseIngestionService ingestionService;
     private final AiServiceClient aiServiceClient;
+    private final ConversationService conversationService;
     private final Executor executor;
     private final long maxFileBytes;
 
@@ -60,9 +76,10 @@ public class KnowledgeBaseService {
             ObjectStorage objectStorage,
             KnowledgeBaseIngestionService ingestionService,
             AiServiceClient aiServiceClient,
+            ConversationService conversationService,
             @Value("${app.knowledge-base.max-file-bytes:5242880}") long maxFileBytes) {
         this(agentRepository, knowledgeBaseRepository, objectStorage, ingestionService, aiServiceClient,
-                newIngestionExecutor(), maxFileBytes);
+                conversationService, newIngestionExecutor(), maxFileBytes);
     }
 
     KnowledgeBaseService(
@@ -71,6 +88,7 @@ public class KnowledgeBaseService {
             ObjectStorage objectStorage,
             KnowledgeBaseIngestionService ingestionService,
             AiServiceClient aiServiceClient,
+            ConversationService conversationService,
             Executor executor,
             long maxFileBytes) {
         this.agentRepository = agentRepository;
@@ -78,13 +96,65 @@ public class KnowledgeBaseService {
         this.objectStorage = objectStorage;
         this.ingestionService = ingestionService;
         this.aiServiceClient = aiServiceClient;
+        this.conversationService = conversationService;
         this.executor = executor;
         this.maxFileBytes = maxFileBytes;
     }
 
     public KnowledgeBaseResponse upload(UUID agentId, UUID currentUserId, MultipartFile file) {
         Agent ownedAgent = requireOwnedAgent(agentId, currentUserId);
+        // K4: chot kho + cach cat NGAY luc tai len (khong doi theo rag_config ve sau) - xoa file dua vao day.
+        // Doc rag_config mot lan: luong nap nen dung DUNG cau hinh da ghi vao chunking_used.
+        return storeAndIngest(agentId, null, "agents/" + agentId, file, ownedAgent.getRagConfig());
+    }
 
+    /**
+     * K3: nguoi dung dinh kem file vao hoi thoai CUA MINH (getOwned: 404 khong co, 403 khong phai chu). File thuoc
+     * agent cua hoi thoai (agent_id) va hoi thoai (conversation_id): chi truy hoi trong dung hoi thoai nay, khong vao
+     * kho cua agent, creator khong thay. Toi da {@link #MAX_CONVERSATION_FILES} file moi hoi thoai.
+     */
+    public KnowledgeBaseResponse uploadToConversation(UUID conversationId, UUID currentUserId, MultipartFile file) {
+        Conversation conversation = conversationService.getOwned(conversationId, currentUserId);
+        if (knowledgeBaseRepository.countByConversationId(conversationId) >= MAX_CONVERSATION_FILES) {
+            throw new InvalidKnowledgeFileException(
+                    "A conversation can have at most " + MAX_CONVERSATION_FILES + " files");
+        }
+        return storeAndIngest(conversation.getAgentId(), conversationId, "conversations/" + conversationId, file,
+                CONVERSATION_FILE_CONFIG);
+    }
+
+    public List<KnowledgeBaseResponse> listConversationFiles(UUID conversationId, UUID currentUserId) {
+        conversationService.getOwned(conversationId, currentUserId);
+        return knowledgeBaseRepository.findByConversationIdOrderByCreatedAtDesc(conversationId).stream()
+                .map(KnowledgeBaseResponse::from)
+                .toList();
+    }
+
+    /**
+     * K3: xoa file dinh kem. Thu tu nhu K4 (kho vector, khong co phan do thi): kb_chunks -> S3 -> dong. kbId phai thuoc
+     * DUNG hoi thoai nay (khong thi 404), dang processing -> 409.
+     */
+    public void deleteConversationFile(UUID conversationId, UUID knowledgeBaseId, UUID currentUserId) {
+        conversationService.getOwned(conversationId, currentUserId);
+        KnowledgeBase kb = knowledgeBaseRepository.findById(knowledgeBaseId)
+                .filter(k -> conversationId.equals(k.getConversationId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Conversation file not found"));
+        if (kb.getStatus() == KbStatus.processing) {
+            throw new KnowledgeFileBusyException("File is still being processed, try again when it is ready or failed");
+        }
+        knowledgeBaseRepository.deleteChunks(kb.getId());
+        try {
+            objectStorage.delete(kb.getFileUrl());
+        } catch (RuntimeException e) {
+            throw new KnowledgeFileDeleteException("Could not delete the file from storage, please try again", e);
+        }
+        knowledgeBaseRepository.delete(kb);
+        log.info("Conversation file deleted: conversation={} kb={}", conversationId, kb.getId());
+    }
+
+    // Kiem file -> luu S3 duoi keyPrefix -> dong knowledge_bases (processing) -> chia doan + embedding chay nen.
+    private KnowledgeBaseResponse storeAndIngest(
+            UUID agentId, UUID conversationId, String keyPrefix, MultipartFile file, RagConfig ragConfig) {
         String fileName = cleanFileName(file.getOriginalFilename());
         String extension = extensionOf(fileName);
         if (file.isEmpty()) {
@@ -100,18 +170,16 @@ public class KnowledgeBaseService {
             throw new UncheckedIOException("Could not read uploaded file", e);
         }
 
-        String key = "agents/" + agentId + "/" + UUID.randomUUID() + "/" + toKeySegment(fileName);
+        String key = keyPrefix + "/" + UUID.randomUUID() + "/" + toKeySegment(fileName);
         String contentType = extension.equals(".pdf") ? "application/pdf" : "text/plain; charset=utf-8";
         String fileUrl = objectStorage.put(key, data, contentType);
 
         KnowledgeBase kb = new KnowledgeBase();
         kb.setAgentId(agentId);
+        kb.setConversationId(conversationId);
         kb.setFileName(fileName);
         kb.setFileUrl(fileUrl);
         kb.setStatus(KbStatus.processing);
-        // K4: chot kho + cach cat NGAY luc tai len (khong doi theo rag_config ve sau) - xoa file dua vao day.
-        // Doc rag_config mot lan: luong nap nen dung DUNG cau hinh da ghi vao chunking_used.
-        RagConfig ragConfig = ownedAgent.getRagConfig();
         kb.setChunkingUsed(ChunkingUsed.atUpload(ragConfig));
         kb = knowledgeBaseRepository.save(kb);
 

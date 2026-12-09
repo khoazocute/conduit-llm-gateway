@@ -7,6 +7,7 @@ import com.conduit.backendgateway.adapter.ProxyChatClient;
 import com.conduit.backendgateway.adapter.ProxyChatException;
 import com.conduit.backendgateway.domain.Agent;
 import com.conduit.backendgateway.domain.rag.RagSource;
+import com.conduit.backendgateway.rag.AttachmentChunk;
 import com.conduit.backendgateway.rag.ReferenceContext;
 import com.conduit.backendgateway.repository.KnowledgeBaseRepository.RetrievedChunk;
 import com.conduit.backendgateway.domain.Conversation;
@@ -124,7 +125,8 @@ public class ChatService {
         // history da gom luot hien tai (vua luu); pipeline chi can cac luot truoc do.
         RagPipeline.Result rag = ragPipeline.run(
                 conversation.getAgentId(), agent == null ? null : agent.getRagConfig(), content,
-                history.isEmpty() ? history : history.subList(0, history.size() - 1));
+                history.isEmpty() ? history : history.subList(0, history.size() - 1),
+                userId, conversationId);
         if (!rag.callLlm()) {
             // Pipeline tat buoc call_llm: khong goi nha cung cap -> khong co usage thuong nguon, khong
             // tru credit, khong ghi usage_logs (CLAUDE.md muc 5). Chi tra nguon cac doan tim duoc.
@@ -422,7 +424,8 @@ public class ChatService {
             return null;
         }
         return chunks.stream()
-                .map(c -> new RagSource(c.getSourceFile(), c.getChunkIndex(), c.getDistance()))
+                .map(c -> new RagSource(c.getSourceFile(), c.getChunkIndex(), c.getDistance(),
+                        c instanceof AttachmentChunk ? RagSource.ORIGIN_CONVERSATION : null))
                 .toList();
     }
 

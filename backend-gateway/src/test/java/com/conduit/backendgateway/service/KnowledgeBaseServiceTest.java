@@ -15,6 +15,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.conduit.backendgateway.domain.Agent;
+import com.conduit.backendgateway.domain.Conversation;
 import com.conduit.backendgateway.domain.KnowledgeBase;
 import com.conduit.backendgateway.domain.enums.KbStatus;
 import com.conduit.backendgateway.domain.rag.ChunkingUsed;
@@ -53,6 +54,7 @@ class KnowledgeBaseServiceTest {
     private final ObjectStorage objectStorage = mock(ObjectStorage.class);
     private final KnowledgeBaseIngestionService ingestionService = mock(KnowledgeBaseIngestionService.class);
     private final AiServiceClient aiServiceClient = mock(AiServiceClient.class);
+    private final ConversationService conversationService = mock(ConversationService.class);
     private final List<Runnable> submitted = new ArrayList<>();
 
     private final UUID ownerId = UUID.randomUUID();
@@ -66,7 +68,7 @@ class KnowledgeBaseServiceTest {
     @BeforeEach
     void setUp() {
         service = new KnowledgeBaseService(agentRepository, knowledgeBaseRepository, objectStorage,
-                ingestionService, aiServiceClient, submitted::add, MAX_BYTES);
+                ingestionService, aiServiceClient, conversationService, submitted::add, MAX_BYTES);
         agent = new Agent();
         agent.setId(agentId);
         agent.setCreatorId(ownerId);
@@ -176,7 +178,7 @@ class KnowledgeBaseServiceTest {
     @Test
     void fullIngestionQueueMarksFileFailedInsteadOfLeavingItProcessing() {
         service = new KnowledgeBaseService(agentRepository, knowledgeBaseRepository, objectStorage,
-                ingestionService, aiServiceClient, task -> {
+                ingestionService, aiServiceClient, conversationService, task -> {
                     throw new RejectedExecutionException("full");
                 }, MAX_BYTES);
 
@@ -365,5 +367,114 @@ class KnowledgeBaseServiceTest {
                 .isInstanceOf(KnowledgeFileDeleteException.class);
         verify(objectStorage, never()).delete(anyString());
         verify(knowledgeBaseRepository, never()).delete(kb);
+    }
+
+    // ---- K3: file nguoi dung dinh kem trong hoi thoai ----------------------------------------------------------
+
+    private final UUID buyerId = UUID.randomUUID();
+    private final UUID conversationId = UUID.randomUUID();
+
+    private Conversation ownedConversation() {
+        Conversation c = new Conversation();
+        c.setId(conversationId);
+        c.setUserId(buyerId);
+        c.setAgentId(agentId);
+        when(conversationService.getOwned(conversationId, buyerId)).thenReturn(c);
+        return c;
+    }
+
+    @Test
+    void conversationUploadIsScopedToConversationAndAlwaysVectorAuto() {
+        ownedConversation();
+
+        KnowledgeBaseResponse response = service.uploadToConversation(conversationId, buyerId, file("ghi chu.txt", "abc"));
+
+        ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
+        verify(objectStorage).put(key.capture(), any(), anyString());
+        assertThat(key.getValue()).startsWith("conversations/" + conversationId + "/").endsWith("/ghi_chu.txt");
+        ArgumentCaptor<KnowledgeBase> saved = ArgumentCaptor.forClass(KnowledgeBase.class);
+        verify(knowledgeBaseRepository).save(saved.capture());
+        assertThat(saved.getValue().getConversationId()).isEqualTo(conversationId);
+        assertThat(saved.getValue().getAgentId()).isEqualTo(agentId);
+        assertThat(saved.getValue().getChunkingUsed().kbType()).isEqualTo(KbType.vector);
+        assertThat(saved.getValue().getChunkingUsed().requestedMethod()).isEqualTo("auto");
+        assertThat(response.status()).isEqualTo(KbStatus.processing);
+
+        // Agent graph khong anh huong: file nguoi dung van nap vector + auto.
+        agent.setRagConfig(new RagConfig(KbType.graph, new RagConfig.Chunking("fixed", Map.of()), null, null));
+        submitted.get(0).run();
+        verify(ingestionService).process(eq(savedKbId), eq("ghi chu.txt"), any(),
+                eq(KnowledgeBaseService.CONVERSATION_FILE_CONFIG));
+    }
+
+    @Test
+    void conversationUploadRejectsSixthFile() {
+        ownedConversation();
+        when(knowledgeBaseRepository.countByConversationId(conversationId))
+                .thenReturn((long) KnowledgeBaseService.MAX_CONVERSATION_FILES);
+
+        assertThatThrownBy(() -> service.uploadToConversation(conversationId, buyerId, file("a.txt", "abc")))
+                .isInstanceOf(InvalidKnowledgeFileException.class);
+        verifyNoInteractions(objectStorage);
+    }
+
+    @Test
+    void conversationUploadByNonOwnerIsForbiddenBeforeStoring() {
+        UUID stranger = UUID.randomUUID();
+        when(conversationService.getOwned(conversationId, stranger))
+                .thenThrow(new ForbiddenActionException("You do not own this conversation"));
+
+        assertThatThrownBy(() -> service.uploadToConversation(conversationId, stranger, file("a.txt", "abc")))
+                .isInstanceOf(ForbiddenActionException.class);
+        assertThatThrownBy(() -> service.listConversationFiles(conversationId, stranger))
+                .isInstanceOf(ForbiddenActionException.class);
+        verifyNoInteractions(objectStorage);
+    }
+
+    @Test
+    void conversationFileDeleteOnlyInsideThatConversation() {
+        ownedConversation();
+        KnowledgeBase agentDoc = new KnowledgeBase();
+        agentDoc.setId(UUID.randomUUID());
+        agentDoc.setAgentId(agentId);
+        agentDoc.setStatus(KbStatus.ready);
+        when(knowledgeBaseRepository.findById(agentDoc.getId())).thenReturn(Optional.of(agentDoc));
+        KnowledgeBase otherConversationFile = new KnowledgeBase();
+        otherConversationFile.setId(UUID.randomUUID());
+        otherConversationFile.setAgentId(agentId);
+        otherConversationFile.setConversationId(UUID.randomUUID());
+        otherConversationFile.setStatus(KbStatus.ready);
+        when(knowledgeBaseRepository.findById(otherConversationFile.getId()))
+                .thenReturn(Optional.of(otherConversationFile));
+
+        // Tai lieu cua agent va file cua hoi thoai khac deu 404 (khong xoa cheo bang cach ghep id).
+        assertThatThrownBy(() -> service.deleteConversationFile(conversationId, agentDoc.getId(), buyerId))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.deleteConversationFile(conversationId, otherConversationFile.getId(), buyerId))
+                .isInstanceOf(ResourceNotFoundException.class);
+        verify(knowledgeBaseRepository, never()).deleteChunks(any());
+    }
+
+    @Test
+    void conversationFileDeleteRemovesChunksThenS3ThenRowAnd409WhileProcessing() {
+        ownedConversation();
+        KnowledgeBase kb = new KnowledgeBase();
+        kb.setId(UUID.randomUUID());
+        kb.setAgentId(agentId);
+        kb.setConversationId(conversationId);
+        kb.setFileUrl("s3://conduit-kb/conversations/x/a.txt");
+        kb.setStatus(KbStatus.processing);
+        when(knowledgeBaseRepository.findById(kb.getId())).thenReturn(Optional.of(kb));
+
+        assertThatThrownBy(() -> service.deleteConversationFile(conversationId, kb.getId(), buyerId))
+                .isInstanceOf(KnowledgeFileBusyException.class);
+
+        kb.setStatus(KbStatus.ready);
+        service.deleteConversationFile(conversationId, kb.getId(), buyerId);
+        InOrder order = inOrder(knowledgeBaseRepository, objectStorage);
+        order.verify(knowledgeBaseRepository).deleteChunks(kb.getId());
+        order.verify(objectStorage).delete(kb.getFileUrl());
+        order.verify(knowledgeBaseRepository).delete(kb);
+        verifyNoInteractions(aiServiceClient); // khong co phan do thi
     }
 }

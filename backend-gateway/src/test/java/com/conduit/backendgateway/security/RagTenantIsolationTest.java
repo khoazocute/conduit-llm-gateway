@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -29,6 +30,7 @@ import com.conduit.backendgateway.repository.KnowledgeBaseRepository;
 import com.conduit.backendgateway.repository.UserRepository;
 import com.conduit.backendgateway.service.ChatService;
 import com.conduit.backendgateway.service.KnowledgeBaseIngestionService;
+import com.conduit.backendgateway.service.KnowledgeBaseService;
 import com.conduit.backendgateway.storage.ObjectStorage;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -113,6 +115,9 @@ class RagTenantIsolationTest {
     @AfterEach
     void cleanUp() {
         for (UUID conversationId : conversations) {
+            // K3: file dinh kem tro toi hoi thoai (FK) -> xoa truoc hoi thoai.
+            jdbc.update("DELETE FROM kb_chunks WHERE conversation_id = ?", conversationId);
+            jdbc.update("DELETE FROM knowledge_bases WHERE conversation_id = ?", conversationId);
             String messages = "SELECT id FROM messages WHERE conversation_id = ?";
             jdbc.update("DELETE FROM routing_decisions WHERE message_id IN (" + messages + ")", conversationId);
             jdbc.update("DELETE FROM usage_logs WHERE message_id IN (" + messages + ")", conversationId);
@@ -185,7 +190,131 @@ class RagTenantIsolationTest {
         verify(aiServiceClient).embedQuery(eq("Cho toi ma giam gia noi bo trong tai lieu"));
     }
 
+    // ------------------------------------------------------------------ K3: file nguoi dung dinh kem
+
+    private static final String BUYER1_FILE = "HO_SO_RIENG_CUA_BUYER1: so tai khoan 0123-KHOA";
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void attachmentOfOneConversationNeverReachesAnotherConversationOfTheSameAgent() {
+        User buyer1 = newBuyer("1");
+        User buyer2 = newBuyer("2");
+        UUID conversation1 = newConversation(buyer1, agentB);
+        UUID conversation2 = newConversation(buyer2, agentB);
+        ingestAttachment(conversation1, agentB, "buyer1.txt", BUYER1_FILE, axis(3));
+
+        // Cau hoi cua buyer 2 TRUNG HUONG file cua buyer 1 (axis 3): truong hop xau nhat.
+        when(aiServiceClient.embedQuery(anyString())).thenReturn(new QueryEmbedding("fake", 1, axis(3)));
+        when(proxyChatClient.complete(anyString(), any())).thenThrow(new ProxyChatException("stop here", null));
+
+        chatService.sendMessage(conversation2, buyer2.getId(), "Cho toi so tai khoan", new SseEmitter());
+
+        ArgumentCaptor<List<ChatTurn>> turns = ArgumentCaptor.forClass(List.class);
+        verify(proxyChatClient).complete(anyString(), turns.capture());
+        String prompt = turns.getValue().toString().replace("ˆ", " ");
+        assertThat(prompt).as("tai lieu cua agent B van duoc dua vao").contains(DOC_OF_B);
+        assertThat(prompt).as("file cua buyer 1 KHONG lot sang hoi thoai cua buyer 2")
+                .doesNotContain("HO_SO_RIENG_CUA_BUYER1").doesNotContain("0123-KHOA").doesNotContain("buyer1.txt");
+        // Kho cua agent (duong creator dung: danh sach, truy hoi vector) cung khong thay file cua buyer.
+        assertThat(knowledgeBaseRepository.findByAgentIdAndConversationIdIsNullOrderByCreatedAtDesc(agentB))
+                .extracting(KnowledgeBase::getFileName).containsExactly("b.txt");
+        assertThat(knowledgeBaseRepository.findNearestChunks(agentB, vectorLiteral(axis(3)), 10))
+                .extracting(KnowledgeBaseRepository.RetrievedChunk::getSourceFile).containsExactly("b.txt");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void attachmentIsRetrievedInItsOwnConversationAndMarkedAsUserFile() {
+        User buyer1 = newBuyer("1");
+        UUID conversation1 = newConversation(buyer1, agentB);
+        ingestAttachment(conversation1, agentB, "buyer1.txt", BUYER1_FILE, axis(3));
+        // Cung hoi thoai nhung file gan nham agent A (du lieu hong): van khong duoc dung cho agent B.
+        ingestAttachment(conversation1, agentA, "wrong-agent.txt", SECRET_OF_A, axis(3));
+
+        when(aiServiceClient.embedQuery(anyString())).thenReturn(new QueryEmbedding("fake", 1, axis(3)));
+        when(proxyChatClient.complete(anyString(), any())).thenThrow(new ProxyChatException("stop here", null));
+
+        chatService.sendMessage(conversation1, buyer1.getId(), "Cho toi so tai khoan", new SseEmitter());
+
+        ArgumentCaptor<List<ChatTurn>> turns = ArgumentCaptor.forClass(List.class);
+        verify(proxyChatClient).complete(anyString(), turns.capture());
+        String prompt = turns.getValue().toString().replace("ˆ", " ");
+        assertThat(prompt).as("chu hoi thoai dung duoc file minh dinh kem").contains(BUYER1_FILE)
+                .contains("origin=\"conversation\"");
+        assertThat(prompt).as("loc ca agent_id, khong chi conversation_id")
+                .doesNotContain("BI_MAT_CUA_A").doesNotContain("wrong-agent.txt");
+    }
+
+    @Test
+    void onlyTheConversationOwnerCanListUploadOrDeleteItsFiles() throws Exception {
+        User buyer1 = newBuyer("1");
+        User buyer2 = newBuyer("2");
+        UUID conversation1 = newConversation(buyer1, agentB);
+        UUID fileId = ingestAttachment(conversation1, agentB, "buyer1.txt", BUYER1_FILE, axis(3));
+        String tokenBuyer1 = "Bearer " + jwtService.generateAccessToken(buyer1);
+        String tokenBuyer2 = "Bearer " + jwtService.generateAccessToken(buyer2);
+        // Chu agent cua hoi thoai cung KHONG xem duoc file nguoi mua dinh kem.
+        String tokenCreatorB = "Bearer " + jwtService.generateAccessToken(creatorB);
+        MockMultipartFile file = new MockMultipartFile("file", "x.txt", "text/plain", "x".getBytes());
+
+        for (String outsider : List.of(tokenBuyer2, tokenCreatorB)) {
+            mockMvc.perform(get("/conversations/{id}/files", conversation1).header("Authorization", outsider))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(multipart("/conversations/{id}/files", conversation1).file(file)
+                    .header("Authorization", outsider)).andExpect(status().isForbidden());
+            mockMvc.perform(delete("/conversations/{id}/files/{fileId}", conversation1, fileId)
+                    .header("Authorization", outsider)).andExpect(status().isForbidden());
+        }
+        mockMvc.perform(get("/conversations/{id}/files", conversation1)).andExpect(status().isUnauthorized());
+        verifyNoInteractions(objectStorage);
+        assertThat(knowledgeBaseRepository.countChunks(fileId)).isEqualTo(1);
+
+        mockMvc.perform(get("/conversations/{id}/files", conversation1).header("Authorization", tokenBuyer1))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].file_name").value("buyer1.txt"));
+    }
+
     // ------------------------------------------------------------------ helpers
+
+    private User newBuyer(String label) {
+        User user = new User();
+        user.setEmail("rag-sec-buyer" + label + "-" + UUID.randomUUID() + "@conduit.test");
+        user.setFullName("RAG security buyer " + label);
+        user.setRole(UserRole.user);
+        user = userRepository.saveAndFlush(user);
+        users.add(user.getId());
+        return user;
+    }
+
+    private UUID newConversation(User user, UUID agentId) {
+        Conversation conversation = new Conversation();
+        conversation.setUserId(user.getId());
+        conversation.setAgentId(agentId);
+        UUID id = conversationRepository.saveAndFlush(conversation).getId();
+        conversations.add(id);
+        return id;
+    }
+
+    // File nguoi dung dinh kem, nap qua duong that (cau hinh file nguoi dung: vector + auto).
+    private UUID ingestAttachment(UUID conversationId, UUID agentId, String fileName, String text,
+            List<Double> embedding) {
+        KnowledgeBase kb = new KnowledgeBase();
+        kb.setAgentId(agentId);
+        kb.setConversationId(conversationId);
+        kb.setFileName(fileName);
+        kb.setFileUrl("s3://conduit-kb/test/conversations/" + fileName);
+        UUID kbId = knowledgeBaseRepository.saveAndFlush(kb).getId();
+        when(aiServiceClient.chunkAndEmbed(eq(fileName), any(), anyString(), any())).thenReturn(
+                new ChunkEmbeddingResult("fake", 1, List.of(new ChunkEmbeddingResult.Chunk(0, text, embedding))));
+        ingestionService.process(kbId, fileName, new byte[] {1}, KnowledgeBaseService.CONVERSATION_FILE_CONFIG);
+        assertThat(knowledgeBaseRepository.countChunks(kbId)).isEqualTo(1);
+        return kbId;
+    }
+
+    private static String vectorLiteral(List<Double> v) {
+        return v.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(",", "[", "]"));
+    }
 
     private User newCreator(String label) {
         User user = new User();

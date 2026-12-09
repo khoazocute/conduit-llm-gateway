@@ -13,4 +13,13 @@ public interface RetrievalSource {
 
     /** Toi da {@code limit} doan, gan nhat truoc; danh sach rong khi khong co gi. Khong nem loi ra ngoai. */
     List<RetrievedChunk> retrieve(PipelineState state, int limit);
+
+    /**
+     * K3: nguon nay co tai lieu san sang cho luot hoi nay khong (vd. hoi thoai co file dinh kem). Dung de phan biet
+     * "khong doan nao du lien quan" voi "khong co tai lieu", va de chay pipeline cho agent chua co rag_config khi
+     * nguoi dung co dinh kem file. Mac dinh false. Khong nem loi ra ngoai.
+     */
+    default boolean hasContent(PipelineState state) {
+        return false;
+    }
 }

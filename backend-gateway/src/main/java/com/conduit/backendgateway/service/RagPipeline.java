@@ -144,10 +144,25 @@ public class RagPipeline {
 
     /** {@code history}: cac luot TRUOC cau hoi hien tai (khong gom cau hoi nay); module co the dung de viet lai cau hoi. */
     public Result run(UUID agentId, RagConfig config, String question, List<ChatTurn> history) {
+        return run(agentId, config, question, history, null, null);
+    }
+
+    /**
+     * Luong chat (K1-K3): {@code userId}/{@code conversationId} lay tu hoi thoai DA kiem chu so huu o ChatService;
+     * cac nguon/module can tenant (file dinh kem, bo nho) doc tu day. Agent chua co rag_config: van hanh vi cu, TRU khi
+     * hoi thoai co tai lieu tu nguon khac (vd. file nguoi dung dinh kem) - khi do chay pipeline mac dinh (vector) de
+     * nguon do duoc truy hoi.
+     */
+    public Result run(UUID agentId, RagConfig config, String question, List<ChatTurn> history,
+            UUID userId, UUID conversationId) {
         if (config == null) {
-            return Result.legacy(vectorRetrieval.referenceContextFor(agentId, question));
+            PipelineState probe = new PipelineState(agentId, DEFAULT_CONFIG, question, history, userId, conversationId);
+            if (!hasExtraContent(probe)) {
+                return Result.legacy(vectorRetrieval.referenceContextFor(agentId, question));
+            }
+            config = DEFAULT_CONFIG;
         }
-        PipelineState state = new PipelineState(agentId, config, question, history);
+        PipelineState state = new PipelineState(agentId, config, question, history, userId, conversationId);
         state.setCallLlm(stepEnabled(config, "call_llm", true));
         execute(state, config, null, false);
         return new Result(state.referenceContext(), state.callLlm(), state.chunks(), state.languageHint(),
@@ -340,10 +355,27 @@ public class RagPipeline {
         }
         // Rong: neu da loc theo do lien quan va agent thuc su co tai lieu thi day la "tai lieu khong co thong tin",
         // khong phai loi truy hoi -> huong dan mo dau bang NO_DOC_PHRASE roi tra loi bang kien thuc chung co nhan.
-        if (state.relevanceFiltered() && vectorRetrieval.hasDocuments(state.agentId())) {
+        if (state.relevanceFiltered() && (vectorRetrieval.hasDocuments(state.agentId()) || hasExtraContent(state))) {
             state.setReferenceContext(ReferenceContext.noRelevant(state.filteredOut(), hardenedContext));
             state.setGrounded(false);
         }
+    }
+
+    /** Agent chua co rag_config ma hoi thoai co tai lieu tu nguon khac: chay pipeline mac dinh, kho vector. */
+    static final RagConfig DEFAULT_CONFIG = new RagConfig(KbType.vector, null, null, null);
+
+    /** Mot nguon ngoai kho cua agent (vd. file dinh kem cua hoi thoai) co tai lieu san sang cho luot nay. */
+    private boolean hasExtraContent(PipelineState state) {
+        for (RetrievalSource source : sources) {
+            try {
+                if (source.hasContent(state)) {
+                    return true;
+                }
+            } catch (RuntimeException e) {
+                log.warn("RAG retrieval source {} hasContent failed, ignored", source.getClass().getSimpleName(), e);
+            }
+        }
+        return false;
     }
 
     // ---- module rewrite_query --------------------------------------------------------------------------------

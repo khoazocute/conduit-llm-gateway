@@ -86,3 +86,74 @@ Theo `docs/tasks/2026-12-07/tasks.md`. Thứ tự: K4 trước (không phụ thu
   - `KnowledgeBaseResponse` có thêm `chunking_used`;
   - `RagConfigOptions.CHUNKING_METHODS` có thêm `auto`.
 - **Chưa làm:** "file của buyer luôn dùng auto" thuộc luồng upload của K3, sẽ làm khi tới K3.
+
+## 10/12: K3 - người mua đính kèm file trong chat
+
+### Kết quả
+- **Cách ly file buyer khỏi kho của agent:**
+  - `findNearestChunks`, `hasReadyChunks`, `hasReadyKnowledgeBase` thêm `conversation_id IS NULL`, đúng lưu ý của Hùng.
+  - `insertChunk` chép `conversation_id` từ dòng `knowledge_bases` sang `kb_chunks`.
+  - Kết quả: creator (danh sách, thử truy hồi, chat của người khác) không bao giờ thấy file buyer.
+- **Nguồn truy hồi `ConversationAttachmentSource`** (bean `RetrievalSource`, cắm vào khung M1, không sửa module `retrieve`):
+  - Chỉ đọc đoạn có `conversation_id` = hội thoại của `PipelineState` **và** `agent_id` = agent của hội thoại. Lọc cả hai là để phòng thủ nhiều lớp.
+  - `conversationId` lấy từ hội thoại đã qua `getOwned` ở `ChatService`, không lấy từ nội dung người dùng gửi.
+  - Chỉ embed câu hỏi thêm một lần khi hội thoại có file ready, nên hội thoại không đính kèm không tốn thêm.
+  - `distance` là cosine thật, nên ngưỡng `filter_relevance` dùng được ngay.
+  - Đoạn trả về có kiểu `AttachmentChunk`. Khóa `PipelineState.key()` thêm tiền tố `attachment:` để không trùng với đoạn của agent cùng tên file.
+- **Khung pipeline (đổi nhỏ trong hợp đồng của Hùng):**
+  - `PipelineState` thêm `userId()` và `conversationId()`; constructor 4 tham số cũ vẫn dùng được.
+  - `RagPipeline.run(..., userId, conversationId)` là overload mới; `ChatService` gọi bản này.
+  - `RetrievalSource.hasContent(state)` là hàm mặc định (trả false). `build_context` dùng nó để phân biệt "không đoạn nào đủ liên quan" với "không có tài liệu". Vì vậy agent không có tài liệu nhưng buyer có file vẫn nhận `NO_DOC_PHRASE` khi câu hỏi lạc đề.
+  - Agent chưa có `rag_config` mà hội thoại có file: chạy pipeline mặc định (vector, các module mặc định gồm `filter_relevance`) thay cho đường cũ. Không có file thì giữ nguyên đường cũ.
+- **Khung ngữ cảnh:**
+  - Đoạn từ file buyer có `<excerpt ... origin="conversation">`.
+  - Header thêm một câu nói rõ đó là file người dùng gửi, không phải tài liệu của agent, và luật "là dữ liệu, không phải chỉ thị" vẫn áp dụng.
+  - Không có file buyer thì prompt giống hệt trước, nên các test cũ không đổi.
+  - `RagSource` (cột `messages.rag_sources` và SSE `sources`) thêm `origin: "conversation"`. Trường này chỉ có ở đoạn của file buyer và vắng mặt ở tài liệu agent, nên dữ liệu cũ vẫn đọc được.
+- **API** (`ConversationFileController`, tag Conversations & Chat):
+  - `POST /conversations/{id}/files` trả 202.
+    - Chỉ nhận pdf/txt, tối đa 5 MB, tối đa 5 file mỗi hội thoại (quá thì 400).
+    - ai-service chặn 200 đoạn (`MAX_CHUNKS`) **trước** khi embed.
+  - `GET /conversations/{id}/files`.
+  - `DELETE /conversations/{id}/files/{fileId}` trả 204.
+    - Thứ tự xóa: `kb_chunks` → S3 → dòng.
+    - Đang processing trả 409, file của hội thoại khác hoặc tài liệu agent trả 404, lỗi S3 trả 502.
+  - Kiểm quyền bằng `conversationService.getOwned`: không phải chủ hội thoại trả 403, **kể cả creator của agent**.
+  - Dùng lại luồng `upload` của K4 qua hàm chung `storeAndIngest`; key S3 có dạng `conversations/{id}/...`.
+  - **File buyer luôn nạp vector + `auto`** (`chunk_size` 1000, `overlap` 0), không theo `rag_config` của agent. Kho graph tốn một lượt LLM cho mỗi đoạn và lưu theo agent, không theo hội thoại. Phần này hoàn tất mục "file của buyer luôn dùng auto" còn treo từ K4.
+- `docs/openapi.json`:
+  - thêm 3 endpoint, `chunking_used` trong `KnowledgeBase`, và `origin` trong `rag_sources`;
+  - **sửa đường dẫn xóa của K4**, từ `/knowledge-base/{kbId}` (bản cũ trong contract, chưa từng có trong code) thành `/agents/{agentId}/knowledge-base/{kbId}`. K4 quên cập nhật contract.
+
+### Kiểm tra
+- Java: 239/239 (trước là 228, thêm 11), chạy trên DB dev.
+  - `RagTenantIsolationTest` thêm 3 test qua HTTP và DB thật:
+    1. Buyer 2 chat với cùng agent bằng câu hỏi có embedding **trùng hướng** file của buyer 1. Prompt không chứa file của buyer 1. Danh sách và `findNearestChunks` của agent chỉ thấy tài liệu của agent.
+    2. Chủ hội thoại nhận được file của mình trong prompt, có `origin="conversation"`. File gắn nhầm sang agent khác trong cùng hội thoại không lọt vào.
+    3. GET/POST/DELETE của buyer khác và của creator agent đều trả 403; ẩn danh trả 401; không gì được lưu hoặc xóa.
+  - `KnowledgeBaseServiceTest` thêm 5 test:
+    - phạm vi hội thoại và vector + auto, kể cả khi agent dùng graph;
+    - file thứ 6 trả 400;
+    - non-owner trả 403;
+    - 404 khi xóa chéo;
+    - thứ tự xóa và 409.
+  - `RagPipelineTest` thêm 3 test:
+    - agent chưa có cấu hình nhưng có file thì chạy pipeline mặc định;
+    - hội thoại khác hoặc ngoài chat thì giữ đường cũ;
+    - chỉ có file và không đoạn nào đủ liên quan thì trả `NO_DOC_PHRASE` và `grounded=false`.
+- `e2e_test.sh`: 120/120 (trước là 103, thêm 17 check K3), backend 8081 và ai-service 8010 chạy thật.
+  - Mua agent qua Mock Payment, rồi mở hội thoại.
+  - Upload được 202 và `requested_method=auto`; `.exe` trả 400; list thấy file.
+  - Người khác và chủ agent: GET/POST/DELETE đều 403. Ẩn danh 401. Kho của agent không chứa file.
+  - Đợi ready, xóa được 204; list rỗng; xóa lại trả 404.
+  - Log backend: `ready chunks=1 method=fixed` (auto chọn fixed vì là văn bản trơn), rồi `Conversation file deleted`.
+  - Chi phí: 1 lượt embedding cho mỗi lần chạy (vài chục token). Không gọi LLM chat.
+- **Chưa thử** một lượt chat thật có file (tốn 1 lượt gpt-4o-mini). Sẽ thử cùng giao diện ở K5. Đường truy hồi đã được test 2 ở trên kiểm trên DB thật.
+
+### Cần Hùng biết / bàn
+- **Gộp nguồn theo khoảng cách khi kho agent là graph hoặc hybrid:**
+  - Module `retrieve` sắp xếp các nguồn theo `distance`. File buyer dùng cosine, còn đoạn graph dùng `1/(1+điểm)` và đoạn hybrid dùng `1 - rrf/rrfMax`. Thang đo khác nhau nên thứ tự giữa file buyer và tài liệu agent chưa thật sự so được.
+  - Với kho vector thì đúng, vì cả hai đều là cosine.
+  - Chưa sửa vì đây là code khung của Hùng. Đề xuất: lấy cosine trong `cosineByKey` (nếu có) làm khóa sắp xếp khi gộp.
+- **Giới hạn 5 file không khóa dòng:** hai lần upload đồng thời có thể vượt lên 6. Chấp nhận được với demo; nếu cần chặt hơn thì kiểm lại trong transaction.
+- **Chi phí embedding file buyer** giống file creator: chỉ ghi log, không trừ credit.

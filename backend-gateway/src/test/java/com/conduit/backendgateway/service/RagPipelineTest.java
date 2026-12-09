@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import com.conduit.backendgateway.domain.rag.KbType;
 import com.conduit.backendgateway.domain.rag.RagConfig;
 import com.conduit.backendgateway.rag.AiServiceClient;
+import com.conduit.backendgateway.rag.AttachmentChunk;
 import com.conduit.backendgateway.rag.ChunkingParams;
 import com.conduit.backendgateway.rag.PipelineState;
 import com.conduit.backendgateway.rag.PipelineStepHandler;
@@ -550,5 +551,68 @@ class RagPipelineTest {
 
         assertThat(result.grounded()).isNull();
         assertThat(result.referenceContext()).isNull();
+    }
+
+    // ---- K3: nguon file dinh kem cua hoi thoai ----------------------------------------------------------------
+
+    /** Nguon gia nhu ConversationAttachmentSource: chi co tai lieu khi dung hoi thoai. */
+    private static RetrievalSource attachments(UUID conversation, List<RetrievedChunk> chunks) {
+        return new RetrievalSource() {
+            @Override
+            public List<RetrievedChunk> retrieve(PipelineState state, int limit) {
+                return conversation.equals(state.conversationId()) ? chunks : List.of();
+            }
+
+            @Override
+            public boolean hasContent(PipelineState state) {
+                return conversation.equals(state.conversationId());
+            }
+        };
+    }
+
+    @Test
+    void agentWithoutConfigButConversationAttachmentRunsDefaultPipelineWithTheAttachment() {
+        UUID conversation = UUID.randomUUID();
+        AttachmentChunk file = new AttachmentChunk("So tai khoan 0123", "cua-toi.txt", 0, 0.2);
+        RagPipeline withFiles = new RagPipeline(vector, graph, ai, List.of(), List.of(attachments(conversation, List.of(file))));
+        when(vector.retrieve(eq(AGENT), anyString(), any())).thenReturn(List.of());
+
+        RagPipeline.Result result = withFiles.run(AGENT, null, "so tai khoan?", List.of(), UUID.randomUUID(), conversation);
+
+        assertThat(result.chunks()).containsExactly(file);
+        assertThat(result.referenceContext()).contains("So tai khoan 0123").contains("origin=\"conversation\"");
+        assertThat(result.grounded()).isTrue();
+        verify(vector, never()).referenceContextFor(any(), anyString());
+    }
+
+    @Test
+    void agentWithoutConfigAndNoAttachmentInThisConversationKeepsLegacyPath() {
+        UUID conversation = UUID.randomUUID();
+        RagPipeline withFiles = new RagPipeline(vector, graph, ai, List.of(),
+                List.of(attachments(conversation, List.of(new AttachmentChunk("x", "x.txt", 0, 0.1)))));
+        when(vector.referenceContextFor(AGENT, "hoc phi?")).thenReturn("CTX");
+
+        RagPipeline.Result other = withFiles.run(AGENT, null, "hoc phi?", List.of(), UUID.randomUUID(), UUID.randomUUID());
+        RagPipeline.Result noChat = withFiles.run(AGENT, null, "hoc phi?");
+
+        assertThat(other.referenceContext()).isEqualTo("CTX");
+        assertThat(noChat.referenceContext()).isEqualTo("CTX");
+        assertThat(other.chunks()).isEmpty();
+    }
+
+    @Test
+    void attachmentsOnlyAndNothingRelevantGivesNoDocInstructionNotSilence() {
+        UUID conversation = UUID.randomUUID();
+        AttachmentChunk far = new AttachmentChunk("Khong lien quan", "cua-toi.txt", 0, 0.95);
+        RagPipeline withFiles = new RagPipeline(vector, graph, ai, List.of(), List.of(attachments(conversation, List.of(far))));
+        withFiles.setDefaultMaxDistance(0.67);
+        when(vector.retrieve(eq(AGENT), anyString(), any())).thenReturn(List.of());
+        when(vector.hasDocuments(AGENT)).thenReturn(false); // agent khong co tai lieu, chi co file nguoi dung
+
+        RagPipeline.Result result = withFiles.run(AGENT, null, "thoi tiet?", List.of(), UUID.randomUUID(), conversation);
+
+        assertThat(result.chunks()).isEmpty();
+        assertThat(result.grounded()).isFalse();
+        assertThat(result.referenceContext()).contains(com.conduit.backendgateway.rag.ReferenceContext.NO_DOC_PHRASE);
     }
 }
