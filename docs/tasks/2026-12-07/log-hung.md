@@ -82,3 +82,55 @@
 - **Tiếng Việt bị từ chối oan nhiều hơn:** MLQA giữ 91,8-93,3% câu đúng tài liệu, thấp hơn 95% gộp. Nếu người dùng thấy agent tiếng Việt hay nói "tài liệu không có thông tin", nới ngưỡng của agent đó trên giao diện (tham số `max_distance` của module).
 - Câu lạc chủ đề bị loại ≥ 99% ở mọi cấu hình. Câu đúng chủ đề nhưng không có đáp án thì ngưỡng không bắt được, để TASK-83 đo.
 - Ngưỡng đi theo cỡ đoạn (đoạn ngắn khoảng cách nhỏ hơn), nên đổi chunking mặc định thì phải đổi ngưỡng theo.
+
+## Review — Khoa (10/12)
+
+Đã đọc `tasks.md` mục 2–3 (H1–H3) và log này, đọc code, tự chạy lại test. Code đã gồm K1–K5 cắm vào khung M1.
+
+### Chạy lại
+- Java: **267/267** (`./mvnw -o test`, DB dev thật). Gồm các test H1–H3 và test K1–K5 chạy trên khung M1.
+- `e2e_test.sh` trên backend đang chạy: **120/120**. Có 9 check pipeline của H1:
+  - đổi thứ tự hợp lệ → 200 và thứ tự được giữ;
+  - `filter_relevance` trước `retrieve` → 400, lỗi nêu rõ luật;
+  - `call_llm` không ở cuối → 400;
+  - `top_k=99` → 400.
+- Frontend: `tsc --noEmit`, `eslint` sạch. Không thử lại giao diện kéo thả trên trình duyệt; dựa vào lượt Playwright 14/14 của Hùng.
+- **Hiệu chỉnh ngưỡng (H2): tính lại độc lập** từ `relevance-calibration-real-20261209-173529/distances.csv`, theo đúng luật đăng ký trước (p95 khoảng cách top-1 "đúng tài liệu" gộp 3 bộ, làm tròn lên 0,01). Ra **0,67 / 0,60 / 0,63 / 0,65**, khớp `calibration.json` và `experiment-results.md` mục 20.
+  - fixed-1000: giữ 95,1% câu đúng tài liệu, loại 99,6% câu lạc chủ đề (2.142 câu).
+  - Không gọi API nào.
+- Chạy thật qua backend (log-khoa, mục K5): khung M1 chạy đúng với module của Khoa.
+  - `rewrite_query` dùng lịch sử, `recall_memory`, nguồn `RetrievalSource` tệp đính kèm, `build_context` có bộ nhớ.
+  - SSE `sources` = `{sources, grounded}` đúng hợp đồng 2.7.
+
+### Đối chiếu từng việc
+| Việc | Kết luận |
+|---|---|
+| H1 `PipelineStep.params`, danh mục 7 module, kiểm tham số | Đạt. `normalizeStepParams` từ chối tham số lạ (nêu danh sách cho phép), sai kiểu, ngoài khoảng; `null` = không đặt |
+| H1 luật thứ tự (mục 2.3) | Đạt. Đủ 6 luật, chỉ tính bước đang bật; `call_llm` phải cuối kể cả khi tắt; trùng module → 400; `analyze_query` lưu thành `rewrite_query` |
+| H1 cấu hình cũ, bước thiếu | Đạt, có thay đổi so với tasks (xem nhận xét 1) |
+| H1 `detect_language` | Đạt. Heuristic chữ có dấu → vi; không dấu cần ≥ 2 từ English thông dụng mới là en, còn lại không đoán (tránh nhầm tiếng Việt không dấu). Câu "Trả lời bằng tiếng X" nối vào system prompt; là chuỗi cố định, không phải dữ liệu người dùng |
+| H1 `RagRetrievalTestService` | Đạt. `retrieveOnly` chạy pipeline tới trước `call_llm` |
+| H1 frontend | Chưa tự thử trên trình duyệt (xem trên) |
+| H2 `filter_relevance` | Đạt. Chỉ áp khoảng cách cosine; graph giữ đoạn khớp thực thể; hybrid dùng cosine phía vector. `relevanceFiltered` chỉ bật khi có ứng viên bị loại hoặc graph rỗng, nên vector rỗng do lỗi truy hồi không bị nói thành "tài liệu không có" |
+| H2 `NO_RELEVANT_CONTEXT`, `NO_DOC_PHRASE`, tối đa 2 đoạn "độ liên quan THẤP" có datamark | Đạt (`ReferenceContextHardenedTest`) |
+| H2 V8 `messages.grounded`, SSE `grounded`, `hasReadyKnowledgeBase` | Đạt. K3 đã thêm `conversation_id IS NULL` theo lưu ý |
+| H2 hiệu chỉnh ngưỡng | Đạt, tái lập được (xem trên); đăng ký trước, ghi trước khi chạy |
+| H3 `context_chars` | Đạt. `withinBudget` đúng quy tắc 76b: luôn lấy đoạn đầu, dừng khi đoạn kế vượt ngân sách, tối đa 20; áp sau khi gộp (sau RRF với hybrid) |
+
+### Nhận xét
+1. **Bước thiếu mặc định đã đổi so với tasks mục 2.3** ("chèn vào vị trí chuẩn, mặc định tắt").
+   - Nay `filter_relevance` thiếu sẽ được chèn **bật** (nếu `retrieve` bật), với ngưỡng 0,67. Mọi agent đã lưu cấu hình trước 09/12 đổi hành vi mà không cần creator lưu lại, kể cả agent graph (graph rỗng → "tài liệu không có thông tin") và agent cắt `structure-*` (ngưỡng hiệu chỉnh 0,60–0,65, dùng 0,67 thì lỏng hơn nên ít từ chối oan hơn, chấp nhận được).
+   - Đây là quyết định có chủ ý (log 09/12), tôi đồng ý. Nhưng nên ghi vào `roadmap.md` hoặc báo cáo như một thay đổi hành vi mặc định, và sửa câu trong tasks mục 2.3.
+2. **Thứ tự "gộp → lọc ngưỡng → cắt ngân sách" (mục 2.4) thực tế là "gộp → cắt (`top_k`/`context_chars`, trong `retrieve`) → lọc (`filter_relevance`)".**
+   - Với vector, kết quả giống hệt: hai phép đều giữ một tiền tố của danh sách đã xếp theo khoảng cách.
+   - Với hybrid (xếp theo RRF), một đoạn xa vẫn có thể chiếm ngân sách rồi bị lọc, để trống chỗ mà đoạn gần hơn phía sau không được lấy.
+   - Ảnh hưởng nhỏ, không cần sửa trước TASK-83. Chỉ cần mô tả đúng thứ tự trong báo cáo.
+3. **Test so với tasks:**
+   - `ChatServiceTest` chỉ có tình huống `grounded=false`; hai tình huống `true` và `null` nằm ở `RagPipelineTest`, đủ.
+   - `RagPromptInjectionTest` không thêm test cho đường "không có đoạn liên quan". Việc datamark các đoạn liên quan thấp đã có trong `ReferenceContextHardenedTest`, nên chấp nhận được; có thể thêm 1 case khi rảnh.
+4. **Tương tác với việc của Khoa, cần chốt cùng nhau** (chi tiết ở log-khoa, mục K5 "Phát hiện cần bàn"):
+   - Chế độ "không có đoạn liên quan" và bộ nhớ người dùng: câu trả lời lấy từ `<user_memory>` vẫn bị mở đầu bằng `NO_DOC_PHRASE` và gắn "Ngoài tài liệu:". Đề xuất thêm 1 câu vào `NO_RELEVANT_CONTEXT` khi có khối bộ nhớ, đụng prompt của Hùng.
+   - Hội thoại chỉ có tệp người mua cũng bật chế độ này. Đây là lỗi K3 của Khoa (thêm `|| hasExtraContent(state)`), trái lưu ý của Hùng. Khoa đề xuất bỏ.
+5. Ghi chú vận hành, không phải lỗi H1–H3: MLQA giữ 93,3% < 95% ở 0,67. Phần "từ chối oan tiếng Việt" Hùng đã nêu nên được đưa vào phần hạn chế của báo cáo, vì demo là tiếng Việt.
+
+**Kết luận:** H1, H2, H3 **đạt**. Không có lỗi chặn merge. Nhận xét 1 và 2 cần ghi lại cho đúng tài liệu. Nhận xét 4 cần cả hai chốt trước H4, vì nó ảnh hưởng câu trả lời khi đánh giá TASK-83 có bật bộ nhớ.

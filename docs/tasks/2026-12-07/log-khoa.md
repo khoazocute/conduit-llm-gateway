@@ -317,8 +317,15 @@ Chi phí: 9 lượt gpt-4o-mini (2 rút bộ nhớ, 3 viết lại câu hỏi, 3
 ### Phát hiện cần bàn với Hùng
 1. **Câu trả lời dùng bộ nhớ bị đóng khung là "ngoài tài liệu".**
    - Ở lượt 2, mô hình trả lời: "Tài liệu của agent không có thông tin về câu hỏi này. Ngoài tài liệu: Bạn là một nhà phân tích dữ liệu và hiện đang sống tại Đà Nẵng."
-   - Thông tin đúng, nhưng câu dẫn khó chịu vì chỉ dẫn (b) "ưu tiên tài liệu" coi mọi thứ không có trong `<reference_context>` là ngoài tài liệu. Bộ nhớ người dùng không phải tài liệu, nhưng cũng không phải kiến thức chung.
-   - Đề xuất: thêm 1 câu vào chỉ dẫn (b) của Hùng, kiểu "thông tin trong `<user_memory>` là điều người dùng đã nói, dùng trực tiếp, không cần ghi 'ngoài tài liệu'". Đây là phần prompt của Hùng nên chưa sửa.
+   - Thông tin đúng nhưng câu dẫn **sai sự thật**: agent test không có tài liệu riêng, chỉ có tệp người mua đính kèm.
+   - **Nguyên nhân gốc (lỗi của Khoa, K3):** trong `RagPipeline.buildDocumentContext`, điều kiện bật chế độ "không có đoạn liên quan" (`ReferenceContext.noRelevant`) có thêm `|| hasExtraContent(state)`.
+     - Vì vậy hội thoại chỉ có tệp người mua mà câu hỏi không liên quan tệp đó (tệp bị lọc ở ngưỡng 0,67) sẽ bật `NO_DOC_PHRASE` và `grounded=false`.
+     - Hùng đã dặn đúng điều này: tệp người mua không được làm agent "trông như có tài liệu".
+     - Hành vi này còn được khóa bằng test `RagPipelineTest.attachmentsOnlyAndNothingRelevantGivesNoDocInstructionNotSilence`.
+   - **Vấn đề thứ hai (K2 × H2), kể cả khi đã sửa lỗi trên:** agent CÓ tài liệu mà câu hỏi chỉ trả lời được bằng bộ nhớ người dùng, thì chế độ "không có đoạn liên quan" vẫn bắt mở đầu bằng `NO_DOC_PHRASE` và gắn nhãn "Ngoài tài liệu:" cho thông tin lấy từ `<user_memory>`.
+   - **Chưa sửa, chờ Khoa và Hùng chốt.** Đề xuất:
+     - (a) Bỏ `|| hasExtraContent(state)` trong điều kiện đó (sửa 1 dòng) và đảo test trên: chỉ tệp người mua thì giữ hành vi như agent không có tài liệu.
+     - (b) Khi có khối `<user_memory>`, thêm 1 câu vào `NO_RELEVANT_CONTEXT`, kiểu "thông tin trong `<user_memory>` là điều người dùng đã nói, dùng trực tiếp, không coi là ngoài tài liệu". Phần (b) đụng prompt của Hùng.
 2. **(Có từ trước, không do K1–K3)** Lượt 3 hết credit nhưng LLM **đã được gọi** (kiểm tra số dư chỉ chạy khi ghi nhận lượt thành công).
    - Chi phí thượng nguồn của lượt đó mất, và người dùng không thấy câu trả lời.
    - Đúng chính sách "chỉ tính credit khi có usage", nhưng nên chặn trước khi gọi LLM khi số dư ≤ 0 hoặc thấp hơn mức tối thiểu.
