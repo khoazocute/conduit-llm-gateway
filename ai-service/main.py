@@ -8,6 +8,7 @@ from fastapi import Body, FastAPI, File, Form, Header, HTTPException, UploadFile
 from chunking import AUTO_METHOD, DEFAULT_METHOD, Chunk, chunk, resolve_method
 from graph import EXTRACT_MAX_TOKENS_DEFAULT, GraphError, GraphStore, extract_graph
 from ingest import DocumentError, EmbeddingError, embed, extract_text
+from memory import MemoryLLMError, summarize
 from query_analysis import QueryAnalysisError, rewrite_query
 
 logger = logging.getLogger("ai-service")
@@ -182,15 +183,57 @@ def analyze_query(
     text = payload.get("text")
     if not isinstance(text, str) or not text.strip():
         raise HTTPException(status_code=422, detail="Field 'text' must be a non-empty string")
+    # K1: lịch sử không bắt buộc; có thì phải là danh sách {role, content}.
+    history = _messages_field(payload, "history", required=False)
     try:
         return rewrite_query(
             text,
+            history=history,
             base_url=_setting("LITELLM_BASE_URL", "http://127.0.0.1:4000/v1"),
             api_key=_setting("LITELLM_MASTER_KEY", "sk-1234"),
             model=_setting("ANALYZE_QUERY_MODEL", "gpt-4o-mini"),
         )
     except QueryAnalysisError as exc:
         logger.warning("Query analysis failed: %s", exc)
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+def _messages_field(payload: dict, name: str, *, required: bool) -> list[dict] | None:
+    """Trường danh sách tin nhắn [{role: str, content: str}]. Sai kiểu -> 422."""
+    value = payload.get(name)
+    if value is None and not required:
+        return None
+    if not isinstance(value, list) or (required and not value):
+        raise HTTPException(status_code=422, detail=f"Field '{name}' must be a non-empty list of messages")
+    for item in value:
+        if not isinstance(item, dict) or not isinstance(item.get("role"), str) \
+                or not isinstance(item.get("content"), str):
+            raise HTTPException(status_code=422, detail=f"Each item of '{name}' needs string 'role' and 'content'")
+    return value
+
+
+@app.post("/summarize")
+def summarize_conversation(
+    payload: dict = Body(...),
+    x_internal_token: str | None = Header(default=None),
+) -> dict:
+    """K1: tóm tắt cuốn chiếu phần hội thoại đã rời cửa sổ gần nhất. Body: {previous_summary?, messages: [...]}.
+    Chỉ backend gọi; token trả về để ghi log, không trừ credit."""
+    _require_internal_token(x_internal_token)
+    messages = _messages_field(payload, "messages", required=True)
+    previous = payload.get("previous_summary")
+    if previous is not None and not isinstance(previous, str):
+        raise HTTPException(status_code=422, detail="Field 'previous_summary' must be a string")
+    try:
+        return summarize(
+            previous,
+            messages,
+            base_url=_setting("LITELLM_BASE_URL", "http://127.0.0.1:4000/v1"),
+            api_key=_setting("LITELLM_MASTER_KEY", "sk-1234"),
+            model=_setting("MEMORY_MODEL", "gpt-4o-mini"),
+        )
+    except MemoryLLMError as exc:
+        logger.warning("Summarize failed: %s", exc)
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 

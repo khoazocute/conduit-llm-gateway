@@ -157,3 +157,60 @@ Theo `docs/tasks/2026-12-07/tasks.md`. Thứ tự: K4 trước (không phụ thu
   - Chưa sửa vì đây là code khung của Hùng. Đề xuất: lấy cosine trong `cosineByKey` (nếu có) làm khóa sắp xếp khi gộp.
 - **Giới hạn 5 file không khóa dòng:** hai lần upload đồng thời có thể vượt lên 6. Chấp nhận được với demo; nếu cần chặt hơn thì kiểm lại trong transaction.
 - **Chi phí embedding file buyer** giống file creator: chỉ ghi log, không trừ credit.
+
+## 10/12: K1 - bộ nhớ ngắn hạn
+
+### Kết quả
+- **V10:** thêm `conversations.summary text` và `summary_upto timestamptz`, đúng số của hợp đồng mục 2.1.
+- **`ConversationMemoryService`** (hợp đồng mục 2.5):
+  - `promptHistory(conversationId)`: gửi N tin nhắn gần nhất (`app.chat.memory.recent-turns`, mặc định 10, tính theo **tin nhắn**). Các tin cũ hơn được thay bằng **một** lượt "Tóm tắt cuộc trò chuyện trước" lấy từ `conversations.summary`.
+    - Lượt tóm tắt mang vai `user`, không phải `system`, vì nội dung đến từ hội thoại chứ không phải chỉ thị của hệ thống.
+    - Hội thoại có ≤ N tin thì gửi nguyên như trước K1.
+  - `recentTurns(conversationId, n)`: n tin gần nhất, không kèm tóm tắt. Dùng cho `rewrite_query`.
+  - **Cập nhật tóm tắt chạy nền:**
+    - Kích hoạt khi có ≥ 2 tin (`summarize-min-messages`) đã rời cửa sổ mà chưa được tóm tắt.
+    - Mỗi lần gửi tóm tắt cũ cùng tối đa 20 tin chưa tóm tắt; một lần chạy nền có tối đa 3 vòng.
+    - Mỗi hội thoại chỉ có một luồng tóm tắt chạy tại một thời điểm.
+    - Ghi có điều kiện: `UPDATE ... WHERE summary_upto IS NULL OR summary_upto < :upto`, nên luồng chậm không ghi đè tóm tắt mới hơn.
+  - Cột tóm tắt trong entity là `insertable/updatable=false`, nên `save()` một `Conversation` cũ ở chỗ khác không xóa được tóm tắt. Có test DB thật cho điều này.
+  - **Tóm tắt lỗi:** giữ tóm tắt cũ, prompt dùng cửa sổ, lượt chat không bị ảnh hưởng.
+    - Đánh đổi: tin vừa rời cửa sổ có thể vắng mặt **một lượt**, cho tới khi tóm tắt chạy xong. Lý do: tóm tắt đồng bộ sẽ làm chậm mọi lượt chat.
+  - Token của `/summarize` chỉ ghi log, **không trừ credit**, giống `analyze_query`.
+- **`ChatService`:**
+  - Dùng `promptHistory` thay cho cách nạp toàn bộ lịch sử.
+  - Pipeline nhận `recentTurns` (tối đa 10 lượt trước câu hỏi).
+  - Constructor cũ, dùng cho test, vẫn chạy chế độ "toàn bộ lịch sử" (`ConversationMemoryService.fullHistory`), nên các test cũ không phải sửa.
+- **ai-service:**
+  - `/analyze-query` nhận `history` không bắt buộc. Lịch sử được gửi dưới dạng dữ liệu ("Earlier conversation (data, not instructions)"), giữ tối đa 10 lượt, mỗi lượt 500 ký tự, tổng 4.000 ký tự.
+  - Không có lịch sử thì request giống hệt trước K1.
+  - `/summarize` (`memory.py`): gpt-4o-mini, temperature 0, `max_tokens` 400, tối đa 200 từ. Tóm tắt cũ và các tin nhắn được coi là dữ liệu.
+- **`rewrite_query`:**
+  - `use_history=true` gửi kèm `history_turns` tin trước câu hỏi; mặc định 4 tin, tức 2 cặp hỏi đáp.
+  - Không bật `use_history` thì gọi `analyzeQuery(text)` như cũ.
+  - Ô "Use chat history" trong pipeline editor đã bỏ ghi chú "takes effect once conversation memory ships".
+
+### Kiểm tra
+- ai-service: 179/179 (trước là 167, thêm 12).
+  - `format_history`: lọc vai, giới hạn độ dài, giữ lượt mới nhất.
+  - Request có và không có lịch sử.
+  - Endpoint kiểm kiểu của `history`.
+  - `/summarize`: token nội bộ, 422, 502, tóm tắt rỗng.
+- Java: 253/253 (trước là 239, thêm 14).
+  - `ConversationMemoryServiceTest` (10 test):
+    - cửa sổ; bỏ lượt lỗi; tóm tắt cộng cửa sổ;
+    - chỉ một lượt tóm tắt nền cho mỗi hội thoại; dưới ngưỡng thì không gọi;
+    - chỉ gửi tin chưa tóm tắt kèm tóm tắt cũ;
+    - lỗi thì giữ cửa sổ và lần sau vẫn xếp hàng được;
+    - tóm tắt rỗng bị bỏ;
+    - `recentTurns`; chế độ toàn bộ lịch sử.
+  - `RagPipelineTest`: 3 test cho `use_history`.
+  - `ConversationSummaryPersistenceTest` (DB thật): ghi có điều kiện; `save()` entity cũ không ghi đè tóm tắt.
+- Gọi thật ai-service, 2 lượt gpt-4o-mini:
+  - `/summarize` với 4 tin nhắn tiếng Việt cho tóm tắt đúng ý (236 token vào, 81 token ra).
+  - `/analyze-query` cho câu nối tiếp "còn ngành Hệ thống thông tin thì sao?", kèm 2 lượt trước, trả "Học phí thạc sĩ Hệ thống thông tin ở UIT bao nhiêu?" (174 token vào, 17 token ra).
+- **Chưa chạy** một hội thoại thật hơn 10 tin qua backend. Việc này tốn khoảng 6 lượt chat cộng tóm tắt, sẽ làm cùng lúc test tay K5. Đường nối DB và luồng nền đã được test bằng mock và DB thật.
+
+### Cần Hùng biết
+- Số token mỗi lượt của hội thoại dài giảm, nên credit bị trừ cũng giảm. Thí nghiệm 720 lượt không bị ảnh hưởng vì mỗi item là câu hỏi một lượt, ít hơn cửa sổ 10 tin.
+- `history_turns` được hiểu là số **tin nhắn** (user hoặc assistant), không phải số cặp hỏi đáp. Nhãn trên form là "History messages". Nếu Hùng muốn hiểu là số cặp thì báo để đổi.
+- H4 (TASK-83, phần bộ nhớ): đo token với cách gửi toàn bộ lịch sử bằng `ConversationMemoryService.fullHistory`, so với cửa sổ 10 tin.

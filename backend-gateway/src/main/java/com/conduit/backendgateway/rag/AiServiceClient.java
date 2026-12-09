@@ -36,4 +36,15 @@ public interface AiServiceClient {
     default QueryRewrite analyzeQuery(String text) {
         throw new UnsupportedOperationException("analyzeQuery is not supported by this client");
     }
+
+    // K1: nhu tren, kem cac luot TRUOC cau hoi (rewrite_query use_history) de viet lai cau hoi noi tiep.
+    default QueryRewrite analyzeQuery(String text, java.util.List<com.conduit.backendgateway.adapter.ChatTurn> history) {
+        return analyzeQuery(text);
+    }
+
+    // K1: tom tat cuon chieu (1 luot gpt-4o-mini). previousSummary null = chua co tom tat.
+    default ConversationSummary summarize(
+            String previousSummary, java.util.List<com.conduit.backendgateway.adapter.ChatTurn> messages) {
+        throw new UnsupportedOperationException("summarize is not supported by this client");
+    }
 }

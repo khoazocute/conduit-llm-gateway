@@ -18,8 +18,13 @@ const MODULES: Record<
     help: "Rewrites the question into a search query (one extra gpt-4o-mini call, logged, not charged to the user).",
     ready: true,
     params: [
-      { key: "use_history", label: "Use chat history", kind: "boolean", note: "takes effect once conversation memory ships" },
-      { key: "history_turns", label: "History turns", kind: "int", min: 1, max: 10, note: "1-10" },
+      {
+        key: "use_history",
+        label: "Use chat history",
+        kind: "boolean",
+        note: "lets follow-up questions (\"and the other one?\") find the right passages",
+      },
+      { key: "history_turns", label: "History messages", kind: "int", min: 1, max: 10, note: "1-10, empty = 4" },
     ],
   },
   recall_memory: {

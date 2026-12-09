@@ -130,6 +130,46 @@ public class HttpAiServiceClient implements AiServiceClient {
     }
 
     @Override
+    public QueryRewrite analyzeQuery(String text, java.util.List<com.conduit.backendgateway.adapter.ChatTurn> history) {
+        if (history == null || history.isEmpty()) {
+            return analyzeQuery(text);
+        }
+        return restClient.post()
+                .uri("/analyze-query")
+                .header("X-Internal-Token", token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("text", text, "history", messages(history)))
+                .retrieve()
+                .body(QueryRewrite.class);
+    }
+
+    @Override
+    public ConversationSummary summarize(
+            String previousSummary, java.util.List<com.conduit.backendgateway.adapter.ChatTurn> messages) {
+        Map<String, Object> body = new java.util.HashMap<>();
+        body.put("messages", messages(messages));
+        if (previousSummary != null) {
+            body.put("previous_summary", previousSummary);
+        }
+        return restClient.post()
+                .uri("/summarize")
+                .header("X-Internal-Token", token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body)
+                .retrieve()
+                .body(ConversationSummary.class);
+    }
+
+    // [{role, content}] - luot content null (luot loi) bo qua.
+    private static java.util.List<Map<String, String>> messages(
+            java.util.List<com.conduit.backendgateway.adapter.ChatTurn> turns) {
+        return turns.stream()
+                .filter(t -> t.role() != null && t.content() != null)
+                .map(t -> Map.of("role", t.role(), "content", t.content()))
+                .toList();
+    }
+
+    @Override
     public QueryEmbedding embedQuery(String text) {
         return restClient.post()
                 .uri("/embed")

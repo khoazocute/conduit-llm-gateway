@@ -113,7 +113,7 @@ public class RagPipeline {
         this.graphRetrieval = graphRetrieval;
         this.aiServiceClient = aiServiceClient;
         register("detect_language", (s, p) -> detectLanguage(s));
-        register("rewrite_query", (s, p) -> rewriteQuery(s));
+        register("rewrite_query", this::rewriteQuery);
         register("retrieve", this::retrieve);
         register("filter_relevance", this::filterRelevance);
         register("build_context", (s, p) -> buildContext(s));
@@ -380,10 +380,23 @@ public class RagPipeline {
 
     // ---- module rewrite_query --------------------------------------------------------------------------------
 
-    private void rewriteQuery(PipelineState state) {
+    /** Mac dinh history_turns khi creator bat use_history ma khong dat so luot (K1). */
+    static final int DEFAULT_HISTORY_TURNS = 4;
+
+    private void rewriteQuery(PipelineState state, Map<String, Object> params) {
         String question = state.question();
+        // K1: use_history = gui kem history_turns luot TRUOC cau hoi de viet lai cau hoi noi tiep ("con cai kia?").
+        boolean useHistory = Boolean.TRUE.equals(params.get("use_history"));
+        Integer turnsParam = intParam(params, "history_turns");
+        int turns = turnsParam != null ? turnsParam : DEFAULT_HISTORY_TURNS;
+        List<ChatTurn> history = state.history();
+        List<ChatTurn> recent = !useHistory || history.isEmpty() || turns <= 0
+                ? List.of()
+                : history.subList(Math.max(0, history.size() - turns), history.size());
         try {
-            QueryRewrite rewrite = aiServiceClient.analyzeQuery(question);
+            QueryRewrite rewrite = recent.isEmpty()
+                    ? aiServiceClient.analyzeQuery(question)
+                    : aiServiceClient.analyzeQuery(question, recent);
             if (rewrite == null || rewrite.query() == null || rewrite.query().isBlank()) {
                 return;
             }

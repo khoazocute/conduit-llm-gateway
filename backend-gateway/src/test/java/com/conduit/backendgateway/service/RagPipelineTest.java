@@ -122,6 +122,56 @@ class RagPipelineTest {
         assertThat(result.referenceContext()).isNotNull();
     }
 
+    // ---- K1: rewrite_query dung lich su ---------------------------------------------------------------------
+
+    private static RagConfig rewriteWithHistory(Map<String, Object> rewriteParams) {
+        return new RagConfig(KbType.vector, new RagConfig.Chunking("fixed", Map.of()), 5, List.of(
+                new RagConfig.PipelineStep("rewrite_query", true, rewriteParams),
+                new RagConfig.PipelineStep("retrieve", true),
+                new RagConfig.PipelineStep("build_context", true),
+                new RagConfig.PipelineStep("call_llm", true)));
+    }
+
+    private static final List<com.conduit.backendgateway.adapter.ChatTurn> HISTORY = List.of(
+            new com.conduit.backendgateway.adapter.ChatTurn("user", "hoc phi CNTT bao nhieu"),
+            new com.conduit.backendgateway.adapter.ChatTurn("assistant", "30 trieu"),
+            new com.conduit.backendgateway.adapter.ChatTurn("user", "con KHMT"),
+            new com.conduit.backendgateway.adapter.ChatTurn("assistant", "32 trieu"));
+
+    @Test
+    void rewriteWithUseHistorySendsTheLastHistoryTurns() {
+        when(ai.analyzeQuery(eq("con nganh ATTT thi sao"), any()))
+                .thenReturn(new QueryRewrite("hoc phi nganh ATTT", "gpt-4o-mini", 80, 6));
+        when(vector.retrieve(AGENT, "hoc phi nganh ATTT", 5)).thenReturn(List.of());
+
+        pipeline.run(AGENT, rewriteWithHistory(Map.of("use_history", true, "history_turns", 2)),
+                "con nganh ATTT thi sao", HISTORY);
+
+        verify(ai).analyzeQuery("con nganh ATTT thi sao", HISTORY.subList(2, 4));
+        verify(ai, never()).analyzeQuery(anyString());
+        verify(vector).retrieve(AGENT, "hoc phi nganh ATTT", 5);
+    }
+
+    @Test
+    void rewriteWithoutUseHistoryOrWithoutHistoryKeepsTheOldCall() {
+        when(ai.analyzeQuery(anyString())).thenReturn(new QueryRewrite("q", "m", 1, 1));
+
+        pipeline.run(AGENT, rewriteWithHistory(Map.of("history_turns", 2)), "cau hoi", HISTORY);
+        pipeline.run(AGENT, rewriteWithHistory(Map.of("use_history", true)), "cau hoi", List.of());
+
+        verify(ai, org.mockito.Mockito.times(2)).analyzeQuery("cau hoi");
+        verify(ai, never()).analyzeQuery(anyString(), any());
+    }
+
+    @Test
+    void rewriteUseHistoryWithoutTurnsUsesTheDefault() {
+        when(ai.analyzeQuery(anyString(), any())).thenReturn(new QueryRewrite("q", "m", 1, 1));
+
+        pipeline.run(AGENT, rewriteWithHistory(Map.of("use_history", true)), "cau hoi", HISTORY);
+
+        verify(ai).analyzeQuery("cau hoi", HISTORY.subList(4 - RagPipeline.DEFAULT_HISTORY_TURNS, 4));
+    }
+
     @Test
     void analyzeQueryFailureFallsBackToTheOriginalQuestion() {
         when(ai.analyzeQuery(anyString())).thenThrow(new IllegalStateException("ai-service down"));

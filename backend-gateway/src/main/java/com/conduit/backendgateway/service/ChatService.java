@@ -36,6 +36,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
@@ -60,10 +61,14 @@ public class ChatService {
     private final ChatProxyProperties chatProxyProperties;
     private final AgentRepository agentRepository;
     private final RagPipeline ragPipeline;
+    private final ConversationMemoryService memoryService;
+    /** Toi da so luot truoc cau hoi dua cho pipeline (history_turns cua rewrite_query: 1-10). */
+    static final int PIPELINE_HISTORY_TURNS = 10;
     // Self-injection so @Transactional billing below goes through the Spring
     // AOP proxy (see CreditService for the same pattern/reasoning).
     private final ChatService self;
 
+    /** Cho test cu: bo nho "gui toan bo lich su" (cua so vo han), hanh vi y het truoc K1. */
     public ChatService(
             ConversationService conversationService,
             MessageRepository messageRepository,
@@ -75,6 +80,25 @@ public class ChatService {
             ChatProxyProperties chatProxyProperties,
             AgentRepository agentRepository,
             RagPipeline ragPipeline,
+            ChatService self) {
+        this(conversationService, messageRepository, proxyChatClient, creditService, modelPricingRepository,
+                usageLogRepository, routingDecisionRepository, chatProxyProperties, agentRepository, ragPipeline,
+                ConversationMemoryService.fullHistory(messageRepository), self);
+    }
+
+    @Autowired
+    public ChatService(
+            ConversationService conversationService,
+            MessageRepository messageRepository,
+            ProxyChatClient proxyChatClient,
+            CreditService creditService,
+            ModelPricingRepository modelPricingRepository,
+            UsageLogRepository usageLogRepository,
+            RoutingDecisionRepository routingDecisionRepository,
+            ChatProxyProperties chatProxyProperties,
+            AgentRepository agentRepository,
+            RagPipeline ragPipeline,
+            ConversationMemoryService memoryService,
             @Lazy ChatService self) {
         this.conversationService = conversationService;
         this.messageRepository = messageRepository;
@@ -86,6 +110,7 @@ public class ChatService {
         this.chatProxyProperties = chatProxyProperties;
         this.agentRepository = agentRepository;
         this.ragPipeline = ragPipeline;
+        this.memoryService = memoryService;
         this.self = self;
     }
 
@@ -110,10 +135,8 @@ public class ChatService {
         userMessage.setContent(content);
         messageRepository.saveAndFlush(userMessage);
 
-        List<ChatTurn> history = messageRepository.findByConversationIdOrderByCreatedAtAsc(conversationId).stream()
-                .filter(m -> m.getContent() != null)
-                .map(m -> new ChatTurn(m.getRole().name(), m.getContent()))
-                .toList();
+        // K1: [tom tat phan cu] + N tin nhan gan nhat (gom tin nhan vua luu) thay cho TOAN BO lich su.
+        List<ChatTurn> history = memoryService.promptHistory(conversationId);
         // TASK-66 (D8): instructions cua agent thanh luot "system" o DAU danh sach. Rong/NULL thi
         // request y het luc do thuc nghiem. Khong lam lech dinh tuyen Portkey: promptLength() chi
         // dem tin nhan user cuoi. instructions ton token moi luot va tinh vao credit nguoi dung.
@@ -122,10 +145,11 @@ public class ChatService {
         // TASK-57b/80 (RAG): doan tai lieu cua DUNG agent cua hoi thoai, thanh luot "ngu canh tham khao"
         // ngay truoc cau hoi, theo pipeline cau hinh cua agent (RagPipeline). Agent khong co tai lieu
         // hoac khong co rag_config -> khong them gi, request y het truoc day.
-        // history da gom luot hien tai (vua luu); pipeline chi can cac luot truoc do.
+        // Pipeline (rewrite_query use_history) chi can cac luot TRUOC cau hoi nay, khong co luot tom tat.
+        List<ChatTurn> recent = memoryService.recentTurns(conversationId, PIPELINE_HISTORY_TURNS + 1);
         RagPipeline.Result rag = ragPipeline.run(
                 conversation.getAgentId(), agent == null ? null : agent.getRagConfig(), content,
-                history.isEmpty() ? history : history.subList(0, history.size() - 1),
+                recent.isEmpty() ? recent : recent.subList(0, recent.size() - 1),
                 userId, conversationId);
         if (!rag.callLlm()) {
             // Pipeline tat buoc call_llm: khong goi nha cung cap -> khong co usage thuong nguon, khong
