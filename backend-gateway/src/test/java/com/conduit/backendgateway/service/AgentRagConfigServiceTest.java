@@ -89,7 +89,7 @@ class AgentRagConfigServiceTest {
                 .containsExactly("detect_language", "rewrite_query", "recall_memory", "retrieve",
                         "filter_relevance", "build_context", "call_llm"); // analyze_query -> rewrite_query
         assertThat(cfg.pipeline()).extracting(RagConfig.PipelineStep::enabled)
-                .containsExactly(false, true, false, true, false, true, true);
+                .containsExactly(false, true, false, true, true, true, true); // filter_relevance bat mac dinh (09/12)
         assertThat(res.indexMethod()).isEqualTo("hnsw");
         assertThat(agent.getRagConfig()).isEqualTo(cfg);
     }
@@ -234,7 +234,7 @@ class AgentRagConfigServiceTest {
                 new RagConfigRequest.PipelineStep("call_llm", false)));
         assertThat(AgentRagConfigService.normalize(retrievalOnly).pipeline())
                 .extracting(RagConfig.PipelineStep::enabled)
-                .containsExactly(false, false, false, true, false, false, false);
+                .containsExactly(false, false, false, true, true, false, false);
     }
 
     private static RagConfigRequest.PipelineStep step(String name, boolean on) {
@@ -338,5 +338,20 @@ class AgentRagConfigServiceTest {
         assertThatThrownBy(() -> AgentRagConfigService.normalizePipeline(List.of(
                 step("filter_relevance", true, Map.of("max_distance", 3.0)))))
                 .isInstanceOf(InvalidRagConfigException.class).hasMessageContaining("max_distance");
+    }
+
+    @Test
+    void filterRelevanceIsOnByDefaultRightAfterRetrieveButOffWhenRetrieveIsOff() {
+        List<RagConfig.PipelineStep> withRetrieve = AgentRagConfigService.normalizePipeline(List.of(
+                step("retrieve", true), step("build_context", true), step("call_llm", true)));
+        assertThat(withRetrieve).extracting(RagConfig.PipelineStep::step).containsSubsequence("retrieve", "filter_relevance");
+        assertThat(withRetrieve.stream().filter(p -> p.step().equals("filter_relevance")).findFirst().orElseThrow()
+                .enabled()).isTrue();
+
+        // Chi dung bo nho (retrieve tat): filter_relevance chen vao nhung tat, khong lam cau hinh hop le bi 400.
+        List<RagConfig.PipelineStep> memoryOnly = AgentRagConfigService.normalizePipeline(List.of(
+                step("recall_memory", true), step("retrieve", false), step("build_context", true), step("call_llm", true)));
+        assertThat(memoryOnly.stream().filter(p -> p.step().equals("filter_relevance")).findFirst().orElseThrow()
+                .enabled()).isFalse();
     }
 }

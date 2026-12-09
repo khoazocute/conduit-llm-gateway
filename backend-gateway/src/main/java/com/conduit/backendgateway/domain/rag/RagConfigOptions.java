@@ -39,14 +39,15 @@ public final class RagConfigOptions {
 
     /**
      * Bat/tat mac dinh khi creator khong gui buoc do. rewrite_query tat de khong ton them 1 luot LLM;
-     * detect_language/recall_memory/filter_relevance la module them, tat de hanh vi cu khong doi.
+     * detect_language/recall_memory tat. filter_relevance BAT (09/12): moi agent theo che do "uu tien tai lieu",
+     * nguong mac dinh app.rag.relevance.max-distance (hieu chinh, xem application.yml).
      */
     public static final Map<String, Boolean> PIPELINE_DEFAULTS = Map.of(
             "detect_language", false,
             "rewrite_query", false,
             "recall_memory", false,
             "retrieve", true,
-            "filter_relevance", false,
+            "filter_relevance", true,
             "build_context", true,
             "call_llm", true);
 

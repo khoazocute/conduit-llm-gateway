@@ -276,15 +276,29 @@ public class RagPipeline {
         String query = state.query();
         switch (type) {
             case graph:
-                return graphRetrieval.retrieve(agentId, query, limit);
+                return rememberGraph(state, graphRetrieval.retrieve(agentId, query, limit));
             case hybrid:
                 // Moi ben loi tra danh sach rong (hanh vi san co cua hai service) nen hybrid tu lui ve ben con lai.
-                List<RetrievedChunk> vector = vectorRetrieval.retrieve(agentId, query, HYBRID_DEPTH);
-                List<RetrievedChunk> graph = graphRetrieval.retrieve(agentId, query, HYBRID_DEPTH);
+                List<RetrievedChunk> vector = rememberCosine(state, vectorRetrieval.retrieve(agentId, query, HYBRID_DEPTH));
+                List<RetrievedChunk> graph = rememberGraph(state, graphRetrieval.retrieve(agentId, query, HYBRID_DEPTH));
                 return RrfFusion.fuse(vector, graph, limit);
             default:
-                return vectorRetrieval.retrieve(agentId, query, limit);
+                return rememberCosine(state, vectorRetrieval.retrieve(agentId, query, limit));
         }
+    }
+
+    private static List<RetrievedChunk> rememberCosine(PipelineState state, List<RetrievedChunk> chunks) {
+        if (chunks != null) {
+            chunks.forEach(c -> state.cosineByKey().putIfAbsent(PipelineState.key(c), c.getDistance()));
+        }
+        return chunks;
+    }
+
+    private static List<RetrievedChunk> rememberGraph(PipelineState state, List<RetrievedChunk> chunks) {
+        if (chunks != null) {
+            chunks.forEach(c -> state.graphKeys().add(PipelineState.key(c)));
+        }
+        return chunks;
     }
 
     /** Do sau moi danh sach khi gop hybrid: nhu thi nghiem TASK-82 (moi danh sach 20 doan dau). */
@@ -297,14 +311,23 @@ public class RagPipeline {
         if (max <= 0) {
             return; // khong co nguong (creator khong dat, he thong chua hieu chinh): khong loc
         }
+        // Nguong la khoang cach COSINE (hieu chinh o calibrate_relevance.py). Doan graph tim thay (khop thuc the) coi
+        // la lien quan; doan cua kho lai dung khoang cach cosine phia vector, khong dung diem RRF sau khi gop.
+        List<RetrievedChunk> before = state.chunks();
         List<RetrievedChunk> kept = new ArrayList<>();
         List<RetrievedChunk> dropped = new ArrayList<>();
-        for (RetrievedChunk c : state.chunks()) {
-            (c.getDistance() == null || c.getDistance() <= max ? kept : dropped).add(c);
+        for (RetrievedChunk c : before) {
+            String key = PipelineState.key(c);
+            Double cosine = state.cosineByKey().containsKey(key) ? state.cosineByKey().get(key) : c.getDistance();
+            boolean relevant = state.graphKeys().contains(key) || cosine == null || cosine <= max;
+            (relevant ? kept : dropped).add(c);
         }
         state.setChunks(kept);
         state.setFilteredOut(dropped);
-        state.setRelevanceFiltered(true);
+        // "Khong doan nao lien quan" chi khang dinh khi co ung vien bi loai, hoac kho graph tra rong (khong khop thuc
+        // the). Vector/lai tra rong khi agent co tai lieu = loi truy hoi, khong phai "tai lieu khong co thong tin".
+        KbType type = state.config() == null ? KbType.vector : state.config().kbType();
+        state.setRelevanceFiltered(!before.isEmpty() || type == KbType.graph);
     }
 
     // ---- module build_context --------------------------------------------------------------------------------
@@ -380,6 +403,11 @@ public class RagPipeline {
 
     private static Integer intParam(Map<String, Object> params, String key) {
         return params.get(key) instanceof Number n ? n.intValue() : null;
+    }
+
+    /** Chi cho test (H2). */
+    void setDefaultMaxDistance(double defaultMaxDistance) {
+        this.defaultMaxDistance = defaultMaxDistance;
     }
 
     /** Chi cho test (TASK-77b). */

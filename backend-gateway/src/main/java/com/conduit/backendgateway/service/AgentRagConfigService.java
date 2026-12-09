@@ -174,17 +174,20 @@ public class AgentRagConfigService {
             if (steps.stream().anyMatch(s -> s.step().equals(name))) {
                 continue;
             }
-            int at = steps.size();
-            for (int j = i + 1; j < canonical.size() && at == steps.size(); j++) {
-                String next = canonical.get(j);
-                for (int k = 0; k < steps.size(); k++) {
-                    if (steps.get(k).step().equals(next)) {
-                        at = k;
-                        break;
-                    }
+            // Ngay SAU module dung truoc no trong thu tu chuan (vd. filter_relevance ngay sau retrieve), du creator
+            // xep lai the nao; khong co module nao dung truoc thi dat dau danh sach.
+            int at = 0;
+            for (int k = 0; k < steps.size(); k++) {
+                if (canonical.indexOf(steps.get(k).step()) < i) {
+                    at = k + 1;
                 }
             }
-            steps.add(at, new RagConfig.PipelineStep(name, RagConfigOptions.PIPELINE_DEFAULTS.get(name), Map.of()));
+            boolean on = RagConfigOptions.PIPELINE_DEFAULTS.get(name);
+            if (name.equals("filter_relevance")) {
+                // Chi bat mac dinh khi co retrieve dang bat (luat "filter_relevance needs retrieve").
+                on = on && steps.stream().anyMatch(s -> s.step().equals("retrieve") && s.enabled());
+            }
+            steps.add(at, new RagConfig.PipelineStep(name, on, Map.of()));
         }
     }
 

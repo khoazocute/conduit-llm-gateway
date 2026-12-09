@@ -36,9 +36,10 @@ const MODULES: Record<
   },
   filter_relevance: {
     label: "Filter by relevance",
-    help: "Drops passages farther than a distance threshold. Empty = keep all.",
+    help:
+      "Keeps only passages close enough to the question. If none is, the agent says its documents do not cover the question, then may answer from general knowledge labelled \"Ngoài tài liệu\". Empty = platform default (0.67, calibrated so 95% of on-topic questions pass).",
     ready: true,
-    params: [{ key: "max_distance", label: "Max distance", kind: "number", min: 0.01, max: 2, note: "0.01-2 (smaller = stricter)" }],
+    params: [{ key: "max_distance", label: "Max distance", kind: "number", min: 0.01, max: 2, note: "empty = 0.67; smaller = stricter" }],
   },
   build_context: {
     label: "Build reference context",
@@ -64,7 +65,7 @@ interface ParamField {
 /** Fresh list in canonical order, defaults from the backend (RagConfigOptions.PIPELINE_DEFAULTS). */
 export const DEFAULT_PIPELINE: RagPipelineStep[] = PIPELINE_STEPS.map((step) => ({
   step,
-  enabled: step === "retrieve" || step === "build_context" || step === "call_llm",
+  enabled: step === "retrieve" || step === "filter_relevance" || step === "build_context" || step === "call_llm",
   params: {},
 }));
 

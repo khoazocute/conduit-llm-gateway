@@ -153,7 +153,8 @@ class Embedder:
                 with urllib.request.urlopen(req, timeout=180) as resp:
                     payload = json.loads(resp.read())
                 break
-            except (urllib.error.URLError, TimeoutError) as exc:
+            # ConnectionError gom http.client.RemoteDisconnected (LiteLLM dong ket noi giua chung, 09/12).
+            except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
                 if isinstance(exc, urllib.error.HTTPError) and 400 <= exc.code < 500 and exc.code != 429:
                     # Lỗi phía yêu cầu (vd. quá 300.000 token): thử lại cũng vậy -> dừng ngay.
                     sys.exit(f"Embedding request rejected (HTTP {exc.code}: {exc.read()[:300]!r}); stopping. "

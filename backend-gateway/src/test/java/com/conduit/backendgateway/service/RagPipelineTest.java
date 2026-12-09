@@ -478,4 +478,77 @@ class RagPipelineTest {
         assertThat(result.referenceContext()).isNull();
         assertThat(result.grounded()).isNull();
     }
+
+    private static RetrievedChunk chunkIn(String file, int index, double distance) {
+        return new RetrievedChunk() {
+            @Override
+            public String getChunkText() {
+                return file + "#" + index;
+            }
+
+            @Override
+            public String getSourceFile() {
+                return file;
+            }
+
+            @Override
+            public Integer getChunkIndex() {
+                return index;
+            }
+
+            @Override
+            public Double getDistance() {
+                return distance;
+            }
+        };
+    }
+
+    @Test
+    void anOldFourStepConfigGetsTheFilterWithTheCalibratedSystemThreshold() {
+        // Cau hinh luu truoc 09/12 (4 buoc, khong co filter_relevance): module duoc chen, bat, dung nguong he thong.
+        pipeline.setDefaultMaxDistance(0.67);
+        when(vector.retrieve(AGENT, "x", 5)).thenReturn(List.of(chunkAt("gan", 0, 0.40), chunkAt("xa", 1, 0.80)));
+
+        RagPipeline.Result result = pipeline.run(AGENT, config(KbType.vector, 5, false, true, true, true), "x");
+
+        assertThat(result.chunks()).extracting(RetrievedChunk::getChunkIndex).containsExactly(0);
+        assertThat(result.grounded()).isTrue();
+    }
+
+    @Test
+    void hybridAppliesTheCosineThresholdToTheVectorSideAndKeepsGraphHitsNotTheRrfScore() {
+        pipeline.setDefaultMaxDistance(0.67);
+        // a#0: vector gan (0.3). b#0: vector xa (0.9), khong co trong graph -> loai. c#0: chi graph tim thay -> giu.
+        when(vector.retrieve(AGENT, "x", 20)).thenReturn(List.of(chunkIn("a", 0, 0.3), chunkIn("b", 0, 0.9)));
+        when(graph.retrieve(AGENT, "x", 20)).thenReturn(List.of(chunkIn("c", 0, 0.33)));
+
+        RagPipeline.Result result = pipeline.run(AGENT, config(KbType.hybrid, 5, false, true, true, true), "x");
+
+        assertThat(result.chunks()).extracting(RetrievedChunk::getSourceFile).containsExactlyInAnyOrder("a", "c");
+    }
+
+    @Test
+    void graphWithNoEntityMatchMeansTheDocumentsLackTheAnswer() {
+        pipeline.setDefaultMaxDistance(0.67);
+        when(graph.retrieve(AGENT, "x", 5)).thenReturn(List.of());
+        when(vector.hasDocuments(AGENT)).thenReturn(true);
+
+        RagPipeline.Result result = pipeline.run(AGENT, config(KbType.graph, 5, false, true, true, true), "x");
+
+        assertThat(result.grounded()).isFalse();
+        assertThat(result.referenceContext()).contains(com.conduit.backendgateway.rag.ReferenceContext.NO_DOC_PHRASE);
+    }
+
+    @Test
+    void anEmptyVectorResultIsTreatedAsARetrievalFailureNotAsIrrelevantDocuments() {
+        // Vector luon tra top-k khi co tai lieu; rong = loi (vd. embedding loi) -> khong noi "tai lieu khong co".
+        pipeline.setDefaultMaxDistance(0.67);
+        when(vector.retrieve(AGENT, "x", 5)).thenReturn(List.of());
+        when(vector.hasDocuments(AGENT)).thenReturn(true);
+
+        RagPipeline.Result result = pipeline.run(AGENT, config(KbType.vector, 5, false, true, true, true), "x");
+
+        assertThat(result.grounded()).isNull();
+        assertThat(result.referenceContext()).isNull();
+    }
 }
