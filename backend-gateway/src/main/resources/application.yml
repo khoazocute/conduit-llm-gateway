@@ -59,6 +59,13 @@ app:
     # (60/80 xuong 22/80, p = 4e-10; log-hung.md 05/12) nen bat mac dinh. GIA: token vao tang ~63% moi luot co RAG.
     # Dat RAG_HARDENED_CONTEXT=false de ve khung goc (rẻ hon, nhung de bi lua hon).
     hardened-context: ${RAG_HARDENED_CONTEXT:true}
+    # H2 "uu tien tai lieu": nguong khoang cach COSINE cua module filter_relevance khi creator khong dat max_distance.
+    # Hieu chinh 09/12 (experiments/rag/calibrate_relevance.py, dang ky truoc o docs/tasks/2026-12-07/log-hung.md):
+    # p95 khoang cach top-1 cua cau dung tai lieu voi chunking fixed-1000 (mac dinh) = 0,67; giu 95,1% cau dung tai
+    # lieu, loai 99,8% cau lac chu de khac ngon ngu va 99,1% cung ngon ngu. Doi chunking mac dinh thi doi nguong:
+    # structure-300 0,60 / structure-500 0,63 / structure-1000 0,65. 0 = khong loc.
+    relevance:
+      max-distance: ${RAG_RELEVANCE_MAX_DISTANCE:0.67}
   jwt:
     secret: ${JWT_SECRET:dev-only-change-me-please-32-bytes-minimum-secret-key}
     access-token-expiration-minutes: ${JWT_ACCESS_TOKEN_EXPIRATION_MINUTES:20}

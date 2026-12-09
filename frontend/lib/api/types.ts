@@ -202,13 +202,25 @@ export type KbType = "vector" | "graph" | "hybrid";
 export const CHUNKING_METHODS = ["auto", "fixed", "recursive", "structure", "semantic"] as const;
 export type ChunkingMethod = (typeof CHUNKING_METHODS)[number];
 
-/** Linear pipeline steps (TASK-80), in execution order. */
-export const PIPELINE_STEPS = ["analyze_query", "retrieve", "build_context", "call_llm"] as const;
+/** Pipeline modules (D21), in canonical order; the creator can reorder them. Must match backend RagConfigOptions. */
+export const PIPELINE_STEPS = [
+  "detect_language",
+  "rewrite_query",
+  "recall_memory",
+  "retrieve",
+  "filter_relevance",
+  "build_context",
+  "call_llm",
+] as const;
 export type PipelineStepName = (typeof PIPELINE_STEPS)[number];
+
+/** Module params (backend RagConfigOptions.STEP_PARAMS). */
+export type PipelineParams = Record<string, number | boolean>;
 
 export interface RagPipelineStep {
   step: PipelineStepName;
   enabled: boolean;
+  params?: PipelineParams | null;
 }
 
 /** Params per method (backend RagConfigOptions.CHUNKING_PARAMS): semantic has no overlap. */

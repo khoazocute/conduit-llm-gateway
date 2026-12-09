@@ -21,6 +21,9 @@ public record RagConfigRequest(
     public record Chunking(@NotBlank String method, Map<String, Object> params) {
     }
 
-    public record PipelineStep(@NotBlank String step, @NotNull Boolean enabled) {
+    public record PipelineStep(@NotBlank String step, @NotNull Boolean enabled, Map<String, Object> params) {
+        public PipelineStep(String step, Boolean enabled) {
+            this(step, enabled, null);
+        }
     }
 }

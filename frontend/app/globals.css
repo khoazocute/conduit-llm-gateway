@@ -433,3 +433,13 @@ a.link:hover, .link:hover { text-decoration: underline; }
 .chat-md th, .chat-md td { border: 1px solid var(--border-hard); padding: 4px 8px; text-align: left; }
 .chat-md th { background: var(--bg-2); font-weight: 600; }
 .chat-md hr { border: 0; border-top: 1px solid var(--border-hard); margin: 10px 0; }
+
+/* Pipeline editor (D21 (c)): drag-and-drop module list + flow */
+.pipe-flow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 10px 12px; background: var(--bg-1); border: 1px solid var(--border-hard); border-radius: var(--r-md); }
+.pipe-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.pipe-item { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; background: var(--bg-2); border: 1px solid var(--border-hard); border-radius: var(--r-md); }
+.pipe-item[draggable="true"] { cursor: grab; }
+.pipe-item.is-dragging { opacity: 0.45; }
+.pipe-item.is-over { border-color: var(--accent); background: var(--accent-bg); }
+.pipe-pinned { border-style: dashed; }
+.pipe-handle { color: var(--text-faint); letter-spacing: -2px; user-select: none; }

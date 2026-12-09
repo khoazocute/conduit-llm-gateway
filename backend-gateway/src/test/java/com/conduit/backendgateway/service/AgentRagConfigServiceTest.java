@@ -73,7 +73,7 @@ class AgentRagConfigServiceTest {
     }
 
     @Test
-    void owner_canPutConfig_onPublishedAgent_andPipelineIsFilledInFixedOrder() {
+    void owner_canPutConfig_onPublishedAgent_andMissingModulesAreFilledInCanonicalOrder() {
         stubFind();
         stubSave();
 
@@ -86,9 +86,10 @@ class AgentRagConfigServiceTest {
         assertThat(cfg.chunking().method()).isEqualTo("recursive");
         assertThat(cfg.topK()).isEqualTo(5);
         assertThat(cfg.pipeline()).extracting(RagConfig.PipelineStep::step)
-                .containsExactly("analyze_query", "retrieve", "build_context", "call_llm");
+                .containsExactly("detect_language", "rewrite_query", "recall_memory", "retrieve",
+                        "filter_relevance", "build_context", "call_llm"); // analyze_query -> rewrite_query
         assertThat(cfg.pipeline()).extracting(RagConfig.PipelineStep::enabled)
-                .containsExactly(true, true, true, true);
+                .containsExactly(false, true, false, true, true, true, true); // filter_relevance bat mac dinh (09/12)
         assertThat(res.indexMethod()).isEqualTo("hnsw");
         assertThat(agent.getRagConfig()).isEqualTo(cfg);
     }
@@ -250,6 +251,125 @@ class AgentRagConfigServiceTest {
                 new RagConfigRequest.PipelineStep("build_context", false),
                 new RagConfigRequest.PipelineStep("call_llm", false)));
         assertThat(AgentRagConfigService.normalize(retrievalOnly).pipeline())
-                .extracting(RagConfig.PipelineStep::enabled).containsExactly(false, true, false, false);
+                .extracting(RagConfig.PipelineStep::enabled)
+                .containsExactly(false, false, false, true, true, false, false);
+    }
+
+    private static RagConfigRequest.PipelineStep step(String name, boolean on) {
+        return new RagConfigRequest.PipelineStep(name, on);
+    }
+
+    private static RagConfigRequest.PipelineStep step(String name, boolean on, Map<String, Object> params) {
+        return new RagConfigRequest.PipelineStep(name, on, params);
+    }
+
+    @Test
+    void creatorOrderIsKeptAndOldFourStepConfigStaysValid() {
+        // Cau hinh 4 buoc cu (analyze_query, retrieve, build_context, call_llm) van hop le.
+        List<RagConfig.PipelineStep> old = AgentRagConfigService.normalizePipeline(List.of(
+                step("analyze_query", false), step("retrieve", true), step("build_context", true),
+                step("call_llm", true)));
+        assertThat(old).extracting(RagConfig.PipelineStep::step).containsExactly(
+                "detect_language", "rewrite_query", "recall_memory", "retrieve", "filter_relevance",
+                "build_context", "call_llm");
+
+        // Doi cho: detect_language sau rewrite_query (ca hai truoc retrieve) la hop le va duoc giu nguyen.
+        List<RagConfig.PipelineStep> custom = AgentRagConfigService.normalizePipeline(List.of(
+                step("rewrite_query", true), step("detect_language", true), step("retrieve", true),
+                step("filter_relevance", true, Map.of("max_distance", 0.5)), step("build_context", true),
+                step("call_llm", true)));
+        assertThat(custom).extracting(RagConfig.PipelineStep::step).containsExactly(
+                "rewrite_query", "detect_language", "recall_memory", "retrieve", "filter_relevance",
+                "build_context", "call_llm");
+        assertThat(custom.get(4).params()).containsEntry("max_distance", 0.5);
+    }
+
+    @Test
+    void orderRulesAreEnforcedOnEnabledStepsOnly() {
+        // retrieve truoc rewrite_query
+        assertThatThrownBy(() -> AgentRagConfigService.normalizePipeline(List.of(
+                step("retrieve", true), step("rewrite_query", true), step("build_context", true),
+                step("call_llm", true))))
+                .isInstanceOf(InvalidRagConfigException.class).hasMessageContaining("rewrite_query must come before retrieve");
+        // ...nhung rewrite_query TAT thi dat dau cung duoc
+        AgentRagConfigService.normalizePipeline(List.of(
+                step("retrieve", true), step("rewrite_query", false), step("build_context", true),
+                step("call_llm", true)));
+        // filter_relevance truoc retrieve
+        assertThatThrownBy(() -> AgentRagConfigService.normalizePipeline(List.of(
+                step("filter_relevance", true), step("retrieve", true), step("build_context", true),
+                step("call_llm", true))))
+                .isInstanceOf(InvalidRagConfigException.class)
+                .hasMessageContaining("retrieve must come before filter_relevance");
+        // build_context truoc retrieve
+        assertThatThrownBy(() -> AgentRagConfigService.normalizePipeline(List.of(
+                step("build_context", true), step("retrieve", true), step("call_llm", true))))
+                .isInstanceOf(InvalidRagConfigException.class)
+                .hasMessageContaining("retrieve must come before build_context");
+        // call_llm khong o cuoi
+        assertThatThrownBy(() -> AgentRagConfigService.normalizePipeline(List.of(
+                step("call_llm", true), step("retrieve", true))))
+                .isInstanceOf(InvalidRagConfigException.class).hasMessageContaining("call_llm must be the last");
+        // filter_relevance can retrieve
+        assertThatThrownBy(() -> AgentRagConfigService.normalizePipeline(List.of(
+                step("retrieve", false), step("filter_relevance", true), step("build_context", false),
+                step("call_llm", true))))
+                .isInstanceOf(InvalidRagConfigException.class).hasMessageContaining("filter_relevance needs retrieve");
+        // build_context can retrieve hoac recall_memory
+        AgentRagConfigService.normalizePipeline(List.of(
+                step("recall_memory", true), step("retrieve", false), step("build_context", true),
+                step("call_llm", true)));
+        // module trung
+        assertThatThrownBy(() -> AgentRagConfigService.normalizePipeline(List.of(
+                step("retrieve", true), step("analyze_query", false), step("rewrite_query", true),
+                step("call_llm", true))))
+                .isInstanceOf(InvalidRagConfigException.class).hasMessageContaining("duplicated");
+        // ten la
+        assertThatThrownBy(() -> AgentRagConfigService.normalizePipeline(List.of(step("rerank", true))))
+                .isInstanceOf(InvalidRagConfigException.class).hasMessageContaining("must be one of");
+    }
+
+    @Test
+    void stepParamsAreValidatedPerModule() {
+        List<RagConfig.PipelineStep> ok = AgentRagConfigService.normalizePipeline(List.of(
+                step("rewrite_query", true, Map.of("use_history", true, "history_turns", 4)),
+                step("retrieve", true, Map.of("top_k", 8, "context_chars", 5000)),
+                step("call_llm", true)));
+        assertThat(ok.get(1).params()).containsEntry("history_turns", 4);
+        assertThat(ok.get(3).params()).containsEntry("context_chars", 5000);
+
+        assertThatThrownBy(() -> AgentRagConfigService.normalizePipeline(List.of(
+                step("rewrite_query", true, Map.of("history_turns", 11)))))
+                .isInstanceOf(InvalidRagConfigException.class).hasMessageContaining("history_turns");
+        assertThatThrownBy(() -> AgentRagConfigService.normalizePipeline(List.of(
+                step("retrieve", true, Map.of("top_k", 0)))))
+                .isInstanceOf(InvalidRagConfigException.class).hasMessageContaining("top_k");
+        assertThatThrownBy(() -> AgentRagConfigService.normalizePipeline(List.of(
+                step("retrieve", true, Map.of("context_chars", "5000")))))
+                .isInstanceOf(InvalidRagConfigException.class).hasMessageContaining("context_chars");
+        assertThatThrownBy(() -> AgentRagConfigService.normalizePipeline(List.of(
+                step("rewrite_query", true, Map.of("use_history", "yes")))))
+                .isInstanceOf(InvalidRagConfigException.class).hasMessageContaining("use_history");
+        assertThatThrownBy(() -> AgentRagConfigService.normalizePipeline(List.of(
+                step("build_context", true, Map.of("x", 1)))))
+                .isInstanceOf(InvalidRagConfigException.class).hasMessageContaining("does not accept param");
+        assertThatThrownBy(() -> AgentRagConfigService.normalizePipeline(List.of(
+                step("filter_relevance", true, Map.of("max_distance", 3.0)))))
+                .isInstanceOf(InvalidRagConfigException.class).hasMessageContaining("max_distance");
+    }
+
+    @Test
+    void filterRelevanceIsOnByDefaultRightAfterRetrieveButOffWhenRetrieveIsOff() {
+        List<RagConfig.PipelineStep> withRetrieve = AgentRagConfigService.normalizePipeline(List.of(
+                step("retrieve", true), step("build_context", true), step("call_llm", true)));
+        assertThat(withRetrieve).extracting(RagConfig.PipelineStep::step).containsSubsequence("retrieve", "filter_relevance");
+        assertThat(withRetrieve.stream().filter(p -> p.step().equals("filter_relevance")).findFirst().orElseThrow()
+                .enabled()).isTrue();
+
+        // Chi dung bo nho (retrieve tat): filter_relevance chen vao nhung tat, khong lam cau hinh hop le bi 400.
+        List<RagConfig.PipelineStep> memoryOnly = AgentRagConfigService.normalizePipeline(List.of(
+                step("recall_memory", true), step("retrieve", false), step("build_context", true), step("call_llm", true)));
+        assertThat(memoryOnly.stream().filter(p -> p.step().equals("filter_relevance")).findFirst().orElseThrow()
+                .enabled()).isFalse();
     }
 }

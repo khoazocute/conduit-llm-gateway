@@ -861,3 +861,77 @@ Chỉ số phụ (tổng): Recall-all@10 vector 0,965, graph v1 0,120, graph v2 
 ### Cập nhật sau khi sửa lỗi trích thực thể (05/12/2026, tối)
 
 Nguyên nhân 26/798 bài không vào được đồ thị đã tìm ra: **23/26 bị cắt cụt ở `max_tokens=700`** (`finish_reason=length`), 3/26 tự qua khi gọi lại. Sau khi sửa (`max_tokens` 1.500, thử lại một lần khi bị cắt), nạp lại đúng 26 bài: **26/26 thành công, 0 đoạn lỗi** (8.021 token vào, 20.451 token ra, 0,0135 USD). **Các số ở bảng trên giữ nguyên** vì đo bằng bản cũ; phân tích độ nhạy (bỏ 8 câu bị ảnh hưởng) cho thấy chênh lệch nhỏ (graph bản 2 0,29 -> 0,30), kết luận không đổi. Chưa nạp lại cả 798 bài để đo lại với bản đã sửa.
+
+## 19. Chọn cỡ đoạn và cách cắt dưới cùng ngân sách ngữ cảnh (TASK-76b, 06/12/2026)
+
+**Câu hỏi:** cách cắt (fixed, recursive, structure) và cỡ đoạn (300, 500, 1000 ký tự) có làm truy hồi tốt hơn khi lượng ngữ cảnh đưa cho model là như nhau không? TASK-76 (so bốn cách cắt ở top_k cố định) không phân biệt được, vì đoạn ngắn thì top_k=5 lấy ít chữ hơn; 76b sửa chỗ đó.
+
+**Thiết kế (đăng ký trước, `docs/tasks/2026-11-16/log-khoa.md`):**
+- 3 bộ: Qasper (400 câu, tiếng Anh), ConditionalQA (271 câu, tiếng Anh), MLQA tiếng Việt (400 câu). 9 cấu hình mỗi bộ. Embedding `text-embedding-3-small`, chạy thật.
+- Luật lấy đoạn: luôn lấy đoạn đầu, dừng khi đoạn kế vượt ngân sách, tối đa 20 đoạn.
+- **Chỉ số chính: Recall@2000c** = tỉ lệ câu hỏi mà đoạn bằng chứng nằm trong phần ngữ cảnh khoảng 2.000 ký tự (đơn vị: tỉ lệ 0-1, càng cao càng tốt; nhóm tự định nghĩa theo cách đo Recall@k của BEIR nhưng cắt theo ký tự thay vì theo số đoạn). Phụ: Recall@1000c, Recall@5000c, Recall@5, MRR@10.
+- Luật quyết định khóa trước: một cấu hình qualified khi Recall@2000c **hơn fixed-1000** với khoảng tin cậy 95% (paired bootstrap, 10.000 lần, seed 42) không chứa 0 ở ít nhất 2/3 bộ và không kém có ý nghĩa ở bộ còn lại. Nhiều cấu hình qualified thì chọn chi phí embedding thấp nhất.
+- Chi phí chạy thật: 9,6M token embedding, 0,192 USD.
+
+**Kết quả: chênh lệch Recall@2000c so với fixed-1000** (in đậm = khoảng tin cậy không chứa 0)
+
+| Bộ | recursive-1000 | structure-1000 | structure-500 | structure-300 | fixed-500 | fixed-300 |
+|---|---|---|---|---|---|---|
+| Qasper (fixed-1000 = 0,211) | +0,020 | **+0,049** | +0,039 | -0,018 | -0,001 | **-0,048** (kém) |
+| ConditionalQA (0,613) | +0,004 | **+0,085** | **+0,097** | **+0,097** | **+0,065** | +0,028 |
+| MLQA (0,555) | **+0,110** | **+0,110** | **+0,203** | **+0,255** | **+0,125** | **+0,170** |
+
+Recursive-500 và recursive-300 chỉ hơn ở MLQA (+0,203 và +0,255). Số đầy đủ: `experiments/rag/results/chunking-size-real-20261206-142239/{summary.csv,decision.json}`.
+
+**Quyết định theo luật:** qualified gồm `structure-1000`, `structure-500`, `structure-300`, `fixed-500`. Tie-break chi phí chọn `structure-300`, nhưng khác biệt chi phí chỉ 0,28% (2.186.258 so với 2.192.134 token) nên **chưa đổi mặc định sản phẩm**; mặc định do đánh giá đầu-cuối (TASK-83, mục 21 khi có kết quả) quyết.
+
+**Đọc kết quả (điều được và không được kết luận):**
+- Dưới cùng ngân sách ngữ cảnh, `structure` hơn `fixed` ở hầu hết cặp (bộ, cỡ). Trừ ngoại lệ Qasper ở cỡ 300, nơi không hơn.
+- Cỡ đoạn nhỏ có lợi ở tài liệu ngắn (MLQA: 300 hơn 1000 tới +0,255) và trung tính hoặc có hại ở bài báo dài (Qasper: fixed-300 kém hơn fixed-1000 có ý nghĩa). **Không có cấu hình nào thắng ở mọi bộ.**
+- Ba cỡ của `structure` gần như ngang nhau ở Qasper và ConditionalQA; chỉ MLQA phân biệt được.
+- **Không được viết "cách cắt X là tốt nhất".** Chỉ được viết: nhóm structure-1000/500/300 và fixed-500 vượt fixed-1000 theo luật khóa trước, và chênh lệch giữa chúng không đủ để chọn trên recall.
+- structure-500 là lựa chọn an toàn nếu TASK-83 cũng ngang nhau: hơn có ý nghĩa ở ConditionalQA và MLQA, không kém ở Qasper (+0,039, khoảng tin cậy chứa 0).
+
+**Hạn chế phải ghi vào báo cáo:**
+- **Ở MLQA, `structure` và `recursive` cho đoạn y hệt** (cùng số đoạn, cùng độ dài): văn bản MLQA không có tiêu đề nên `structure` rơi về cắt đệ quy. Hai cột này ở MLQA không phải hai quan sát độc lập.
+- Recall đo "bằng chứng có nằm trong ngữ cảnh", chưa đo chất lượng câu trả lời; recall@5 (cố định 5 đoạn) của cỡ 300 thấp vì 5 đoạn 300 ký tự chỉ là 1.500 ký tự, đó là lý do dùng ngân sách ký tự.
+- Sản phẩm hiện lấy top_k đoạn chứ chưa cắt theo ngân sách ký tự (việc H3 tuần 07/12); số ở đây chỉ áp dụng cho sản phẩm sau khi có H3.
+- Hai bộ tiếng Anh, một bộ tiếng Việt; một mô hình embedding; một lần chạy.
+
+## 20. Hiệu chỉnh ngưỡng liên quan cho chế độ "ưu tiên tài liệu" (H2, 09/12/2026)
+
+**Mục đích:** chọn `max_distance` mặc định cho module `filter_relevance`. Đoạn có khoảng cách cosine tới câu hỏi lớn hơn ngưỡng bị bỏ. Nếu không còn đoạn nào, agent nói tài liệu không có thông tin rồi mới được trả lời bằng kiến thức chung, ghi rõ "Ngoài tài liệu:".
+
+**Thiết kế (đăng ký trước khi chạy, `docs/tasks/2026-12-07/log-hung.md` mục 09/12):**
+- Dữ liệu TASK-76b (Qasper 400, ConditionalQA 271, MLQA tiếng Việt 400 câu), sinh lại và kiểm tập `qid` trùng bản chạy mục 19. Không chồng với tập TASK-83.
+- **Khoảng cách:** cosine distance (1 - cos), đúng toán tử `<=>` của pgvector; embedding `text-embedding-3-small`.
+- **Câu đúng tài liệu:** câu hỏi tìm trên pool 10 tài liệu của chính nó; đo khoảng cách top-1.
+- **Câu lạc chủ đề:** câu hỏi bộ X tìm trên pool của câu cùng thứ tự ở bộ Y. Tách hai mức: khác ngôn ngữ (Qasper/ConditionalQA ↔ MLQA) và cùng ngôn ngữ (Qasper ↔ ConditionalQA).
+- **Luật (khóa trước):** mỗi cấu hình chunking của TASK-83 một ngưỡng = phân vị 95 khoảng cách top-1 của câu đúng tài liệu, gộp 3 bộ, làm tròn lên 0,01. Tỷ lệ loại câu lạc chủ đề chỉ báo cáo, không dùng để chỉnh ngưỡng.
+- **Chi phí:** 8.114.246 token embedding ≈ 0,162 USD (đếm trước bằng `--embed count`, trần Hùng duyệt 0,30 USD). Không gọi model sinh văn bản.
+
+**Kết quả** (`experiments/rag/results/relevance-calibration-real-20261209-173529/calibration.json`):
+
+| Cấu hình | Ngưỡng `max_distance` | Giữ câu đúng tài liệu (gộp) | Qasper | ConditionalQA | MLQA (vi) | Loại câu lạc chủ đề, khác ngôn ngữ | Loại câu lạc chủ đề, cùng ngôn ngữ |
+|---|---|---|---|---|---|---|---|
+| fixed-1000 (mặc định hiện tại) | **0,67** | 95,1% | 96,8% | 95,6% | 93,3% | 99,8% | 99,1% |
+| structure-300 | 0,60 | 95,3% | 99,3% | 94,8% | 91,8% | 99,9% | 99,6% |
+| structure-500 | 0,63 | 96,1% | 99,5% | 95,2% | 93,3% | 99,8% | 99,6% |
+| structure-1000 | 0,65 | 95,2% | 98,5% | 95,6% | 91,8% | 99,9% | 99,7% |
+
+Đơn vị: tỷ lệ câu hỏi. "Giữ" càng cao càng tốt (ít từ chối oan), "loại" càng cao càng tốt (ít trả lời bằng đoạn không liên quan).
+
+**Áp dụng:**
+- `app.rag.relevance.max-distance` = 0,67 (ngưỡng của fixed-1000, cách cắt mặc định hiện tại); `filter_relevance` bật mặc định cho mọi agent.
+- Nếu TASK-83 đổi cách cắt mặc định thì đổi ngưỡng theo bảng trên.
+- TASK-83 (mục 21) dùng đúng ngưỡng của từng cấu hình.
+
+**Đọc kết quả:**
+- Khoảng cách của câu lạc chủ đề tách xa câu đúng tài liệu: phân vị 5 của câu lạc chủ đề (0,68-0,77) nằm trên ngưỡng ở mọi cấu hình, nên ngưỡng loại được ≥ 99% câu lạc chủ đề.
+- Đoạn càng ngắn thì khoảng cách càng nhỏ (ngưỡng 0,60 ở cỡ 300 so với 0,67 ở cỡ 1000), vì vậy **ngưỡng phải đi theo cấu hình chunking**, không dùng một số cho mọi cấu hình.
+
+**Hạn chế phải ghi vào báo cáo:**
+- **Tiếng Việt bị từ chối oan nhiều hơn:** MLQA chỉ giữ 91,8-93,3% câu đúng tài liệu so với 95% gộp, vì khoảng cách của câu tiếng Việt lớn hơn. Ngưỡng gộp thiên về tiếng Anh (2/3 dữ liệu).
+- **Câu đúng chủ đề nhưng không có đáp án** (Negative Rejection) không bắt được bằng ngưỡng khoảng cách, vì chúng vẫn gần tài liệu. Phần này dựa vào lời dặn "ưu tiên tài liệu" trong prompt; TASK-83 đo.
+- Câu lạc chủ đề ở đây là lạc hẳn sang bộ dữ liệu khác, dễ hơn câu lạc chủ đề thật trong cùng lĩnh vực; tỷ lệ loại 99% là cận trên.
+- Một mô hình embedding, một lần chạy; ngưỡng chỉ áp cho khoảng cách cosine phía vector (graph giữ đoạn khớp thực thể, hybrid dùng khoảng cách cosine của phía vector).

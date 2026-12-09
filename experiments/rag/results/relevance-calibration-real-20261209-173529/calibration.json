@@ -1,0 +1,344 @@
+{
+  "fixed-1000": {
+    "embed_mode": "real",
+    "datasets": [
+      "qasper",
+      "conditionalqa",
+      "mlqa"
+    ],
+    "config": "fixed-1000",
+    "keep_percent": 95.0,
+    "threshold_max_distance": 0.67,
+    "in_domain": {
+      "n": 1071,
+      "mean": 0.5041,
+      "p50": 0.509,
+      "p95": 0.669,
+      "kept_at_threshold": 0.9514,
+      "by_dataset": {
+        "qasper": {
+          "n": 400,
+          "mean": 0.5179,
+          "p95": 0.6553,
+          "kept_at_threshold": 0.9675
+        },
+        "conditionalqa": {
+          "n": 271,
+          "mean": 0.4572,
+          "p95": 0.6615,
+          "kept_at_threshold": 0.9557
+        },
+        "mlqa": {
+          "n": 400,
+          "mean": 0.5221,
+          "p95": 0.6771,
+          "kept_at_threshold": 0.9325
+        }
+      }
+    },
+    "off_topic": {
+      "different_language": {
+        "n": 1471,
+        "mean": 0.8526,
+        "p5": 0.7722,
+        "rejected_at_threshold": 0.998
+      },
+      "same_language": {
+        "n": 671,
+        "mean": 0.8305,
+        "p5": 0.7463,
+        "rejected_at_threshold": 0.9911
+      },
+      "by_pair": {
+        "qasper->conditionalqa": {
+          "n": 400,
+          "mean": 0.8428,
+          "rejected_at_threshold": 1.0
+        },
+        "qasper->mlqa": {
+          "n": 400,
+          "mean": 0.8415,
+          "rejected_at_threshold": 1.0
+        },
+        "conditionalqa->qasper": {
+          "n": 271,
+          "mean": 0.8122,
+          "rejected_at_threshold": 0.9779
+        },
+        "conditionalqa->mlqa": {
+          "n": 271,
+          "mean": 0.8511,
+          "rejected_at_threshold": 1.0
+        },
+        "mlqa->qasper": {
+          "n": 400,
+          "mean": 0.8478,
+          "rejected_at_threshold": 0.9925
+        },
+        "mlqa->conditionalqa": {
+          "n": 400,
+          "mean": 0.8695,
+          "rejected_at_threshold": 1.0
+        }
+      }
+    }
+  },
+  "structure-300": {
+    "embed_mode": "real",
+    "datasets": [
+      "qasper",
+      "conditionalqa",
+      "mlqa"
+    ],
+    "config": "structure-300",
+    "keep_percent": 95.0,
+    "threshold_max_distance": 0.6,
+    "in_domain": {
+      "n": 1071,
+      "mean": 0.4259,
+      "p50": 0.4229,
+      "p95": 0.5952,
+      "kept_at_threshold": 0.9533,
+      "by_dataset": {
+        "qasper": {
+          "n": 400,
+          "mean": 0.4129,
+          "p95": 0.5563,
+          "kept_at_threshold": 0.9925
+        },
+        "conditionalqa": {
+          "n": 271,
+          "mean": 0.4042,
+          "p95": 0.5982,
+          "kept_at_threshold": 0.9483
+        },
+        "mlqa": {
+          "n": 400,
+          "mean": 0.4536,
+          "p95": 0.6158,
+          "kept_at_threshold": 0.9175
+        }
+      }
+    },
+    "off_topic": {
+      "different_language": {
+        "n": 1471,
+        "mean": 0.8102,
+        "p5": 0.7254,
+        "rejected_at_threshold": 0.9986
+      },
+      "same_language": {
+        "n": 671,
+        "mean": 0.7752,
+        "p5": 0.678,
+        "rejected_at_threshold": 0.9955
+      },
+      "by_pair": {
+        "qasper->conditionalqa": {
+          "n": 400,
+          "mean": 0.789,
+          "rejected_at_threshold": 1.0
+        },
+        "qasper->mlqa": {
+          "n": 400,
+          "mean": 0.8086,
+          "rejected_at_threshold": 1.0
+        },
+        "conditionalqa->qasper": {
+          "n": 271,
+          "mean": 0.7549,
+          "rejected_at_threshold": 0.9889
+        },
+        "conditionalqa->mlqa": {
+          "n": 271,
+          "mean": 0.8091,
+          "rejected_at_threshold": 1.0
+        },
+        "mlqa->qasper": {
+          "n": 400,
+          "mean": 0.7968,
+          "rejected_at_threshold": 0.995
+        },
+        "mlqa->conditionalqa": {
+          "n": 400,
+          "mean": 0.826,
+          "rejected_at_threshold": 1.0
+        }
+      }
+    }
+  },
+  "structure-500": {
+    "embed_mode": "real",
+    "datasets": [
+      "qasper",
+      "conditionalqa",
+      "mlqa"
+    ],
+    "config": "structure-500",
+    "keep_percent": 95.0,
+    "threshold_max_distance": 0.63,
+    "in_domain": {
+      "n": 1071,
+      "mean": 0.4475,
+      "p50": 0.4455,
+      "p95": 0.6202,
+      "kept_at_threshold": 0.9608,
+      "by_dataset": {
+        "qasper": {
+          "n": 400,
+          "mean": 0.4383,
+          "p95": 0.576,
+          "kept_at_threshold": 0.995
+        },
+        "conditionalqa": {
+          "n": 271,
+          "mean": 0.4147,
+          "p95": 0.6141,
+          "kept_at_threshold": 0.952
+        },
+        "mlqa": {
+          "n": 400,
+          "mean": 0.4789,
+          "p95": 0.6343,
+          "kept_at_threshold": 0.9325
+        }
+      }
+    },
+    "off_topic": {
+      "different_language": {
+        "n": 1471,
+        "mean": 0.8254,
+        "p5": 0.7416,
+        "rejected_at_threshold": 0.998
+      },
+      "same_language": {
+        "n": 671,
+        "mean": 0.7985,
+        "p5": 0.6972,
+        "rejected_at_threshold": 0.9955
+      },
+      "by_pair": {
+        "qasper->conditionalqa": {
+          "n": 400,
+          "mean": 0.8142,
+          "rejected_at_threshold": 1.0
+        },
+        "qasper->mlqa": {
+          "n": 400,
+          "mean": 0.8196,
+          "rejected_at_threshold": 1.0
+        },
+        "conditionalqa->qasper": {
+          "n": 271,
+          "mean": 0.7754,
+          "rejected_at_threshold": 0.9889
+        },
+        "conditionalqa->mlqa": {
+          "n": 271,
+          "mean": 0.8252,
+          "rejected_at_threshold": 0.9963
+        },
+        "mlqa->qasper": {
+          "n": 400,
+          "mean": 0.8159,
+          "rejected_at_threshold": 0.995
+        },
+        "mlqa->conditionalqa": {
+          "n": 400,
+          "mean": 0.841,
+          "rejected_at_threshold": 1.0
+        }
+      }
+    }
+  },
+  "structure-1000": {
+    "embed_mode": "real",
+    "datasets": [
+      "qasper",
+      "conditionalqa",
+      "mlqa"
+    ],
+    "config": "structure-1000",
+    "keep_percent": 95.0,
+    "threshold_max_distance": 0.65,
+    "in_domain": {
+      "n": 1071,
+      "mean": 0.4755,
+      "p50": 0.4759,
+      "p95": 0.6483,
+      "kept_at_threshold": 0.9524,
+      "by_dataset": {
+        "qasper": {
+          "n": 400,
+          "mean": 0.4802,
+          "p95": 0.6143,
+          "kept_at_threshold": 0.985
+        },
+        "conditionalqa": {
+          "n": 271,
+          "mean": 0.4249,
+          "p95": 0.6351,
+          "kept_at_threshold": 0.9557
+        },
+        "mlqa": {
+          "n": 400,
+          "mean": 0.505,
+          "p95": 0.6659,
+          "kept_at_threshold": 0.9175
+        }
+      }
+    },
+    "off_topic": {
+      "different_language": {
+        "n": 1471,
+        "mean": 0.8426,
+        "p5": 0.7594,
+        "rejected_at_threshold": 0.9993
+      },
+      "same_language": {
+        "n": 671,
+        "mean": 0.8186,
+        "p5": 0.7358,
+        "rejected_at_threshold": 0.997
+      },
+      "by_pair": {
+        "qasper->conditionalqa": {
+          "n": 400,
+          "mean": 0.8296,
+          "rejected_at_threshold": 1.0
+        },
+        "qasper->mlqa": {
+          "n": 400,
+          "mean": 0.8354,
+          "rejected_at_threshold": 1.0
+        },
+        "conditionalqa->qasper": {
+          "n": 271,
+          "mean": 0.8023,
+          "rejected_at_threshold": 0.9926
+        },
+        "conditionalqa->mlqa": {
+          "n": 271,
+          "mean": 0.8453,
+          "rejected_at_threshold": 1.0
+        },
+        "mlqa->qasper": {
+          "n": 400,
+          "mean": 0.8364,
+          "rejected_at_threshold": 0.9975
+        },
+        "mlqa->conditionalqa": {
+          "n": 400,
+          "mean": 0.8543,
+          "rejected_at_threshold": 1.0
+        }
+      }
+    }
+  },
+  "_note": "Câu hỏi đúng tài liệu ở đây đều có bằng chứng trong pool; câu hỏi đúng chủ đề nhưng không trả lời được (Negative Rejection) KHÔNG nằm trong phép đo này và ngưỡng không bắt được chúng.",
+  "_cost": {
+    "api_requests": 27,
+    "api_tokens": 3321401,
+    "cost_usd": 0.06643
+  }
+}
