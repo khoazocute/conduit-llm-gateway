@@ -160,7 +160,8 @@ export function PipelineEditor({ steps, onChange }: PipelineEditorProps) {
           type="number"
           min={field.min}
           max={field.max}
-          step={field.kind === "number" ? 0.05 : 1}
+          // "any": with min 0.01 a 0.05 step made 0.5/0.67 invalid and the browser silently blocked Save
+          step={field.kind === "number" ? "any" : 1}
           value={typeof value === "number" ? value : ""}
           onChange={(e) => {
             const raw = e.target.value;

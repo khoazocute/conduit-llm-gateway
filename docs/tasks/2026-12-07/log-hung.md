@@ -28,7 +28,7 @@
 - **Chỉ khi `filter_relevance` chạy với một ngưỡng** mới kết luận "tài liệu không có thông tin". Nếu không có ngưỡng thì rỗng có thể là lỗi truy hồi, nên không khẳng định.
 
 ### Cần bàn / quyết
-1. **Ngưỡng `max_distance` chưa có số.** Kế hoạch ghi "0 đồng, dùng cache TASK-76", nhưng máy này chỉ có 1.523 embedding trong cache và không có `data/prepared-76b`. Hai cách:
+1. ~~**Ngưỡng `max_distance` chưa có số.**~~ **Đã xong 09/12** (xem mục 09/12 bên dưới): tự sinh lại dữ liệu, nhúng lại, ngưỡng 0,67 cho fixed-1000, `filter_relevance` bật mặc định. Ghi chú gốc: Kế hoạch ghi "0 đồng, dùng cache TASK-76", nhưng máy này chỉ có 1.523 embedding trong cache và không có `data/prepared-76b`. Hai cách:
    - Khoa chạy trên máy cậu (có `prepared-76b` và cache): `python calibrate_relevance.py --config fixed-1000` rồi `--config structure-500`. 0 đồng.
    - Hoặc tôi tải ConditionalQA và nhúng lại: ước tính dưới 0,05 USD, nhưng quá 10 lượt API nên cần Hùng duyệt (D1).
    Đến khi có số: `app.rag.relevance.max-distance` mặc định 0 = không lọc, và `filter_relevance` mặc định **tắt** trong `PIPELINE_DEFAULTS`. Khi có số, bật mặc định và ghi ngưỡng vào `application.yml`.
@@ -38,8 +38,8 @@
 
 ### Chưa làm
 - H4 (đánh giá cuối, TTFT): đợi H1-H3 và K1-K5 merge.
-- Thử tay giao diện kéo thả trên trình duyệt.
-- Chạy `e2e_workflow_test.sh` (gọi LLM thật ít nhất 1 lượt, cần Hùng xác nhận theo D1).
+- ~~Thử tay giao diện kéo thả trên trình duyệt.~~ Xong 09/12.
+- ~~Chạy `e2e_workflow_test.sh`.~~ Xong 09/12, 43/43.
 
 ## 09/12: Đăng ký trước - hiệu chỉnh ngưỡng liên quan (H2), ghi TRƯỚC khi chạy thật
 
@@ -63,3 +63,22 @@
 - **Chi phí (D1):** `--embed count` ra 78.607 đoạn/câu chưa có cache = 8.114.246 token `text-embedding-3-small` ≈ **0,162 USD**.
   - Trần Hùng duyệt trong plan 09/12: 0,30 USD.
   - Không gọi model sinh văn bản.
+
+## 09/12: Kết quả - ngưỡng liên quan, thử giao diện, workflow test
+
+| Việc | Kết quả | File | Khoa cần làm |
+|---|---|---|---|
+| H2 hiệu chỉnh ngưỡng (theo đăng ký trước ở trên) | fixed-1000 **0,67**, structure-300 0,60, structure-500 0,63, structure-1000 0,65 | `experiments/rag/results/relevance-calibration-real-20261209-173529/`, `docs/experiment-results.md` mục 20 | TASK-83 dùng ngưỡng theo từng cấu hình |
+| Áp ngưỡng | `app.rag.relevance.max-distance` = 0,67; `filter_relevance` bật mặc định (chỉ khi `retrieve` bật); chèn module thiếu ngay sau module đứng trước nó theo thứ tự chuẩn | `application.yml`, `RagConfigOptions`, `AgentRagConfigService`, `RagPipeline` | - |
+| Ngữ nghĩa ngưỡng | chỉ áp khoảng cách cosine; graph giữ đoạn khớp thực thể; hybrid dùng khoảng cách cosine phía vector (không dùng khoảng cách suy từ RRF); vector/hybrid ra rỗng = lỗi truy hồi (grounded null), graph rỗng = tài liệu không có thông tin | `RagPipeline` | giữ đúng khi cắm `RetrievalSource` mới |
+| Thử giao diện kéo thả (Playwright, Chromium thật) | **14/14**: mặc định, coming soon, thêm module chèn đúng chỗ, kéo thả, Call LLM ghim cuối, lỗi 400 nêu luật, nút lên, lưu rồi tải lại giữ thứ tự + tham số, sơ đồ luồng, gỡ module, tắt Call LLM ra "Sources only" | script ngoài repo (scratch) | - |
+| Lỗi tìm được khi thử giao diện | ô `max_distance` có `step=0.05` với `min=0.01` nên 0,5 và 0,67 bị trình duyệt coi là không hợp lệ, **chặn Save im lặng** → đổi `step="any"` | `frontend/components/pipeline-editor.tsx` | - |
+| `e2e_workflow_test.sh` (1 lần) | **43/43**; chat thật 1 lượt gpt-4o-mini, trừ 49 credit, `grounded: null` với agent không RAG | `backend-gateway/scripts/` | - |
+| Test | Java 206/206, `e2e_test.sh` 103/103, `tsc`, `eslint` sạch | | |
+
+**Chi phí thực 09/12:** embedding 8.114.246 token ≈ **0,162 USD** (khớp số đếm trước), 1 lượt chat gpt-4o-mini (dưới 0,001 USD). Hai lần chạy do Docker Desktop khởi động lại giữa chừng; lần 2 dùng cache nên không tính phí hai lần.
+
+**Phát hiện quan trọng:**
+- **Tiếng Việt bị từ chối oan nhiều hơn:** MLQA giữ 91,8-93,3% câu đúng tài liệu, thấp hơn 95% gộp. Nếu người dùng thấy agent tiếng Việt hay nói "tài liệu không có thông tin", nới ngưỡng của agent đó trên giao diện (tham số `max_distance` của module).
+- Câu lạc chủ đề bị loại ≥ 99% ở mọi cấu hình. Câu đúng chủ đề nhưng không có đáp án thì ngưỡng không bắt được, để TASK-83 đo.
+- Ngưỡng đi theo cỡ đoạn (đoạn ngắn khoảng cách nhỏ hơn), nên đổi chunking mặc định thì phải đổi ngưỡng theo.
