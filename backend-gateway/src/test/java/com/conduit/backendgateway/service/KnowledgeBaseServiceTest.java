@@ -6,6 +6,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -14,9 +17,15 @@ import static org.mockito.Mockito.when;
 import com.conduit.backendgateway.domain.Agent;
 import com.conduit.backendgateway.domain.KnowledgeBase;
 import com.conduit.backendgateway.domain.enums.KbStatus;
+import com.conduit.backendgateway.domain.rag.ChunkingUsed;
+import com.conduit.backendgateway.domain.rag.KbType;
+import com.conduit.backendgateway.domain.rag.RagConfig;
 import com.conduit.backendgateway.dto.knowledgebase.KnowledgeBaseResponse;
 import com.conduit.backendgateway.exception.ForbiddenActionException;
 import com.conduit.backendgateway.exception.InvalidKnowledgeFileException;
+import com.conduit.backendgateway.exception.KnowledgeFileBusyException;
+import com.conduit.backendgateway.exception.KnowledgeFileDeleteException;
+import com.conduit.backendgateway.rag.AiServiceClient;
 import com.conduit.backendgateway.exception.ResourceNotFoundException;
 import com.conduit.backendgateway.repository.AgentRepository;
 import com.conduit.backendgateway.repository.KnowledgeBaseRepository;
@@ -24,12 +33,14 @@ import com.conduit.backendgateway.storage.ObjectStorage;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.RejectedExecutionException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.mock.web.MockMultipartFile;
 
 /** TASK-57a: ABAC + kiem tra file khi creator tai tai lieu RAG. Khong goi API that. */
@@ -41,6 +52,7 @@ class KnowledgeBaseServiceTest {
     private final KnowledgeBaseRepository knowledgeBaseRepository = mock(KnowledgeBaseRepository.class);
     private final ObjectStorage objectStorage = mock(ObjectStorage.class);
     private final KnowledgeBaseIngestionService ingestionService = mock(KnowledgeBaseIngestionService.class);
+    private final AiServiceClient aiServiceClient = mock(AiServiceClient.class);
     private final List<Runnable> submitted = new ArrayList<>();
 
     private final UUID ownerId = UUID.randomUUID();
@@ -49,12 +61,13 @@ class KnowledgeBaseServiceTest {
     private final UUID savedKbId = UUID.randomUUID();
 
     private KnowledgeBaseService service;
+    private Agent agent;
 
     @BeforeEach
     void setUp() {
         service = new KnowledgeBaseService(agentRepository, knowledgeBaseRepository, objectStorage,
-                ingestionService, submitted::add, MAX_BYTES);
-        Agent agent = new Agent();
+                ingestionService, aiServiceClient, submitted::add, MAX_BYTES);
+        agent = new Agent();
         agent.setId(agentId);
         agent.setCreatorId(ownerId);
         when(agentRepository.findById(agentId)).thenReturn(Optional.of(agent));
@@ -117,7 +130,7 @@ class KnowledgeBaseServiceTest {
     void anotherCreatorCannotListFilesOfAgentTheyDoNotOwn() {
         assertThatThrownBy(() -> service.list(agentId, otherCreatorId))
                 .isInstanceOf(ForbiddenActionException.class);
-        verify(knowledgeBaseRepository, never()).findByAgentIdOrderByCreatedAtDesc(any());
+        verify(knowledgeBaseRepository, never()).findByAgentIdAndConversationIdIsNullOrderByCreatedAtDesc(any());
     }
 
     @Test
@@ -128,7 +141,7 @@ class KnowledgeBaseServiceTest {
         kb.setFileName("a.txt");
         kb.setFileUrl("s3://conduit-kb/a.txt");
         kb.setStatus(KbStatus.ready);
-        when(knowledgeBaseRepository.findByAgentIdOrderByCreatedAtDesc(agentId)).thenReturn(List.of(kb));
+        when(knowledgeBaseRepository.findByAgentIdAndConversationIdIsNullOrderByCreatedAtDesc(agentId)).thenReturn(List.of(kb));
 
         assertThat(service.list(agentId, ownerId))
                 .extracting(KnowledgeBaseResponse::id, KnowledgeBaseResponse::status)
@@ -163,7 +176,7 @@ class KnowledgeBaseServiceTest {
     @Test
     void fullIngestionQueueMarksFileFailedInsteadOfLeavingItProcessing() {
         service = new KnowledgeBaseService(agentRepository, knowledgeBaseRepository, objectStorage,
-                ingestionService, task -> {
+                ingestionService, aiServiceClient, task -> {
                     throw new RejectedExecutionException("full");
                 }, MAX_BYTES);
 
@@ -171,5 +184,186 @@ class KnowledgeBaseServiceTest {
 
         assertThat(response.status()).isEqualTo(KbStatus.failed);
         verify(ingestionService).markFailed(savedKbId);
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // K4: chunking_used chot luc tai len, xoa file
+    // ---------------------------------------------------------------------------------------------
+
+    private static RagConfig config(KbType type, String method) {
+        return new RagConfig(type, new RagConfig.Chunking(method, Map.of("chunk_size", 500)), 5, List.of());
+    }
+
+    @Test
+    void uploadRecordsTheStoreAndRequestedMethodOfTheAgentConfig() {
+        agent.setRagConfig(config(KbType.hybrid, "auto"));
+
+        KnowledgeBaseResponse response = service.upload(agentId, ownerId, file("a.txt", "x"));
+
+        assertThat(response.chunkingUsed())
+                .isEqualTo(new ChunkingUsed(KbType.hybrid, "auto", null, Map.of("chunk_size", 500)));
+        submitted.get(0).run();
+        verify(ingestionService).process(eq(savedKbId), eq("a.txt"), any(), eq(agent.getRagConfig()));
+    }
+
+    @Test
+    void uploadWithoutRagConfigRecordsTheDefaultVectorStore() {
+        KnowledgeBaseResponse response = service.upload(agentId, ownerId, file("a.txt", "x"));
+
+        assertThat(response.chunkingUsed()).isEqualTo(new ChunkingUsed(KbType.vector, null, null, Map.of()));
+    }
+
+    private KnowledgeBase storedFile(KbStatus status, ChunkingUsed chunkingUsed) {
+        KnowledgeBase kb = new KnowledgeBase();
+        kb.setId(savedKbId);
+        kb.setAgentId(agentId);
+        kb.setFileName("a.txt");
+        kb.setFileUrl("s3://conduit-kb/agents/" + agentId + "/x/a.txt");
+        kb.setStatus(status);
+        kb.setChunkingUsed(chunkingUsed);
+        when(knowledgeBaseRepository.findById(savedKbId)).thenReturn(Optional.of(kb));
+        return kb;
+    }
+
+    @Test
+    void deletingAVectorFileRemovesChunksThenS3ObjectThenRowAndNeverCallsTheGraph() {
+        KnowledgeBase kb = storedFile(KbStatus.ready, new ChunkingUsed(KbType.vector, "auto", "structure", Map.of()));
+
+        service.delete(agentId, savedKbId, ownerId);
+
+        InOrder order = inOrder(knowledgeBaseRepository, objectStorage);
+        order.verify(knowledgeBaseRepository).deleteChunks(savedKbId);
+        order.verify(objectStorage).delete(kb.getFileUrl());
+        order.verify(knowledgeBaseRepository).delete(kb);
+        verifyNoInteractions(aiServiceClient);
+    }
+
+    @Test
+    void deletingAHybridFileAlsoRemovesItsGraphInTheContractOrder() {
+        KnowledgeBase kb = storedFile(KbStatus.ready, new ChunkingUsed(KbType.hybrid, "fixed", "fixed", Map.of()));
+
+        service.delete(agentId, savedKbId, ownerId);
+
+        InOrder order = inOrder(knowledgeBaseRepository, aiServiceClient, objectStorage);
+        order.verify(knowledgeBaseRepository).deleteChunks(savedKbId);
+        order.verify(aiServiceClient).graphDelete(agentId, savedKbId);
+        order.verify(objectStorage).delete(kb.getFileUrl());
+        order.verify(knowledgeBaseRepository).delete(kb);
+    }
+
+    @Test
+    void theStoreRecordedAtUploadWinsOverTheCurrentConfig() {
+        // Tai len luc agent la vector, sau do creator doi sang graph: file khong co gi trong Neo4j.
+        agent.setRagConfig(config(KbType.graph, "fixed"));
+        storedFile(KbStatus.ready, new ChunkingUsed(KbType.vector, "fixed", "fixed", Map.of()));
+        service.delete(agentId, savedKbId, ownerId);
+        verify(aiServiceClient, never()).graphDelete(any(), any());
+
+        // Nguoc lai: tai len luc graph, nay la vector -> van phai don do thi.
+        agent.setRagConfig(config(KbType.vector, "fixed"));
+        storedFile(KbStatus.ready, new ChunkingUsed(KbType.graph, "fixed", "fixed", Map.of()));
+        service.delete(agentId, savedKbId, ownerId);
+        verify(aiServiceClient).graphDelete(agentId, savedKbId);
+    }
+
+    @Test
+    void fileUploadedBeforeV9FallsBackToTheCurrentConfig() {
+        agent.setRagConfig(config(KbType.hybrid, "fixed"));
+        storedFile(KbStatus.ready, null);
+
+        service.delete(agentId, savedKbId, ownerId);
+
+        verify(aiServiceClient).graphDelete(agentId, savedKbId);
+    }
+
+    @Test
+    void failedFilesCanBeDeleted() {
+        KnowledgeBase kb = storedFile(KbStatus.failed, new ChunkingUsed(KbType.vector, null, null, Map.of()));
+
+        service.delete(agentId, savedKbId, ownerId);
+
+        verify(knowledgeBaseRepository).delete(kb);
+    }
+
+    @Test
+    void fileStillProcessingIsConflictAndNothingIsDeleted() {
+        storedFile(KbStatus.processing, new ChunkingUsed(KbType.hybrid, "auto", null, Map.of()));
+
+        assertThatThrownBy(() -> service.delete(agentId, savedKbId, ownerId))
+                .isInstanceOf(KnowledgeFileBusyException.class);
+
+        verify(knowledgeBaseRepository, never()).deleteChunks(any());
+        verify(knowledgeBaseRepository, never()).delete(any());
+        verifyNoInteractions(objectStorage, aiServiceClient);
+    }
+
+    @Test
+    void anotherCreatorCannotDeleteAFileOfAnAgentTheyDoNotOwn() {
+        storedFile(KbStatus.ready, new ChunkingUsed(KbType.hybrid, "fixed", "fixed", Map.of()));
+
+        assertThatThrownBy(() -> service.delete(agentId, savedKbId, otherCreatorId))
+                .isInstanceOf(ForbiddenActionException.class);
+
+        verify(knowledgeBaseRepository, never()).findById(any());
+        verify(knowledgeBaseRepository, never()).deleteChunks(any());
+        verifyNoInteractions(objectStorage, aiServiceClient);
+    }
+
+    @Test
+    void fileOfAnotherAgentIsNotFoundEvenThroughAnAgentYouOwn() {
+        // Ghep agentId CUA MINH voi kbId cua agent khac -> 404, khong xoa cheo duoc.
+        KnowledgeBase kb = storedFile(KbStatus.ready, new ChunkingUsed(KbType.vector, "fixed", "fixed", Map.of()));
+        kb.setAgentId(UUID.randomUUID());
+
+        assertThatThrownBy(() -> service.delete(agentId, savedKbId, ownerId))
+                .isInstanceOf(ResourceNotFoundException.class);
+
+        verify(knowledgeBaseRepository, never()).deleteChunks(any());
+        verifyNoInteractions(objectStorage, aiServiceClient);
+    }
+
+    @Test
+    void buyerFileOfAConversationIsNotDeletableThroughTheAgentEndpoint() {
+        KnowledgeBase kb = storedFile(KbStatus.ready, new ChunkingUsed(KbType.vector, "auto", "fixed", Map.of()));
+        kb.setConversationId(UUID.randomUUID());
+
+        assertThatThrownBy(() -> service.delete(agentId, savedKbId, ownerId))
+                .isInstanceOf(ResourceNotFoundException.class);
+        verify(knowledgeBaseRepository, never()).deleteChunks(any());
+    }
+
+    @Test
+    void unknownFileIsNotFound() {
+        when(knowledgeBaseRepository.findById(savedKbId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.delete(agentId, savedKbId, ownerId))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void storageFailureKeepsTheRowSoTheCreatorCanRetry() {
+        KnowledgeBase kb = storedFile(KbStatus.ready, new ChunkingUsed(KbType.hybrid, "fixed", "fixed", Map.of()));
+        doThrow(new IllegalStateException("s3 down")).when(objectStorage).delete(anyString());
+
+        assertThatThrownBy(() -> service.delete(agentId, savedKbId, ownerId))
+                .isInstanceOf(KnowledgeFileDeleteException.class);
+        verify(knowledgeBaseRepository).deleteChunks(savedKbId);
+        verify(knowledgeBaseRepository, never()).delete(kb);
+
+        // Bam xoa lai khi kho da song: moi buoc chay lai, dong bi xoa.
+        doNothing().when(objectStorage).delete(anyString());
+        service.delete(agentId, savedKbId, ownerId);
+        verify(knowledgeBaseRepository).delete(kb);
+    }
+
+    @Test
+    void graphFailureStopsBeforeTheS3ObjectAndTheRow() {
+        KnowledgeBase kb = storedFile(KbStatus.ready, new ChunkingUsed(KbType.graph, "fixed", "fixed", Map.of()));
+        doThrow(new IllegalStateException("neo4j down")).when(aiServiceClient).graphDelete(any(), any());
+
+        assertThatThrownBy(() -> service.delete(agentId, savedKbId, ownerId))
+                .isInstanceOf(KnowledgeFileDeleteException.class);
+        verify(objectStorage, never()).delete(anyString());
+        verify(knowledgeBaseRepository, never()).delete(kb);
     }
 }

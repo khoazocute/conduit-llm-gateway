@@ -7,10 +7,19 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface KnowledgeBaseRepository extends JpaRepository<KnowledgeBase, UUID> {
 
-    List<KnowledgeBase> findByAgentIdOrderByCreatedAtDesc(UUID agentId);
+    // Tai lieu CUA AGENT (creator tai len). File buyer dinh kem trong hoi thoai (K3, conversation_id != NULL)
+    // khong bao gio hien o day: creator khong duoc thay tai lieu rieng cua nguoi mua.
+    List<KnowledgeBase> findByAgentIdAndConversationIdIsNullOrderByCreatedAtDesc(UUID agentId);
+
+    // K4: buoc dau khi xoa mot file - truy hoi ngung dung file nay ngay (kb_chunks khong co ON DELETE CASCADE).
+    @Modifying
+    @Transactional
+    @Query(value = "DELETE FROM kb_chunks WHERE knowledge_base_id = :knowledgeBaseId", nativeQuery = true)
+    int deleteChunks(@Param("knowledgeBaseId") UUID knowledgeBaseId);
 
     // kb_chunks chua co entity: cot vector(1536) can kieu rieng cua Hibernate (hibernate-vector),
     // khong dang them dependency chi de ghi. Dung native query co @Param (CLAUDE.md muc 7); vector

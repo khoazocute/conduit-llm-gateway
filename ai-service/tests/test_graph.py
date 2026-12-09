@@ -252,6 +252,16 @@ class GraphEndpointTests(unittest.TestCase):
         self.assertEqual(res.status_code, 502)
         self.assertEqual(self.store.deleted, [{"agent_id": self.agent, "kb_id": self.kb}])
 
+    def test_ingest_accepts_auto_and_reports_method_used(self):
+        # K4: kho lai gọi cả /chunk-embed lẫn /graph/ingest với method=auto; cùng văn bản -> cùng chunker.
+        main.extract_graph = lambda text, **kw: {"entities": [], "relations": [], "prompt_tokens": 1,
+                                                 "completion_tokens": 1}
+        doc = "".join(f"# Mục {i}\n" + "Nội dung của mục này. " * 12 + "\n" for i in range(3))  # mỗi mục > min_size 200
+        res = self._ingest(text=doc, method="auto", params=json.dumps({"size": 1000, "overlap": 0}))
+        self.assertEqual(res.status_code, 200, res.text)
+        self.assertEqual((res.json()["method"], res.json()["method_used"]), ("auto", "structure"))
+        self.assertEqual(len(self.store.chunks), 3)  # một đoạn mỗi mục
+
     def test_ids_must_look_like_uuids(self):
         for bad in ("a b", "x;DROP", "", "a" * 70):
             res = self._ingest(agent_id=bad)

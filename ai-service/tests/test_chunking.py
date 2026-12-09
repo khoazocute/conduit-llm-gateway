@@ -10,7 +10,9 @@ from chunking import (
     chunk_recursive,
     chunk_semantic,
     chunk_structure,
+    detect_structure,
     normalize,
+    resolve_method,
 )
 
 
@@ -521,6 +523,20 @@ class ChunkStructureTest(ChunkAssertions):
         self.assertEqual([c.text for c in chunk_structure(doc, size=10, overlap=0, min_size=8)],
                          ["# A\nx.", "# B\ny.", "# C\nz."])
 
+    def test_short_last_section_merges_into_the_one_before_it(self):
+        # Hồi quy (07/12): gộp nhóm cuối từng trỏ nhầm nhóm -> lặp mục B (3 nhóm) hoặc IndexError (2 nhóm).
+        a, b = "# A\n" + "Câu A. " * 40, "# B\n" + "Câu B. " * 40
+        three = a + "\n" + b + "\n# C\nNgắn."
+        chunks = chunk_structure(three, size=1000, overlap=0, min_size=200)
+        self.assert_valid_chunks(three, chunks, 1000, "structure")
+        self.assertEqual([c.metadata["heading"] for c in chunks], ["A", "B"])
+        self.assertTrue(chunks[1].text.endswith("# C\nNgắn."))
+        self.assertLessEqual(chunks[0].end_char, chunks[1].start_char)  # không đoạn nào lặp lại
+        two = a + "\n# B\nNgắn."
+        chunks = chunk_structure(two, size=1000, overlap=0, min_size=200)
+        self.assertEqual(len(chunks), 1)
+        self.assertEqual(chunks[0].text, normalize(two))
+
     def test_no_heading_falls_back_to_recursive(self):
         doc = make_document()
         structure = chunk_structure(doc, size=300, overlap=50)
@@ -540,6 +556,54 @@ class ChunkStructureTest(ChunkAssertions):
             with self.subTest(**kwargs):
                 with self.assertRaises(ValueError):
                     chunk_structure("abc", **kwargs)
+
+
+
+class DetectStructureTest(unittest.TestCase):
+    """K4: luật chọn cách cắt tự động (>= 3 tiêu đề VÀ mục có tiêu đề phủ > 50% văn bản)."""
+
+    def test_legal_document_with_dieu_is_structure(self):
+        self.assertEqual(detect_structure(LEGAL_DOC), "structure")
+
+    def test_markdown_is_structure(self):
+        self.assertEqual(detect_structure(MARKDOWN_DOC), "structure")
+
+    def test_numbered_paper_is_structure(self):
+        self.assertEqual(detect_structure(PAPER_DOC), "structure")
+
+    def test_plain_text_is_default(self):
+        self.assertEqual(detect_structure(make_document()), "fixed")
+
+    def test_empty_is_default(self):
+        self.assertEqual(detect_structure(""), "fixed")
+        self.assertEqual(detect_structure(" \n "), "fixed")
+
+    def test_two_headings_are_not_enough_even_with_full_coverage(self):
+        doc = "# A\n" + "Nội dung mục A. " * 30 + "\n# B\n" + "Nội dung mục B. " * 30
+        self.assertEqual(detect_structure(doc), "fixed")
+        self.assertEqual(detect_structure(doc + "\n# C\nNội dung mục C."), "structure")
+
+    def test_headings_covering_half_or_less_are_not_enough(self):
+        # Ba tiêu đề nhưng chỉ ở cuối một khối văn bản trơn dài.
+        tail = "\n# A\nx.\n# B\ny.\n# C\nz."
+        body = "Văn bản trơn không chia mục. " * 40
+        self.assertEqual(detect_structure(body + tail), "fixed")
+        # Cùng các tiêu đề nhưng đặt ở đầu: phần thân dài thuộc mục C -> phủ gần hết văn bản.
+        self.assertEqual(detect_structure(body[:40] + tail + "\n" + body), "structure")
+
+    def test_numbered_list_items_are_not_headings(self):
+        doc = "Quy trình nộp hồ sơ.\n" + "\n".join(f"{i}. Bước thứ {i} cần làm cẩn thận." for i in range(1, 8))
+        self.assertEqual(detect_structure(doc), "fixed")
+
+    def test_resolve_method(self):
+        self.assertEqual(resolve_method(LEGAL_DOC, "auto", {"size": 500, "overlap": 0}), "structure")
+        self.assertEqual(resolve_method(make_document(), "auto", {}), "fixed")
+        # Phương pháp khác giữ nguyên, kể cả khi văn bản có tiêu đề.
+        self.assertEqual(resolve_method(LEGAL_DOC, "recursive", {"min_size": 1}), "recursive")
+        # auto chỉ nhận tham số chung của structure và fixed.
+        for bad in ({"min_size": 100}, {"breakpoint_percentile": 90}):
+            with self.subTest(params=bad), self.assertRaises(ValueError):
+                resolve_method(LEGAL_DOC, "auto", bad)
 
 
 if __name__ == "__main__":

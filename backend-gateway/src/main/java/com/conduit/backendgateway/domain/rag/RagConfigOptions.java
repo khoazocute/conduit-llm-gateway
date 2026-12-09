@@ -12,8 +12,11 @@ public final class RagConfigOptions {
 
     /**
      * Phuong phap chunking (D21 (b)). Trung dung chuoi ma ai-service (chunking.METHOD_PARAMS) nhan.
+     * K4: "auto" = ai-service tu chon structure (van ban co tieu de ro) hoac fixed (chunking.detect_structure);
+     * la mac dinh cua form cho cau hinh moi.
      */
-    public static final Set<String> CHUNKING_METHODS = Set.of("fixed", "recursive", "structure", "semantic");
+    public static final Set<String> CHUNKING_METHODS =
+            Set.of("auto", "fixed", "recursive", "structure", "semantic");
 
     /**
      * Khoa tham so cho phep trong chunking.params theo tung phuong phap (ten phia Conduit; backend
@@ -21,6 +24,8 @@ public final class RagConfigOptions {
      * vi de ai-service tra 422 luc nap tai lieu.
      */
     public static final Map<String, Set<String>> CHUNKING_PARAMS = Map.of(
+            // auto chi nhan tham so ma CA structure lan fixed deu hieu (ai-service chunking.AUTO_PARAMS).
+            "auto", Set.of("chunk_size", "overlap"),
             "fixed", Set.of("chunk_size", "overlap"),
             "recursive", Set.of("chunk_size", "overlap"),
             "structure", Set.of("chunk_size", "overlap", "min_size"),

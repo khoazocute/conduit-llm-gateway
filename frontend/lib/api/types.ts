@@ -195,8 +195,11 @@ export interface PurchasedAgentListResponse {
 /** TASK-79 (Flyway V4): RAG config of an agent. Must match backend RagConfigOptions. */
 export type KbType = "vector" | "graph" | "hybrid";
 
-/** Must equal the strings the ai-service chunker accepts (chunking.METHOD_PARAMS). */
-export const CHUNKING_METHODS = ["fixed", "recursive", "structure", "semantic"] as const;
+/**
+ * Must equal the strings the ai-service chunker accepts (chunking.METHOD_PARAMS + "auto").
+ * "auto" (K4): the ai-service picks "structure" for documents with clear headings, otherwise "fixed".
+ */
+export const CHUNKING_METHODS = ["auto", "fixed", "recursive", "structure", "semantic"] as const;
 export type ChunkingMethod = (typeof CHUNKING_METHODS)[number];
 
 /** Linear pipeline steps (TASK-80), in execution order. */
@@ -234,6 +237,17 @@ export interface KnowledgeBaseFile {
   file_url: string;
   status: KbStatus;
   created_at: string;
+  /** K4 (Flyway V9): store + chunking fixed at upload; null for files uploaded before V9. */
+  chunking_used: ChunkingUsed | null;
+}
+
+export interface ChunkingUsed {
+  kb_type: KbType;
+  /** Method of the RAG config at upload time; absent = agent had no RAG config (ai-service default). */
+  requested_method?: ChunkingMethod;
+  /** Chunker that actually ran ("auto" resolved); absent until the file is ready. */
+  method?: Exclude<ChunkingMethod, "auto">;
+  params: ChunkingParams;
 }
 
 export interface RagConfigResponse {

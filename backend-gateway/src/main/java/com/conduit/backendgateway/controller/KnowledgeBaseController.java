@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -16,7 +17,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-// Tag OpenAPI "Knowledge Base (Should-have)". DELETE /knowledge-base/{kbId} chua lam (ngoai TASK-57a).
+// Tag OpenAPI "Knowledge Base (Should-have)". DELETE /knowledge-base/{kbId}: K4 (07/12/2026).
 @RestController
 public class KnowledgeBaseController {
 
@@ -40,5 +41,15 @@ public class KnowledgeBaseController {
     public List<KnowledgeBaseResponse> list(
             @AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID agentId) {
         return knowledgeBaseService.list(agentId, principal.getId());
+    }
+
+    // 204: da xoa doan, phan do thi, file goc va dong knowledge_bases. 409 khi file dang processing.
+    @DeleteMapping("/agents/{agentId}/knowledge-base/{kbId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable UUID agentId,
+            @PathVariable UUID kbId) {
+        knowledgeBaseService.delete(agentId, kbId, principal.getId());
     }
 }

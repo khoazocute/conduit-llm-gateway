@@ -58,8 +58,9 @@ interface RagConfigFormProps {
 export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
   const [loaded, setLoaded] = useState<RagConfigResponse | null>(null);
   const [kbType, setKbType] = useState<KbType>("vector");
-  // Defaults = configuration chosen by the TASK-76 evaluation (fixed, 1000 chars, no overlap).
-  const [method, setMethod] = useState<ChunkingMethod>("fixed");
+  // Defaults for a new config (K4): "auto" picks structure for documents with clear headings, otherwise the
+  // TASK-76 default (fixed). 1000 chars, no overlap = configuration chosen by the TASK-76 evaluation.
+  const [method, setMethod] = useState<ChunkingMethod>("auto");
   const [chunkSize, setChunkSize] = useState("1000");
   const [overlap, setOverlap] = useState("0");
   const [topK, setTopK] = useState("5");
@@ -185,7 +186,7 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
           <select className="select" value={method} onChange={(e) => setMethod(e.target.value as ChunkingMethod)}>
             {CHUNKING_METHODS.map((m) => (
               <option key={m} value={m}>
-                {m}
+                {m === "auto" ? "auto (recommended)" : m}
               </option>
             ))}
           </select>
@@ -211,6 +212,14 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
           <input className="input" type="number" min={1} max={20} value={topK} onChange={(e) => setTopK(e.target.value)} required />
         </div>
       </div>
+
+      {method === "auto" && (
+        <div className="faint" style={{ fontSize: "var(--t-1)" }}>
+          Auto: documents with at least 3 headings (Markdown #, Chapter/Article, numbered sections) covering most of
+          the text are cut at their headings (structure); other documents are cut by size (fixed). The method used for
+          each file is shown in the Documents list.
+        </div>
+      )}
 
       <div className="faint mono" style={{ fontSize: "var(--t-1)" }}>
         Index: <span className="dim">{loaded?.index_method ?? "-"}</span> (system-wide, chosen by the platform -
@@ -284,6 +293,7 @@ function KnowledgeFiles({ agentId, token }: { agentId: string; token: string | n
   const [files, setFiles] = useState<KnowledgeBaseFile[] | null>(null);
   const [picked, setPicked] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -358,6 +368,26 @@ function KnowledgeFiles({ agentId, token }: { agentId: string; token: string | n
     }
   }
 
+  // K4: DELETE /agents/{id}/knowledge-base/{kbId}. Removes the chunks, the graph part (graph/hybrid), the original
+  // file and the row. 409 while the file is processing; 502 if storage failed (the file stays listed, retry).
+  async function handleDelete(f: KnowledgeBaseFile) {
+    if (!window.confirm(`Delete ${f.file_name}? Its chunks are removed from the knowledge base and cannot be restored.`)) {
+      return;
+    }
+    setDeletingId(f.id);
+    setMessage(null);
+    try {
+      await apiFetch<void>(`/agents/${agentId}/knowledge-base/${f.id}`, { method: "DELETE", token });
+      setFiles((prev) => (prev ?? []).filter((x) => x.id !== f.id));
+      setMessage({ kind: "ok", text: `Deleted ${f.file_name}.` });
+    } catch (err) {
+      setMessage({ kind: "error", text: err instanceof ApiClientError ? err.apiError.message : "Delete failed." });
+      load();
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
   return (
     <form onSubmit={handleUpload} className="card stack-md" style={{ marginTop: 16, maxWidth: 760 }}>
       <div className="row">
@@ -367,8 +397,8 @@ function KnowledgeFiles({ agentId, token }: { agentId: string; token: string | n
         <span className="badge">{files ? `${files.length} file(s)` : "-"}</span>
       </div>
       <p className="faint" style={{ fontSize: "var(--t-2)", margin: 0 }}>
-        .pdf (with a text layer) or .txt, up to 5 MB. Each file is chunked with the <b>saved</b> config above.
-        Deleting documents is not supported yet, so each upload adds a new copy: do not upload the same file twice.
+        .pdf (with a text layer) or .txt, up to 5 MB. Each file is chunked with the <b>saved</b> config above. Each
+        upload adds a new copy: delete the old file before uploading a new version of it.
       </p>
       <div className="row">
         <input
@@ -394,10 +424,22 @@ function KnowledgeFiles({ agentId, token }: { agentId: string; token: string | n
               <span className="mono" style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {f.file_name}
               </span>
+              <span className="faint mono" style={{ fontSize: "var(--t-1)" }} title="Knowledge base type and chunking used">
+                {chunkingLabel(f)}
+              </span>
               <span className="faint mono" style={{ fontSize: "var(--t-1)" }}>
                 {new Date(f.created_at).toLocaleString("vi-VN")}
               </span>
               <span className={STATUS_BADGE[f.status]}>{f.status}</span>
+              <button
+                type="button"
+                className="btn btn-sm btn-danger"
+                disabled={f.status === "processing" || deletingId !== null}
+                title={f.status === "processing" ? "Wait until the file is ready or failed" : "Delete this document"}
+                onClick={() => handleDelete(f)}
+              >
+                {deletingId === f.id ? "Deleting..." : "Delete"}
+              </button>
             </div>
           ))}
           {files.some((f) => f.status === "failed") && (
@@ -409,6 +451,15 @@ function KnowledgeFiles({ agentId, token }: { agentId: string; token: string | n
       )}
     </form>
   );
+}
+
+/** "vector · auto → structure"; files uploaded before V9 have no record. */
+function chunkingLabel(f: KnowledgeBaseFile): string {
+  const used = f.chunking_used;
+  if (!used) return "-";
+  const requested = used.requested_method ?? "default";
+  const method = used.method && used.method !== requested ? `${requested} → ${used.method}` : used.method ?? requested;
+  return `${used.kb_type} · ${method}`;
 }
 
 interface RetrievalHit {

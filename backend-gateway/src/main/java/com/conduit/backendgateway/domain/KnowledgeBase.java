@@ -1,6 +1,7 @@
 package com.conduit.backendgateway.domain;
 
 import com.conduit.backendgateway.domain.enums.KbStatus;
+import com.conduit.backendgateway.domain.rag.ChunkingUsed;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -41,10 +42,19 @@ public class KnowledgeBase {
     @Column(name = "file_url", nullable = false)
     private String fileUrl;
 
+    // Flyway V9: NULL = tai lieu cua agent; khac NULL = file buyer dinh kem trong hoi thoai do (K3).
+    @Column(name = "conversation_id")
+    private UUID conversationId;
+
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Column(name = "status", columnDefinition = "kb_status", nullable = false)
     private KbStatus status = KbStatus.processing;
+
+    // K4 (Flyway V9): kho + cach cat da dung cho file nay - xem ChunkingUsed. NULL = file tai len truoc V9.
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "chunking_used", columnDefinition = "jsonb")
+    private ChunkingUsed chunkingUsed;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

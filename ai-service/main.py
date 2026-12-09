@@ -5,7 +5,7 @@ import os
 
 from fastapi import Body, FastAPI, File, Form, Header, HTTPException, UploadFile
 
-from chunking import DEFAULT_METHOD, Chunk, chunk
+from chunking import AUTO_METHOD, DEFAULT_METHOD, Chunk, chunk, resolve_method
 from graph import EXTRACT_MAX_TOKENS_DEFAULT, GraphError, GraphStore, extract_graph
 from ingest import DocumentError, EmbeddingError, embed, extract_text
 from query_analysis import QueryAnalysisError, rewrite_query
@@ -127,6 +127,17 @@ def _parse_params(method: str, params: str) -> dict:
     return parsed
 
 
+def _resolve_method(text: str, method: str, params: str) -> str:
+    """K4: `auto` -> chunker thật cho văn bản này (chunking.detect_structure). Gọi TRƯỚC `_parse_params` để khi
+    auto chọn `fixed` mà không có tham số thì vẫn dùng kích thước từ biến môi trường như hành vi cũ."""
+    if method != AUTO_METHOD:
+        return method
+    try:
+        return resolve_method(text, method, _parse_params(method, params))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 def _chunk_document(text: str, method: str, params: dict) -> tuple[list[Chunk], _BatchedEmbedder]:
     embedder = _BatchedEmbedder()
     try:
@@ -231,8 +242,9 @@ def graph_ingest(
     agent_id = _require_id(agent_id, "agent_id")
     knowledge_base_id = _require_id(knowledge_base_id, "knowledge_base_id")
     text = _read_document(file)
-    parsed = _parse_params(method, params)
-    chunks, embedder = _chunk_document(text, method, parsed)
+    method_used = _resolve_method(text, method, params)
+    parsed = _parse_params(method_used, params)
+    chunks, embedder = _chunk_document(text, method_used, parsed)
     max_chunks = _int_setting("MAX_GRAPH_CHUNKS", 100)
     if len(chunks) > max_chunks:
         raise HTTPException(status_code=422, detail=f"File produces {len(chunks)} chunks, graph limit is {max_chunks}")
@@ -273,7 +285,7 @@ def graph_ingest(
         store.delete_kb(agent_id=agent_id, kb_id=knowledge_base_id)
         raise HTTPException(status_code=502, detail="Entity extraction failed for every chunk")
     logger.info("Graph ingested file=%s agent=%s chunks=%d %s", file.filename, agent_id, len(chunks), totals)
-    return {"source": file.filename, "method": method, "model": model, "chunks": len(chunks),
+    return {"source": file.filename, "method": method, "method_used": method_used, "model": model, "chunks": len(chunks),
             "chunking_prompt_tokens": embedder.prompt_tokens, **totals}
 
 
@@ -336,12 +348,14 @@ def chunk_only(
     """
     _require_internal_token(x_internal_token)
     text = _read_document(file)
-    parsed = _parse_params(method, params)
-    chunks, embedder = _chunk_document(text, method, parsed)
-    logger.info("Chunked file=%s method=%s chunks=%d", file.filename, method, len(chunks))
+    method_used = _resolve_method(text, method, params)
+    parsed = _parse_params(method_used, params)
+    chunks, embedder = _chunk_document(text, method_used, parsed)
+    logger.info("Chunked file=%s method=%s method_used=%s chunks=%d", file.filename, method, method_used, len(chunks))
     return {
         "source": file.filename,
         "method": method,
+        "method_used": method_used,
         "params": parsed,
         "chunking_prompt_tokens": embedder.prompt_tokens,
         "chunks": [c.to_dict() for c in chunks],
@@ -357,19 +371,22 @@ def chunk_embed(
 ) -> dict:
     """Đọc file -> chia đoạn (TASK-75: theo `method`/`params`) -> embedding. Chỉ backend gọi.
 
+    `method` = "auto" (K4): ai-service tự chọn structure/fixed theo tiêu đề của văn bản, trả về ở `method_used`.
     Không gửi `method` thì giữ hành vi cũ: cắt cố định CHUNK_SIZE/CHUNK_OVERLAP (mặc định 1000/0, theo kết quả TASK-76).
     Trường cũ (`index`, `text`, `embedding`) giữ nguyên tên; các trường mới chỉ thêm vào.
     """
     _require_internal_token(x_internal_token)
     text = _read_document(file)
-    parsed = _parse_params(method, params)
-    chunks, embedder = _chunk_document(text, method, parsed)
+    method_used = _resolve_method(text, method, params)
+    parsed = _parse_params(method_used, params)
+    chunks, embedder = _chunk_document(text, method_used, parsed)
 
     model, vectors, prompt_tokens, calls = _embed_batched([c.text for c in chunks])
 
     logger.info(
-        "Embedded file=%s method=%s chunks=%d requests=%d model=%s prompt_tokens=%s chunking_prompt_tokens=%s",
-        file.filename, method, len(chunks), calls, model, prompt_tokens, embedder.prompt_tokens,
+        "Embedded file=%s method=%s method_used=%s chunks=%d requests=%d model=%s prompt_tokens=%s"
+        " chunking_prompt_tokens=%s",
+        file.filename, method, method_used, len(chunks), calls, model, prompt_tokens, embedder.prompt_tokens,
     )
     return {
         "model": model,
@@ -377,6 +394,7 @@ def chunk_embed(
         "chunking_prompt_tokens": embedder.prompt_tokens,
         "source": file.filename,
         "method": method,
+        "method_used": method_used,
         "params": parsed,
         "chunks": [
             {**c.to_dict(), "embedding": vector} for c, vector in zip(chunks, vectors)

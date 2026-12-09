@@ -12,5 +12,12 @@ public record GraphIngestResult(
         @JsonProperty("failed_chunks") Integer failedChunks,
         String model,
         @JsonProperty("prompt_tokens") Integer promptTokens,
-        @JsonProperty("completion_tokens") Integer completionTokens) {
+        @JsonProperty("completion_tokens") Integer completionTokens,
+        @JsonProperty("method_used") String methodUsed) {
+
+    // K4: methodUsed = chunker THAT da chay (khac method gui di khi method = "auto").
+    public GraphIngestResult(Integer chunks, Integer entities, Integer relations, Integer failedChunks, String model,
+            Integer promptTokens, Integer completionTokens) {
+        this(chunks, entities, relations, failedChunks, model, promptTokens, completionTokens, null);
+    }
 }

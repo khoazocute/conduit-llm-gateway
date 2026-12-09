@@ -146,7 +146,7 @@ class RagTenantIsolationTest {
         mockMvc.perform(multipart("/agents/{id}/knowledge-base", agentA).file(file).header("Authorization", tokenB))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(objectStorage);
-        assertThat(knowledgeBaseRepository.findByAgentIdOrderByCreatedAtDesc(agentA)).hasSize(1);
+        assertThat(knowledgeBaseRepository.findByAgentIdAndConversationIdIsNullOrderByCreatedAtDesc(agentA)).hasSize(1);
 
         // Chu agent thi xem duoc, va chi thay file cua chinh agent do.
         mockMvc.perform(get("/agents/{id}/knowledge-base", agentA).header("Authorization", tokenA))

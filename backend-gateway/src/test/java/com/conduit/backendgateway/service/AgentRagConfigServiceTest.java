@@ -209,6 +209,24 @@ class AgentRagConfigServiceTest {
                 .isInstanceOf(InvalidRagConfigException.class).hasMessageContaining("foo");
     }
 
+    // K4: auto nhan tham so chung cua structure va fixed, tu choi tham so rieng cua mot phuong phap.
+    @Test
+    void autoAcceptsOnlyParamsSharedByStructureAndFixed() {
+        RagConfigRequest auto = new RagConfigRequest("hybrid",
+                new RagConfigRequest.Chunking("auto", Map.of("chunk_size", 1000, "overlap", 0)), 5, null);
+        assertThat(AgentRagConfigService.normalize(auto).chunking().method()).isEqualTo("auto");
+
+        for (Map<String, Object> bad : List.<Map<String, Object>>of(
+                Map.of("min_size", 200), Map.of("breakpoint_percentile", 90), Map.of("buffer", 1))) {
+            RagConfigRequest request = new RagConfigRequest("vector", new RagConfigRequest.Chunking("auto", bad), 5, null);
+            assertThatThrownBy(() -> AgentRagConfigService.normalize(request))
+                    .as(bad.toString())
+                    .isInstanceOf(InvalidRagConfigException.class).hasMessageContaining("not supported");
+        }
+        assertThat(com.conduit.backendgateway.rag.ChunkingParams.forAiService("auto", Map.of("chunk_size", 700, "overlap", 0)))
+                .isEqualTo(Map.of("size", 700, "overlap", 0));
+    }
+
     @Test
     void nativeParamsOfStructureAndSemanticAreAccepted() {
         RagConfigRequest structure = new RagConfigRequest("vector",

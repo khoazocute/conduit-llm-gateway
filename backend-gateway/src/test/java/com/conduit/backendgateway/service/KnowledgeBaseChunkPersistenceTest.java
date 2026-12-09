@@ -126,6 +126,39 @@ class KnowledgeBaseChunkPersistenceTest {
                 agent, KnowledgeBaseIngestionService.toVectorLiteral(axis(0)), 5)).isEmpty();
     }
 
+    // K4 (V9): chunking_used luu/doc lai dung kieu jsonb; deleteChunks chi xoa doan cua MOT file.
+    @Test
+    void chunkingUsedRoundTripsAsJsonbAndDeleteChunksTouchesOnlyThatFile() {
+        UUID agentA = newAgent("D");
+        UUID agentB = newAgent("E");
+        UUID kbA1 = newKnowledgeBase(agentA, "a1.txt");
+        UUID kbA2 = newKnowledgeBase(agentA, "a2.txt");
+        UUID kbB = newKnowledgeBase(agentB, "b.txt");
+        KnowledgeBase a1 = knowledgeBaseRepository.findById(kbA1).orElseThrow();
+        a1.setChunkingUsed(new com.conduit.backendgateway.domain.rag.ChunkingUsed(
+                com.conduit.backendgateway.domain.rag.KbType.hybrid, "auto", null, java.util.Map.of("chunk_size", 1000)));
+        knowledgeBaseRepository.saveAndFlush(a1);
+        for (UUID kb : List.of(kbA1, kbA2, kbB)) {
+            ingestion(List.of(chunk(0, "x", axis(0)), chunk(1, "y", axis(1)))).process(kb, "f.txt", new byte[] {1});
+        }
+
+        assertThat(knowledgeBaseRepository.findById(kbA1).orElseThrow().getChunkingUsed()).isEqualTo(
+                new com.conduit.backendgateway.domain.rag.ChunkingUsed(
+                        com.conduit.backendgateway.domain.rag.KbType.hybrid, "auto", null,
+                        java.util.Map.of("chunk_size", 1000)));
+        // Khoa JSON dung hop dong V9 (snake_case, khong ghi method khi chua co).
+        assertThat(jdbc.queryForObject("SELECT chunking_used->>'kb_type' || '/' || (chunking_used->>'requested_method')"
+                + " || '/' || ((chunking_used->>'method') IS NOT NULL)::text FROM knowledge_bases WHERE id = ?", String.class, kbA1))
+                .isEqualTo("hybrid/auto/false");
+        assertThat(knowledgeBaseRepository.findById(kbA2).orElseThrow().getChunkingUsed()).isNull();
+
+        assertThat(knowledgeBaseRepository.deleteChunks(kbA1)).isEqualTo(2);
+        assertThat(knowledgeBaseRepository.countChunks(kbA1)).isZero();
+        assertThat(knowledgeBaseRepository.countChunks(kbA2)).isEqualTo(2);
+        assertThat(knowledgeBaseRepository.countChunks(kbB)).isEqualTo(2);
+        assertThat(knowledgeBaseRepository.deleteChunks(kbA1)).isZero(); // xoa lai: idempotent
+    }
+
     private static List<Double> axis(int dimension) {
         return mix(dimension, 1.0, dimension, 1.0);
     }
