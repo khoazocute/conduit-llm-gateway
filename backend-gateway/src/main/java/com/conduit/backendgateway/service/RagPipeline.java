@@ -365,7 +365,9 @@ public class RagPipeline {
         }
         // Rong: neu da loc theo do lien quan va agent thuc su co tai lieu thi day la "tai lieu khong co thong tin",
         // khong phai loi truy hoi -> huong dan mo dau bang NO_DOC_PHRASE roi tra loi bang kien thuc chung co nhan.
-        if (state.relevanceFiltered() && (vectorRetrieval.hasDocuments(state.agentId()) || hasExtraContent(state))) {
+        // Chi tinh tai lieu CUA AGENT: file nguoi mua dinh kem khong lam agent "co tai lieu" (NO_DOC_PHRASE noi ve
+        // tai lieu cua agent); hoi thoai chi co file ma cau hoi khong lien quan -> tra loi nhu agent khong co tai lieu.
+        if (state.relevanceFiltered() && vectorRetrieval.hasDocuments(state.agentId())) {
             state.setReferenceContext(ReferenceContext.noRelevant(state.filteredOut(), hardenedContext));
             state.setGrounded(false);
         }

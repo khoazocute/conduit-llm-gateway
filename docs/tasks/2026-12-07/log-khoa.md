@@ -323,9 +323,11 @@ Chi phí: 9 lượt gpt-4o-mini (2 rút bộ nhớ, 3 viết lại câu hỏi, 3
      - Hùng đã dặn đúng điều này: tệp người mua không được làm agent "trông như có tài liệu".
      - Hành vi này còn được khóa bằng test `RagPipelineTest.attachmentsOnlyAndNothingRelevantGivesNoDocInstructionNotSilence`.
    - **Vấn đề thứ hai (K2 × H2), kể cả khi đã sửa lỗi trên:** agent CÓ tài liệu mà câu hỏi chỉ trả lời được bằng bộ nhớ người dùng, thì chế độ "không có đoạn liên quan" vẫn bắt mở đầu bằng `NO_DOC_PHRASE` và gắn nhãn "Ngoài tài liệu:" cho thông tin lấy từ `<user_memory>`.
-   - **Chưa sửa, chờ Khoa và Hùng chốt.** Đề xuất:
-     - (a) Bỏ `|| hasExtraContent(state)` trong điều kiện đó (sửa 1 dòng) và đảo test trên: chỉ tệp người mua thì giữ hành vi như agent không có tài liệu.
-     - (b) Khi có khối `<user_memory>`, thêm 1 câu vào `NO_RELEVANT_CONTEXT`, kiểu "thông tin trong `<user_memory>` là điều người dùng đã nói, dùng trực tiếp, không coi là ngoài tài liệu". Phần (b) đụng prompt của Hùng.
+   - **(a) Đã sửa 10/12** (Khoa chốt): bỏ `|| hasExtraContent(state)`. Chỉ có tệp người mua mà câu hỏi không liên quan thì trả lời như agent không có tài liệu (`grounded=null`, không có `NO_DOC_PHRASE`).
+     - Test cũ đổi thành `attachmentsOnlyAndNothingRelevantAnswersLikeAnAgentWithoutDocuments`.
+     - Thêm `agentDocumentsPlusAttachmentsAndNothingRelevantStillGivesNoDocInstruction`: agent có tài liệu thật thì vẫn giữ `NO_DOC_PHRASE`.
+     - Java 268/268.
+   - **(b) Chưa sửa, chờ Hùng:** khi có khối `<user_memory>`, thêm 1 câu vào `NO_RELEVANT_CONTEXT`, kiểu "thông tin trong `<user_memory>` là điều người dùng đã nói, dùng trực tiếp, không coi là ngoài tài liệu". Phần này đụng prompt của Hùng.
 2. **(Có từ trước, không do K1–K3)** Lượt 3 hết credit nhưng LLM **đã được gọi** (kiểm tra số dư chỉ chạy khi ghi nhận lượt thành công).
    - Chi phí thượng nguồn của lượt đó mất, và người dùng không thấy câu trả lời.
    - Đúng chính sách "chỉ tính credit khi có usage", nhưng nên chặn trước khi gọi LLM khi số dư ≤ 0 hoặc thấp hơn mức tối thiểu.

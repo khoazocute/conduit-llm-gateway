@@ -719,13 +719,31 @@ class RagPipelineTest {
     }
 
     @Test
-    void attachmentsOnlyAndNothingRelevantGivesNoDocInstructionNotSilence() {
+    void attachmentsOnlyAndNothingRelevantAnswersLikeAnAgentWithoutDocuments() {
+        // Live 10/12: agent khong co tai lieu, chi co file nguoi mua; cau hoi khong lien quan file -> truoc day
+        // mo dau "Tai lieu cua agent khong co thong tin..." (sai su that). File nguoi mua khong lam agent "co tai lieu".
         UUID conversation = UUID.randomUUID();
         AttachmentChunk far = new AttachmentChunk("Khong lien quan", "cua-toi.txt", 0, 0.95);
         RagPipeline withFiles = new RagPipeline(vector, graph, ai, List.of(), List.of(attachments(conversation, List.of(far))));
         withFiles.setDefaultMaxDistance(0.67);
         when(vector.retrieve(eq(AGENT), anyString(), any())).thenReturn(List.of());
         when(vector.hasDocuments(AGENT)).thenReturn(false); // agent khong co tai lieu, chi co file nguoi dung
+
+        RagPipeline.Result result = withFiles.run(AGENT, null, "thoi tiet?", List.of(), UUID.randomUUID(), conversation);
+
+        assertThat(result.chunks()).isEmpty();
+        assertThat(result.grounded()).isNull();
+        assertThat(result.referenceContext()).isNull();
+    }
+
+    @Test
+    void agentDocumentsPlusAttachmentsAndNothingRelevantStillGivesNoDocInstruction() {
+        UUID conversation = UUID.randomUUID();
+        AttachmentChunk far = new AttachmentChunk("Khong lien quan", "cua-toi.txt", 0, 0.95);
+        RagPipeline withFiles = new RagPipeline(vector, graph, ai, List.of(), List.of(attachments(conversation, List.of(far))));
+        withFiles.setDefaultMaxDistance(0.67);
+        when(vector.retrieve(eq(AGENT), anyString(), any())).thenReturn(List.of());
+        when(vector.hasDocuments(AGENT)).thenReturn(true); // agent co tai lieu that
 
         RagPipeline.Result result = withFiles.run(AGENT, null, "thoi tiet?", List.of(), UUID.randomUUID(), conversation);
 

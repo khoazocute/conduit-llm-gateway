@@ -130,7 +130,7 @@
    - `RagPromptInjectionTest` không thêm test cho đường "không có đoạn liên quan". Việc datamark các đoạn liên quan thấp đã có trong `ReferenceContextHardenedTest`, nên chấp nhận được; có thể thêm 1 case khi rảnh.
 4. **Tương tác với việc của Khoa, cần chốt cùng nhau** (chi tiết ở log-khoa, mục K5 "Phát hiện cần bàn"):
    - Chế độ "không có đoạn liên quan" và bộ nhớ người dùng: câu trả lời lấy từ `<user_memory>` vẫn bị mở đầu bằng `NO_DOC_PHRASE` và gắn "Ngoài tài liệu:". Đề xuất thêm 1 câu vào `NO_RELEVANT_CONTEXT` khi có khối bộ nhớ, đụng prompt của Hùng.
-   - Hội thoại chỉ có tệp người mua cũng bật chế độ này. Đây là lỗi K3 của Khoa (thêm `|| hasExtraContent(state)`), trái lưu ý của Hùng. Khoa đề xuất bỏ.
+   - Hội thoại chỉ có tệp người mua cũng bật chế độ này. Đây là lỗi K3 của Khoa (thêm `|| hasExtraContent(state)`), trái lưu ý của Hùng. **Đã sửa 10/12**: bỏ điều kiện đó, kèm 2 test, Java 268/268.
 5. Ghi chú vận hành, không phải lỗi H1–H3: MLQA giữ 93,3% < 95% ở 0,67. Phần "từ chối oan tiếng Việt" Hùng đã nêu nên được đưa vào phần hạn chế của báo cáo, vì demo là tiếng Việt.
 
 **Kết luận:** H1, H2, H3 **đạt**. Không có lỗi chặn merge. Nhận xét 1 và 2 cần ghi lại cho đúng tài liệu. Nhận xét 4 cần cả hai chốt trước H4, vì nó ảnh hưởng câu trả lời khi đánh giá TASK-83 có bật bộ nhớ.
