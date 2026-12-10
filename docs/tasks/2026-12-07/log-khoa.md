@@ -332,3 +332,40 @@ Chi phí: 9 lượt gpt-4o-mini (2 rút bộ nhớ, 3 viết lại câu hỏi, 3
    - Chi phí thượng nguồn của lượt đó mất, và người dùng không thấy câu trả lời.
    - Đúng chính sách "chỉ tính credit khi có usage", nhưng nên chặn trước khi gọi LLM khi số dư ≤ 0 hoặc thấp hơn mức tối thiểu.
    - Để sau, ghi lại cho báo cáo.
+
+### Test luồng RAG đầy đủ (10/12, tối)
+**Khoa thử trên trình duyệt** (agent "Agent test" của Khoa):
+- Bước 1: lưu pipeline; sai thứ tự thì hiện lỗi "must come before".
+- Bước 2: tải `text.txt`, `auto` chọn `structure`.
+- Bước 3: Retrieval test câu đúng tài liệu được khoảng cách 0,392; câu "thời tiết" 0,74 bị lọc.
+- Bước 4a: trả lời đúng, nguồn có `text.txt` và tệp CV đính kèm.
+  - Đoạn CV lọt vì khoảng cách 0,654, sát dưới ngưỡng 0,67. Đúng thiết kế: ngưỡng được đặt để giữ 95% câu đúng tài liệu.
+
+**Phần còn lại chạy bằng script qua cùng các API mà giao diện gọi.** Dùng tài khoản và agent test riêng, cùng pipeline với agent của Khoa. Kết quả **24/24**:
+
+| Bước | Kết quả |
+|---|---|
+| 4a | Trả lời "60 triệu", nguồn `text.txt`, `grounded=true` |
+| 4b, câu nối tiếp "Còn ngành Hệ thống thông tin thì sao?" | "55 triệu", viết lại câu hỏi có dùng lịch sử |
+| 4c, câu ngoài tài liệu | `grounded=false`, mở đầu đúng `NO_DOC_PHRASE`, có "Ngoài tài liệu:" |
+| 4d | Rút được 3 mục bộ nhớ (tên, năm 4 ngành KHMT, TP.HCM) |
+| 4f | Đính kèm tệp vào chat → `ready` |
+| 5, cách ly | Người mua B: 0 bộ nhớ, 0 tệp; xem tệp trong chat của A → 403; xóa bộ nhớ của A → 404, bộ nhớ của A vẫn còn. Creator: danh sách tài liệu chỉ có `text.txt`, 0 bộ nhớ, Retrieval test không bao giờ trả tệp của người mua |
+| 4g | Quên 1 mục bộ nhớ → còn 2; gỡ tệp đính kèm → 0/5 |
+| 6, xóa tài liệu | 204; danh sách rỗng; Retrieval test không còn đoạn nào; `kb_chunks` của agent còn 0 dòng |
+
+**Chi phí: 13 lượt gpt-4o-mini, vượt ngưỡng 10 của D1.**
+- Dự tính là 9 lượt: 3 lượt trả lời, 3 lượt viết lại câu hỏi, 3 lượt rút bộ nhớ.
+- Thực tế thêm 4 lượt từ ô Retrieval test (xem phát hiện bên dưới).
+- Tổng dưới 0,001 USD. Dữ liệu test đã xóa hết.
+
+**Chưa test trên giao diện:**
+- câu hỏi dùng bộ nhớ (4e) và hỏi về tệp đính kèm (4f);
+- nhìn thấy nhãn "Ngoài tài liệu" trên màn hình.
+
+Đường backend của hai câu 4e, 4f đã kiểm ở lượt chạy live phía trên. Nhãn chỉ dựa vào `grounded=false`, mà giá trị này đã kiểm ở 4c.
+
+**Phát hiện (phần H1 của Hùng, đã ghi vào review):**
+- Ô **Retrieval test** ghi "No LLM call and no credit charged".
+- Nhưng khi pipeline bật `rewrite_query`, mỗi lần bấm Test sẽ gọi gpt-4o-mini một lần, vì `retrieveOnly` chạy mọi module đứng trước `call_llm`.
+- Không trừ credit của ai, nhưng vẫn tốn chi phí thượng nguồn.

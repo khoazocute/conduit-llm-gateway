@@ -134,3 +134,9 @@
 5. Ghi chú vận hành, không phải lỗi H1–H3: MLQA giữ 93,3% < 95% ở 0,67. Phần "từ chối oan tiếng Việt" Hùng đã nêu nên được đưa vào phần hạn chế của báo cáo, vì demo là tiếng Việt.
 
 **Kết luận:** H1, H2, H3 **đạt**. Không có lỗi chặn merge. Nhận xét 1 và 2 cần ghi lại cho đúng tài liệu. Nhận xét 4 cần cả hai chốt trước H4, vì nó ảnh hưởng câu trả lời khi đánh giá TASK-83 có bật bộ nhớ.
+
+**Bổ sung review (10/12, tối), khi test luồng RAG đầy đủ:**
+6. Ô **Retrieval test** trên giao diện ghi "No LLM call and no credit charged", nhưng chưa đúng hẳn.
+   - Khi pipeline bật `rewrite_query`, mỗi lần bấm Test sẽ gọi gpt-4o-mini một lần (log `RAG rewrite_query`), vì `retrieveOnly` chạy mọi module trước `call_llm`, đúng như tasks H1 yêu cầu.
+   - Không trừ credit của ai, nhưng vẫn tốn chi phí thượng nguồn.
+   - Đề xuất đổi dòng chữ, ví dụ "No answer generated and no credit charged; Rewrite question, if enabled, makes one gpt-4o-mini call", hoặc bỏ `rewrite_query` khỏi phần thử truy hồi.
