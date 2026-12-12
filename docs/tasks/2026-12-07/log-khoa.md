@@ -369,3 +369,58 @@ Chi phí: 9 lượt gpt-4o-mini (2 rút bộ nhớ, 3 viết lại câu hỏi, 3
 - Ô **Retrieval test** ghi "No LLM call and no credit charged".
 - Nhưng khi pipeline bật `rewrite_query`, mỗi lần bấm Test sẽ gọi gpt-4o-mini một lần, vì `retrieveOnly` chạy mọi module đứng trước `call_llm`.
 - Không trừ credit của ai, nhưng vẫn tốn chi phí thượng nguồn.
+
+## Review - Hùng (12/12)
+
+Đã đọc `tasks.md` mục 4 (K1-K5) và log này, đọc code (khung pipeline, truy vấn, controller, `ChatService`, hai luồng nền), tự chạy lại test và thử giao diện chat trên trình duyệt.
+
+### Chạy lại
+- Java: **268/268** (DB dev thật).
+- ai-service: **187/187** khi bật Neo4j. Không bật Neo4j thì ra 176 vì `LiveNeo4jTests` (11 test) bị bỏ qua cả class, tính là 1 lần skip; không phải lỗi.
+- `e2e_test.sh`: **120/120**, backend và ai-service chạy từ chính nhánh `dangkhoa`.
+- Frontend: `tsc --noEmit`, `eslint` sạch.
+- **Thử giao diện chat K5 trên Chromium thật (Playwright)**, phần log ghi là chưa thử: **10/10**. Agent vector có tài liệu học phí, pipeline `recall_memory → retrieve → filter_relevance → build_context → call_llm`, người mua thật (mua qua Mock Payment).
+
+  | Bước | Kết quả |
+  |---|---|
+  | Lượt 1: "Mình tên Lan, là giáo viên ở Huế. Học phí ngành KHMT?" | "60 triệu", Sources `hoc-phi.txt`, không có nhãn |
+  | Ô "Files & memory" | hiện 2 mục bộ nhớ (tên, nghề + nơi ở) sau khi rút nền |
+  | Đính kèm `don-hang.txt` | `ready`, hiện `1/5` |
+  | Lượt 2: hỏi mã đơn trong file | "DH-2026-5566", Sources "your file don-hang.txt" |
+  | Lượt 3: "Thủ đô của nước Úc?" | mở đầu đúng `NO_DOC_PHRASE`, có "Ngoài tài liệu:" và badge |
+  | Lượt 4: "Bạn còn nhớ mình làm nghề gì không?" | đúng "giáo viên ở Huế", **nhưng** mở đầu `NO_DOC_PHRASE` và có badge (xem nhận xét 1) |
+
+- Chi phí: 4 lượt chat + 4 lượt rút bộ nhớ gpt-4o-mini + vài embedding, dưới 0,01 USD, dưới ngưỡng 10 lượt của D1.
+
+### Đối chiếu từng việc
+| Việc | Kết luận |
+|---|---|
+| K4 xóa tài liệu, `auto`, V9 | Đạt. Thứ tự xóa và mã lỗi đúng hợp đồng; xóa chéo agent trả 404; `chunking_used` ghi `kb_type` để xóa đúng kho dù creator đổi cấu hình sau |
+| K3 cách ly file người mua | Đạt. Mọi truy vấn tài liệu agent có `conversation_id IS NULL`; nguồn tệp đính kèm lọc cả `conversation_id` lẫn `agent_id`, id lấy từ hội thoại đã qua `getOwned`; API kiểm quyền bằng `getOwned` (creator của agent cũng 403) |
+| K3 cắm vào khung M1 | Đạt. `RetrievalSource` mới, không sửa module `retrieve`; khóa `attachment:` tránh trùng tên file; sửa lỗi `|| hasExtraContent` đúng hướng (chỉ tài liệu của agent mới bật `NO_DOC_PHRASE`) |
+| K1 bộ nhớ ngắn hạn | Đạt. Cửa sổ 10 tin + tóm tắt nền; ghi có điều kiện theo `summary_upto`; một luồng tóm tắt mỗi hội thoại; tóm tắt lỗi không làm hỏng lượt chat |
+| K2 bộ nhớ dài hạn | Đạt. Mọi truy vấn lọc cả `user_id` và `agent_id`; tham số đặt tên; gộp trùng 0,1 cosine; tối đa 50 mục; không rút mật khẩu; chỉ chạy trong chat |
+| K5 giao diện | Đạt (đã thử trên trình duyệt, bảng trên) |
+| Hợp đồng đổi (`userId`/`conversationId`, `hasContent`, overload `run`, `origin`, `recall()` ở `UserMemoryService`, `history_turns` tính theo tin nhắn) | Đồng ý cả, không ảnh hưởng phần của Hùng |
+| Chỉ rút bộ nhớ khi agent bật `recall_memory` | Đồng ý: tránh gấp đôi số lượt LLM cho agent không dùng bộ nhớ |
+
+### Nhận xét
+1. **Câu trả lời lấy từ bộ nhớ bị đóng khung "ngoài tài liệu"** (điểm (b) Khoa hỏi): tái hiện được trên giao diện ở lượt 4. Có hai phần:
+   - Prompt: thêm 1 câu vào `NO_RELEVANT_CONTEXT` khi có khối `<user_memory>`, như Khoa đề xuất. **Chờ Hùng chốt.**
+   - Badge: kể cả sửa prompt, badge "Ngoài tài liệu" vẫn hiện vì `grounded=false` được tính **trước** khi gọi LLM. Cần chốt cùng: hoặc chấp nhận (đúng là không lấy từ tài liệu), hoặc chỉ hiện badge khi câu trả lời thật sự có "Ngoài tài liệu:".
+   - Không ảnh hưởng H4 nếu các cấu hình đánh giá tắt `recall_memory` (phần bộ nhớ của H4 chỉ đo `rewrite_query` có lịch sử).
+2. **Cửa sổ ngắn hạn có thể bắt đầu bằng tin assistant.** 10 tin kết thúc bằng tin user nên tin đầu cửa sổ là assistant. Khi chưa có tóm tắt (lần đầu vượt cửa sổ, tóm tắt nền chưa xong, hoặc tóm tắt lỗi), prompt thành `system → assistant → user…`. OpenAI nhận; **chưa kiểm** Anthropic (fallback `claude-haiku`) có nhận không. Đề xuất: không có tóm tắt thì bỏ tin assistant đầu cửa sổ. Không chặn merge.
+3. **Bộ nhớ được ghi bằng tiếng Anh** ("User is a teacher in Huế") dù người dùng chat tiếng Việt. Đề xuất prompt `/memory/extract` ghi bằng ngôn ngữ của người dùng, vì người dùng đọc được danh sách này trên giao diện. Nhỏ.
+4. **Gộp nguồn khác thang khi kho agent là graph hoặc hybrid** (Khoa nêu ở K3): chấp nhận, ghi vào hạn chế. Demo và TASK-83 dùng kho vector, nơi hai nguồn cùng là cosine. Sắp theo `cosineByKey` không giải được hết vì đoạn chỉ có ở graph không có cosine.
+5. **Sửa lỗi `chunk_structure` ảnh hưởng số 76b và ngưỡng structure-\*** (mục 19, 20 của `experiment-results.md`): phần lặp tối đa 1,68% ký tự nên khó đổi kết luận; không chạy lại. TASK-83 chạy trên code đã sửa; ghi một dòng vào hạn chế của hai mục đó.
+6. Giới hạn 5 file không khóa dòng và lượt hết credit vẫn gọi LLM (có từ trước): đồng ý để sau, ghi vào báo cáo.
+7. Đợt test 13 lượt vượt ngưỡng 10: dưới 0,001 USD, không sao; nguyên nhân là dòng chữ sai ở ô Retrieval test của Hùng, đã sửa (bên dưới).
+
+### Hùng đã sửa theo review H1-H3 của Khoa (12/12)
+- Nhận xét 1: `tasks.md` mục 2.3 ghi rõ `filter_relevance` thiếu được chèn **bật** từ 09/12.
+- Nhận xét 2: `tasks.md` mục 2.4 ghi thứ tự thực tế (cắt trong `retrieve` rồi mới lọc ngưỡng), ảnh hưởng chỉ ở kho lai.
+- Nhận xét 6: ô Retrieval test nay ghi rõ "không tạo câu trả lời, không trừ credit; bật Rewrite question thì mỗi lần thử gọi gpt-4o-mini một lần".
+- Thêm: khóa `PipelineState.key` chứa một ký tự NUL thật trong mã nguồn làm git coi file là nhị phân (không hiện diff); đổi thành escape `\0`, cùng giá trị lúc chạy.
+
+**Kết luận:** K1-K5 **đạt**, không có lỗi chặn merge PR #18. Sau khi merge: kiểm toàn bộ trên `main`, chạy `e2e_workflow_test.sh` đúng 1 lần, chốt nhận xét 1 trước khi demo.
+

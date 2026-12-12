@@ -897,6 +897,7 @@ Recursive-500 và recursive-300 chỉ hơn ở MLQA (+0,203 và +0,255). Số đ
 - Recall đo "bằng chứng có nằm trong ngữ cảnh", chưa đo chất lượng câu trả lời; recall@5 (cố định 5 đoạn) của cỡ 300 thấp vì 5 đoạn 300 ký tự chỉ là 1.500 ký tự, đó là lý do dùng ngân sách ký tự.
 - Sản phẩm hiện lấy top_k đoạn chứ chưa cắt theo ngân sách ký tự (việc H3 tuần 07/12); số ở đây chỉ áp dụng cho sản phẩm sau khi có H3.
 - Hai bộ tiếng Anh, một bộ tiếng Việt; một mô hình embedding; một lần chạy.
+- **Lỗi gộp nhóm cuối của `structure` (sửa ở K4, 06/12, sau lần chạy này):** nhóm áp chót bị lặp trong 2 đoạn. Trên dữ liệu 76b, phần ký tự lặp tối đa 1,68% (ConditionalQA structure-1000), 0 ở MLQA. Không chạy lại; khó đổi kết luận nhưng chưa chứng minh. TASK-83 chạy trên code đã sửa.
 
 ## 20. Hiệu chỉnh ngưỡng liên quan cho chế độ "ưu tiên tài liệu" (H2, 09/12/2026)
 
@@ -935,3 +936,4 @@ Recursive-500 và recursive-300 chỉ hơn ở MLQA (+0,203 và +0,255). Số đ
 - **Câu đúng chủ đề nhưng không có đáp án** (Negative Rejection) không bắt được bằng ngưỡng khoảng cách, vì chúng vẫn gần tài liệu. Phần này dựa vào lời dặn "ưu tiên tài liệu" trong prompt; TASK-83 đo.
 - Câu lạc chủ đề ở đây là lạc hẳn sang bộ dữ liệu khác, dễ hơn câu lạc chủ đề thật trong cùng lĩnh vực; tỷ lệ loại 99% là cận trên.
 - Một mô hình embedding, một lần chạy; ngưỡng chỉ áp cho khoảng cách cosine phía vector (graph giữ đoạn khớp thực thể, hybrid dùng khoảng cách cosine của phía vector).
+- Ngưỡng structure-300/500/1000 tính trên cách cắt `structure` còn lỗi gộp nhóm cuối (xem hạn chế mục 19); ngưỡng fixed-1000 (đang dùng) không bị ảnh hưởng.

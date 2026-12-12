@@ -457,8 +457,8 @@ interface RetrievalTestResult {
 
 /**
  * Retrieval test (idea from Dify): shows which chunks the saved config retrieves for a question.
- * No LLM call and no credit charged (one embedding call for vector agents), so creators can tune
- * chunking / top-k / kb type before chatting.
+ * No answer is generated and no credit is charged (one embedding call for vector agents; one gpt-4o-mini
+ * call when "Rewrite question" is on), so creators can tune chunking / top-k / kb type before chatting.
  */
 function RetrievalTest({ agentId, token, defaultTopK }: { agentId: string; token: string | null; defaultTopK: string }) {
   const [question, setQuestion] = useState("");
@@ -492,8 +492,9 @@ function RetrievalTest({ agentId, token, defaultTopK }: { agentId: string; token
         <span style={{ fontWeight: 500 }}>Retrieval test</span>
       </div>
       <p className="faint" style={{ fontSize: "var(--t-2)", margin: 0 }}>
-        Runs only the retrieve step with the <b>saved</b> config (save first if you changed it). No LLM call and no
-        credit charged. Lower distance = closer to the question.
+        Runs the <b>saved</b> pipeline up to the LLM call (save first if you changed it): no answer is generated and
+        no credit is charged. If &quot;Rewrite question&quot; is on, each test still makes one gpt-4o-mini call to
+        rewrite the question. Lower distance = closer to the question.
       </p>
       <div className="row">
         <input
