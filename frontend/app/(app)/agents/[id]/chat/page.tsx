@@ -30,6 +30,13 @@ function formatSources(sources: RagSource[]): string {
     .join("; ");
 }
 
+// UNKNOWN: the passages were sent to the model but it did not say whether they support the answer.
+function sourcesLabel(status: ChatMessage["answer_status"]): string {
+  if (status === "PARTIAL") return "Partly answered from";
+  if (status === "UNKNOWN") return "Retrieved (answer not verified)";
+  return "Sources";
+}
+
 // H5: links cited by a web search, shown with their domain.
 function WebSources({ sources }: { sources: RagSource[] }) {
   return (
@@ -230,7 +237,12 @@ export default function AgentChatPage({ params }: ChatPageProps) {
       (message) => {
         const received: ChatSourcesEvent | null = sources;
         const withSources: ChatMessage = received
-          ? { ...message, rag_sources: received.sources, grounded: received.grounded }
+          ? {
+              ...message,
+              rag_sources: received.sources,
+              grounded: received.grounded,
+              answer_status: received.answer_status,
+            }
           : message;
         setMessages((prev) => [...prev, withSources]);
         setMemoryRefresh((n) => n + 1);
@@ -298,7 +310,7 @@ export default function AgentChatPage({ params }: ChatPageProps) {
                   <WebSources sources={m.rag_sources} />
                 ) : (
                   <div className="faint mono" style={{ fontSize: "var(--t-1)", marginTop: 6 }}>
-                    Sources: {formatSources(m.rag_sources)}
+                    {sourcesLabel(m.answer_status)}: {formatSources(m.rag_sources)}
                   </div>
                 )
               )}

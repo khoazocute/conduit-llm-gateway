@@ -180,6 +180,39 @@ class ChunkEndpointTest(EndpointTestBase):
                     self.assertEqual(self.post(method, params).status_code, 422)
             fake.assert_not_called()
 
+    def test_text_over_the_character_limit_is_rejected_before_any_embedding(self):
+        with mock.patch.dict(os.environ, {"MAX_TEXT_CHARS": "100"}), mock.patch.object(main, "embed") as fake:
+            r = self.client.post("/chunk-embed", files={"file": ("a.txt", ("word. " * 100).encode())},
+                                 data={"method": "semantic"}, headers={"X-Internal-Token": TOKEN})
+            fake.assert_not_called()
+        self.assertEqual(r.status_code, 422)
+        self.assertIn("characters", r.json()["detail"])
+
+    def test_semantic_file_certain_to_exceed_the_chunk_limit_is_rejected_before_any_embedding(self):
+        with mock.patch.dict(os.environ, {"MAX_CHUNKS": "2"}), mock.patch.object(main, "embed") as fake:
+            r = self.client.post("/chunk-embed", files={"file": ("a.txt", ("Cau nay dai. " * 100).encode())},
+                                 data={"method": "semantic", "params": '{"max_size": 200}'},
+                                 headers={"X-Internal-Token": TOKEN})
+            fake.assert_not_called()
+        self.assertEqual(r.status_code, 422)
+        self.assertIn("at least", r.json()["detail"])
+
+    def test_more_than_200_small_chunks_are_accepted_whole(self):
+        def fake_embed(texts, **kwargs):
+            return [[0.5] * EMBEDDING_DIMENSIONS for _ in texts], 1
+
+        text = "word " * 15000  # 75.000 ký tự, khoảng 250 đoạn 300 ký tự
+        # Lớp test đặt MAX_CHUNKS = 50; ở đây kiểm đúng giá trị mặc định mới (1000).
+        with mock.patch.dict(os.environ, {"MAX_CHUNKS": "1000"}), \
+                mock.patch.object(main, "embed", side_effect=fake_embed):
+            r = self.client.post("/chunk-embed", files={"file": ("a.txt", text.encode())},
+                                 data={"method": "structure", "params": '{"size": 300}'},
+                                 headers={"X-Internal-Token": TOKEN})
+        self.assertEqual(r.status_code, 200, r.text)
+        chunks = r.json()["chunks"]
+        self.assertGreater(len(chunks), 200)
+        self.assertGreaterEqual(sum(c["text"].count("word") for c in chunks), 15000)  # không mất chữ nào
+
     def test_too_many_chunks_is_422(self):
         with mock.patch.dict(os.environ, {"MAX_CHUNKS": "2"}):
             r = self.post("fixed", {"size": 200, "overlap": 0})

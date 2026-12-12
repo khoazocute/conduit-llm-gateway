@@ -184,14 +184,20 @@ export interface ChatMessage {
    * null = no RAG, or a greeting / memory answer.
    */
   grounded?: boolean | null;
+  /** Status the answer declared about its evidence, checked by the backend; null when no documents were used. */
+  answer_status?: AnswerStatus | null;
   suggestions?: MessageSuggestions | null;
   created_at: string;
 }
+
+/** UNKNOWN = the model did not report a valid status: never treat it as answered. */
+export type AnswerStatus = "ANSWERED" | "PARTIAL" | "INSUFFICIENT_EVIDENCE" | "UNKNOWN";
 
 /** SSE "sources" event, sent right before "done" when RAG was used. */
 export interface ChatSourcesEvent {
   sources: RagSource[];
   grounded: boolean | null;
+  answer_status?: AnswerStatus | null;
 }
 
 /** K2: GET /agents/{id}/memories - what the agent remembers about the signed-in user. */

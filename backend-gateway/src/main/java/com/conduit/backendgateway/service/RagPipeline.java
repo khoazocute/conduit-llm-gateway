@@ -86,6 +86,11 @@ public class RagPipeline {
     @Value("${app.rag.relevance.max-distance:0}")
     private double defaultMaxDistance;
 
+    // P0 (12/12): true = nguong chi quyet dinh TU CHOI (cong). Co it nhat mot doan qua nguong thi giu du top-k;
+    // false = loc tung doan. Loc tung doan bo mat bang chung o cac doan hang 2-5 (docs/tasks/2026-12-07/log-hung.md).
+    @Value("${app.rag.relevance.gate-only:false}")
+    private boolean defaultGateOnly;
+
     // Cat danh sach gop khi agent khong cau hinh top_k (cung gia tri mac dinh voi hai service truy hoi).
     @Value("${app.rag.top-k:4}")
     private int defaultTopK = 4;
@@ -334,7 +339,7 @@ public class RagPipeline {
     // ---- module filter_relevance -----------------------------------------------------------------------------
 
     private void filterRelevance(PipelineState state, Map<String, Object> params) {
-        double max = params.get("max_distance") instanceof Number n ? n.doubleValue() : defaultMaxDistance;
+        double max = params.get("max_distance") instanceof Number n ? n.doubleValue() : systemMaxDistance(state.config());
         if (max <= 0) {
             return; // khong co nguong (creator khong dat, he thong chua hieu chinh): khong loc
         }
@@ -349,12 +354,40 @@ public class RagPipeline {
             boolean relevant = state.graphKeys().contains(key) || cosine == null || cosine <= max;
             (relevant ? kept : dropped).add(c);
         }
+        boolean gateOnly = params.get("gate_only") instanceof Boolean b ? b : defaultGateOnly;
+        if (gateOnly && !kept.isEmpty()) {
+            kept = new ArrayList<>(before);
+            dropped = new ArrayList<>();
+        }
         state.setChunks(kept);
         state.setFilteredOut(dropped);
         // "Khong doan nao lien quan" chi khang dinh khi co ung vien bi loai, hoac kho graph tra rong (khong khop thuc
         // the). Vector/lai tra rong khi agent co tai lieu = loi truy hoi, khong phai "tai lieu khong co thong tin".
         KbType type = state.config() == null ? KbType.vector : state.config().kbType();
         state.setRelevanceFiltered(!before.isEmpty() || type == KbType.graph);
+    }
+
+    /**
+     * Nguong he thong theo cach cat: doan cang ngan thi khoang cach cang nho, nen mot nguong chung se qua long. Cac
+     * moc giu ty le loai cau lac chu de >= 97% (distances.csv, relevance-calibration-real-20261209). Chi fixed co lon
+     * (mac dinh) dung nguong cau hinh; "auto"/recursive/semantic coi nhu cat theo cau truc. Khong bao gio noi long hon
+     * nguong nguoi van hanh dat.
+     */
+    private double systemMaxDistance(RagConfig config) {
+        RagConfig.Chunking chunking = config == null ? null : config.chunking();
+        if (defaultMaxDistance <= 0 || chunking == null) {
+            return defaultMaxDistance;
+        }
+        int size = chunking.params() != null && chunking.params().get("chunk_size") instanceof Number n
+                ? n.intValue() : 1000;
+        if (size <= 300) {
+            return Math.min(defaultMaxDistance, 0.63);
+        }
+        if (size <= 500) {
+            return Math.min(defaultMaxDistance, 0.67);
+        }
+        return chunking.method() == null || chunking.method().equals("fixed")
+                ? defaultMaxDistance : Math.min(defaultMaxDistance, 0.71);
     }
 
     // ---- module build_context --------------------------------------------------------------------------------
@@ -477,6 +510,11 @@ public class RagPipeline {
     /** Chi cho test (H2). */
     void setDefaultMaxDistance(double defaultMaxDistance) {
         this.defaultMaxDistance = defaultMaxDistance;
+    }
+
+    /** Chi cho test (P0 12/12). */
+    void setDefaultGateOnly(boolean defaultGateOnly) {
+        this.defaultGateOnly = defaultGateOnly;
     }
 
     /** Chi cho test (TASK-77b). */

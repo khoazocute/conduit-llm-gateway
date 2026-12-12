@@ -21,6 +21,7 @@ import com.conduit.backendgateway.adapter.ChatTurn;
 import com.conduit.backendgateway.domain.Agent;
 import com.conduit.backendgateway.domain.Conversation;
 import com.conduit.backendgateway.domain.Message;
+import com.conduit.backendgateway.domain.enums.AnswerStatus;
 import com.conduit.backendgateway.domain.ModelPricing;
 import com.conduit.backendgateway.domain.RoutingDecision;
 import com.conduit.backendgateway.domain.UsageLog;
@@ -550,6 +551,76 @@ class ChatServiceTest {
 
         assertThat(savedAssistant().getSuggestions().webSearchQuery()).isEqualTo("thu do nuoc Uc?");
         assertThat(savedAssistant().getSuggestions().questions()).isEmpty();
+    }
+
+    // ---- hop dong tra loi: dong STATUS o nhanh CO doan lien quan ---------------------------------------------
+
+    private com.conduit.backendgateway.rag.AiServiceClient answerWithRelevantPassage(String modelAnswer) {
+        agentWithDocumentsAndOnlyAnUnrelatedPassage(true);
+        com.conduit.backendgateway.repository.KnowledgeBaseRepository.RetrievedChunk near =
+                mock(com.conduit.backendgateway.repository.KnowledgeBaseRepository.RetrievedChunk.class);
+        when(near.getSourceFile()).thenReturn("hoc-phi.txt");
+        when(near.getChunkIndex()).thenReturn(0);
+        when(near.getDistance()).thenReturn(0.2);
+        when(near.getChunkText()).thenReturn("Hoc phi 60 trieu");
+        when(knowledgeRetrievalService.retrieve(agent.getId(), "thu do nuoc Uc?", 5)).thenReturn(List.of(near));
+        answers(modelAnswer);
+        com.conduit.backendgateway.rag.AiServiceClient ai = mock(com.conduit.backendgateway.rag.AiServiceClient.class);
+        when(ai.suggestQuestions(any(), any())).thenReturn(
+                new com.conduit.backendgateway.rag.SuggestedQuestions(List.of("Hoc phi?"), "gpt-4o-mini", 1, 1));
+        withSuggestions(ai).sendMessage(CONVERSATION, USER, "thu do nuoc Uc?", emitter);
+        return ai;
+    }
+
+    @Test
+    void answeredKeepsSourcesAndTheStatusLineIsNeitherStoredNorStreamed() {
+        answerWithRelevantPassage("Hoc phi 60 trieu.\nSTATUS: ANSWERED");
+
+        Message assistant = savedAssistant();
+        assertThat(assistant.getContent()).isEqualTo("Hoc phi 60 trieu.");
+        assertThat(assistant.getAnswerStatus()).isEqualTo(AnswerStatus.ANSWERED);
+        assertThat(assistant.getGrounded()).isTrue();
+        assertThat(assistant.getRagSources()).hasSize(1);
+        assertThat(assistant.getSuggestions()).isNull();
+        assertThat(emitter.events).noneMatch(e -> e.contains("STATUS:"));
+        assertThat(emitter.events).anyMatch(e -> e.contains("answer_status=ANSWERED"));
+    }
+
+    @Test
+    void partialKeepsSourcesAndOffersOnlyTheWebSearch() {
+        com.conduit.backendgateway.rag.AiServiceClient ai =
+                answerWithRelevantPassage("Hoc phi 60 trieu, tai lieu khong neu han nop.\nSTATUS: PARTIAL");
+
+        Message assistant = savedAssistant();
+        assertThat(assistant.getAnswerStatus()).isEqualTo(AnswerStatus.PARTIAL);
+        assertThat(assistant.getRagSources()).hasSize(1);
+        assertThat(assistant.getSuggestions().webSearchQuery()).isEqualTo("thu do nuoc Uc?");
+        assertThat(assistant.getSuggestions().questions()).isEmpty();
+        verify(ai, org.mockito.Mockito.never()).suggestQuestions(any(), any());
+    }
+
+    @Test
+    void insufficientEvidenceWithRetrievedPassagesHidesSourcesAndOffersSuggestions() {
+        answerWithRelevantPassage("Tai lieu khong co thong tin nay.\nSTATUS: INSUFFICIENT_EVIDENCE");
+
+        Message assistant = savedAssistant();
+        assertThat(assistant.getAnswerStatus()).isEqualTo(AnswerStatus.INSUFFICIENT_EVIDENCE);
+        assertThat(assistant.getGrounded()).isFalse();
+        assertThat(assistant.getRagSources()).isNull();
+        assertThat(assistant.getSuggestions().webSearchQuery()).isEqualTo("thu do nuoc Uc?");
+        assertThat(assistant.getSuggestions().questions()).containsExactly("Hoc phi?");
+        assertThat(emitter.events).noneMatch(e -> e.contains("hoc-phi.txt"));
+    }
+
+    @Test
+    void aMissingStatusIsUnknownNeverAnswered() {
+        answerWithRelevantPassage("Thu do nuoc Uc la Canberra.");
+
+        Message assistant = savedAssistant();
+        assertThat(assistant.getAnswerStatus()).isEqualTo(AnswerStatus.UNKNOWN);
+        assertThat(assistant.getGrounded()).isNull();
+        assertThat(assistant.getSuggestions()).isNull();
+        assertThat(assistant.getContent()).isEqualTo("Thu do nuoc Uc la Canberra.");
     }
 
     @Test

@@ -371,6 +371,9 @@ class AgentRagConfigServiceTest {
         assertThatThrownBy(() -> AgentRagConfigService.normalizePipeline(List.of(
                 step("filter_relevance", true, Map.of("max_distance", 3.0)))))
                 .isInstanceOf(InvalidRagConfigException.class).hasMessageContaining("max_distance");
+        assertThatThrownBy(() -> AgentRagConfigService.normalizePipeline(List.of(
+                step("filter_relevance", true, Map.of("gate_only", "yes")))))
+                .isInstanceOf(InvalidRagConfigException.class).hasMessageContaining("gate_only");
     }
 
     @Test

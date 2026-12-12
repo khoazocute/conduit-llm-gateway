@@ -76,7 +76,8 @@ public final class RagConfigOptions {
                     "top_k", new ParamSpec(ParamType.INT, 1, 20),
                     "context_chars", new ParamSpec(ParamType.INT, 500, 20000)),
             "filter_relevance", Map.of(
-                    "max_distance", new ParamSpec(ParamType.NUMBER, 0.01, 2.0)));
+                    "max_distance", new ParamSpec(ParamType.NUMBER, 0.01, 2.0),
+                    "gate_only", new ParamSpec(ParamType.BOOLEAN, 0, 0)));
 
     public static final int TOP_K_MIN = 1;
     public static final int TOP_K_MAX = 20;

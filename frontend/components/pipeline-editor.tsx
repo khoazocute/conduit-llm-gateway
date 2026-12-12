@@ -43,9 +43,12 @@ const MODULES: Record<
   filter_relevance: {
     label: "Filter by relevance",
     help:
-      "Keeps only passages close enough to the question. If none is, the agent says its documents do not cover the question and suggests other questions instead of answering from general knowledge. Empty = platform default (0.67, calibrated so 95% of on-topic questions pass).",
+      "Decides whether the documents cover the question by how close the passages are. If none is close enough, the agent says its documents do not cover the question and suggests other questions instead of answering from general knowledge. Empty = platform default.",
     ready: true,
-    params: [{ key: "max_distance", label: "Max distance", kind: "number", min: 0.01, max: 2, note: "empty = 0.67; smaller = stricter" }],
+    params: [
+      { key: "max_distance", label: "Max distance", kind: "number", min: 0.01, max: 2, note: "empty = platform default, stricter for short chunks; smaller = stricter" },
+      { key: "gate_only", label: "Keep all passages once one is close enough", kind: "optionalBoolean" },
+    ],
   },
   build_context: {
     label: "Build reference context",
@@ -68,7 +71,7 @@ const MODULES: Record<
 interface ParamField {
   key: string;
   label: string;
-  kind: "int" | "number" | "boolean";
+  kind: "int" | "number" | "boolean" | "optionalBoolean";
   min?: number;
   max?: number;
   note?: string;
@@ -166,6 +169,23 @@ export function PipelineEditor({ steps, onChange }: PipelineEditorProps) {
           <input type="checkbox" checked={value === true} onChange={(e) => setParam(name, field.key, e.target.checked)} />
           <span>{field.label}</span>
           {field.note && <span className="faint">({field.note})</span>}
+        </label>
+      );
+    }
+    if (field.kind === "optionalBoolean") {
+      // Three states: unset follows the platform default, which the browser does not know.
+      return (
+        <label className="row" style={{ gap: 6 }}>
+          <span>{field.label}</span>
+          <select
+            className="input"
+            value={typeof value === "boolean" ? String(value) : ""}
+            onChange={(e) => setParam(name, field.key, e.target.value === "" ? undefined : e.target.value === "true")}
+          >
+            <option value="">Platform default</option>
+            <option value="true">Yes</option>
+            <option value="false">No, drop far passages</option>
+          </select>
         </label>
       );
     }

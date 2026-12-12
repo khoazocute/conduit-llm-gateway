@@ -5,7 +5,7 @@ import os
 
 from fastapi import Body, FastAPI, File, Form, Header, HTTPException, UploadFile
 
-from chunking import AUTO_METHOD, DEFAULT_METHOD, Chunk, chunk, resolve_method
+from chunking import AUTO_METHOD, DEFAULT_METHOD, Chunk, chunk, min_semantic_chunks, normalize, resolve_method
 from graph import EXTRACT_MAX_TOKENS_DEFAULT, GraphError, GraphStore, extract_graph
 from ingest import DocumentError, EmbeddingError, embed, extract_text
 from memory import MemoryLLMError, extract_memories, summarize
@@ -140,7 +140,31 @@ def _resolve_method(text: str, method: str, params: str) -> str:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-def _chunk_document(text: str, method: str, params: dict) -> tuple[list[Chunk], _BatchedEmbedder]:
+def _chunk_document(
+    text: str, method: str, params: dict, max_chunks: int | None = None, label: str = "limit"
+) -> tuple[list[Chunk], _BatchedEmbedder]:
+    """Chia đoạn kèm kiểm trước (preflight). Vượt giới hạn thì từ chối CẢ file (422), không bao giờ cắt bớt.
+
+    Thứ tự: (1) số ký tự, trước mọi việc khác; (2) "semantic" (embed ngay lúc cắt): từ chối nếu cận dưới số đoạn
+    đã vượt giới hạn, trước khi embed; (3) số đoạn thật, trước khi embed đoạn (và trước khi trích đồ thị).
+    Riêng "semantic" sát ngưỡng vẫn có thể tốn phí embedding lúc cắt rồi mới bị từ chối ở (3); phí đó bị chặn
+    trên bởi giới hạn ký tự.
+    """
+    if max_chunks is None:
+        max_chunks = _int_setting("MAX_CHUNKS", 1000)
+    # Mặc định = 200 đoạn x 8.000 ký tự: file lớn nhất mà giới hạn 200 đoạn trước đây còn nhận được.
+    max_chars = _int_setting("MAX_TEXT_CHARS", 1_600_000)
+    characters = len(normalize(text))
+    if characters > max_chars:
+        raise HTTPException(
+            status_code=422, detail=f"File has {characters} characters of text, limit is {max_chars}"
+        )
+    if method == "semantic":
+        expected = min_semantic_chunks(text, params)
+        if expected > max_chunks:
+            raise HTTPException(
+                status_code=422, detail=f"File produces at least {expected} chunks, {label} is {max_chunks}"
+            )
     embedder = _BatchedEmbedder()
     try:
         chunks = chunk(text, method, params, embed_fn=embedder)
@@ -149,10 +173,9 @@ def _chunk_document(text: str, method: str, params: dict) -> tuple[list[Chunk], 
     if not chunks:
         # Thường là PDF scan (ảnh), không có lớp chữ. Không làm OCR.
         raise HTTPException(status_code=422, detail="No extractable text in file")
-    max_chunks = _int_setting("MAX_CHUNKS", 200)
     if len(chunks) > max_chunks:
         raise HTTPException(
-            status_code=422, detail=f"File produces {len(chunks)} chunks, limit is {max_chunks}"
+            status_code=422, detail=f"File produces {len(chunks)} chunks, {label} is {max_chunks}"
         )
     return chunks, embedder
 
@@ -353,10 +376,8 @@ def graph_ingest(
     text = _read_document(file)
     method_used = _resolve_method(text, method, params)
     parsed = _parse_params(method_used, params)
-    chunks, embedder = _chunk_document(text, method_used, parsed)
-    max_chunks = _int_setting("MAX_GRAPH_CHUNKS", 100)
-    if len(chunks) > max_chunks:
-        raise HTTPException(status_code=422, detail=f"File produces {len(chunks)} chunks, graph limit is {max_chunks}")
+    max_chunks = min(_int_setting("MAX_GRAPH_CHUNKS", 100), _int_setting("MAX_CHUNKS", 1000))
+    chunks, embedder = _chunk_document(text, method_used, parsed, max_chunks, "graph limit")
     store = _store_or_503()
     model = _setting("GRAPH_EXTRACT_MODEL", "gpt-4o-mini")
     totals = {"entities": 0, "relations": 0, "prompt_tokens": 0, "completion_tokens": 0, "failed_chunks": 0}

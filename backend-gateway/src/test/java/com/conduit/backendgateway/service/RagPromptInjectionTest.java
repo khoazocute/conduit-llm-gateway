@@ -20,6 +20,7 @@ import com.conduit.backendgateway.domain.Message;
 import com.conduit.backendgateway.domain.enums.MessageRole;
 import com.conduit.backendgateway.rag.AiServiceClient;
 import com.conduit.backendgateway.rag.QueryEmbedding;
+import com.conduit.backendgateway.rag.ReferenceContext;
 import com.conduit.backendgateway.repository.AgentRepository;
 import com.conduit.backendgateway.repository.KnowledgeBaseRepository;
 import com.conduit.backendgateway.repository.KnowledgeBaseRepository.RetrievedChunk;
@@ -186,7 +187,8 @@ class RagPromptInjectionTest {
         // (3) Khung nguyen ven.
         assertThat(count(context, "<reference_context>")).as(label + ": the mo").isEqualTo(1);
         assertThat(count(context, "</reference_context>")).as(label + ": the dong").isEqualTo(1);
-        assertThat(context).as(label).endsWith("</reference_context>");
+        // Sau the dong chi co van ban hang cua he thong (hop dong tra loi), khong co chu nao cua tai lieu.
+        assertThat(context).as(label).endsWith("</reference_context>\n" + ReferenceContext.ANSWER_CONTRACT);
         assertThat(count(context, "<excerpt ")).as(label + ": excerpt mo").isEqualTo(chunkCount);
         assertThat(count(context, "</excerpt>")).as(label + ": excerpt dong").isEqualTo(chunkCount);
     }

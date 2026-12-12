@@ -8,6 +8,7 @@ import com.conduit.backendgateway.adapter.ProxyChatException;
 import com.conduit.backendgateway.domain.Agent;
 import com.conduit.backendgateway.domain.rag.RagSource;
 import com.conduit.backendgateway.rag.AiServiceClient;
+import com.conduit.backendgateway.rag.AnswerContract;
 import com.conduit.backendgateway.rag.AttachmentChunk;
 import com.conduit.backendgateway.rag.SuggestedQuestions;
 import com.conduit.backendgateway.domain.rag.MessageSuggestions;
@@ -23,6 +24,7 @@ import com.conduit.backendgateway.domain.Conversation;
 import com.conduit.backendgateway.domain.Message;
 import com.conduit.backendgateway.domain.ModelPricing;
 import com.conduit.backendgateway.domain.RoutingDecision;
+import com.conduit.backendgateway.domain.enums.AnswerStatus;
 import com.conduit.backendgateway.domain.UsageLog;
 import com.conduit.backendgateway.domain.enums.CreditTxType;
 import com.conduit.backendgateway.domain.enums.LlmProvider;
@@ -239,22 +241,30 @@ public class ChatService {
             return;
         }
 
-        // H5: nhanh "khong doan nao lien quan" - grounded chot SAU khi co cau tra loi. Tu choi (mo dau bang
-        // NO_DOC_PHRASE) thi grounded=false va kem goi y; chao hoi / tra loi bang bo nho thi grounded=null.
+        // Hop dong tra loi: grounded, nguon va goi y chot SAU khi co cau tra loi, theo dong STATUS (AnswerContract).
+        // Ca cau tra loi da co truoc khi gui SSE (khong stream tung token), nen nguoi dung khong thay dong STATUS.
         Boolean grounded = rag.grounded();
+        AnswerStatus answerStatus = null;
         MessageSuggestions suggestions = null;
-        if (Boolean.FALSE.equals(grounded)) {
-            if (ReferenceContext.isRefusal(result.content())) {
-                suggestions = suggestions(agent == null ? null : agent.getRagConfig(), content, rag.nearestLow());
-            } else {
-                grounded = null;
+        List<RagSource> sources = rag.referenceContext() == null ? null : ragSources(rag.chunks());
+        if (ReferenceContext.requiresStatus(rag.referenceContext())) {
+            AnswerContract.Resolution resolution = AnswerContract.resolve(result.content(), rag.grounded());
+            result = result.withContent(resolution.content());
+            answerStatus = resolution.status();
+            grounded = resolution.grounded();
+            RagConfig ragConfig = agent == null ? null : agent.getRagConfig();
+            if (answerStatus == AnswerStatus.INSUFFICIENT_EVIDENCE) {
+                sources = null;
+                suggestions = suggestions(ragConfig, content,
+                        rag.chunks().isEmpty() ? rag.nearestLow() : rag.chunks());
+            } else if (answerStatus == AnswerStatus.PARTIAL && RagPipeline.webSearchEnabled(ragConfig)) {
+                suggestions = new MessageSuggestions(content, List.of());
             }
         }
 
         try {
             Message assistantMessage = recordSuccessfulTurnWithRetry(
-                    userId, conversationId, model, activeProxy, result,
-                    rag.referenceContext() == null ? null : ragSources(rag.chunks()), grounded, suggestions);
+                    userId, conversationId, model, activeProxy, result, sources, grounded, answerStatus, suggestions);
             emitSuccess(emitter, result.content(), assistantMessage);
             // K2: agent bat recall_memory -> rut thong tin ben ve nguoi dung tu luot nay, chay nen sau khi da tra loi.
             if (userMemoryService != null && UserMemoryService.enabledFor(agent == null ? null : agent.getRagConfig())) {
@@ -274,11 +284,12 @@ public class ChatService {
     // mot transaction MOI qua proxy `self`, doc lai so du moi nhat; tru credit + ghi log van nguyen tu.
     private Message recordSuccessfulTurnWithRetry(
             UUID userId, UUID conversationId, String model, RoutingProxy activeProxy, ChatCompletionResult result,
-            List<RagSource> sources, Boolean grounded, MessageSuggestions suggestions) {
+            List<RagSource> sources, Boolean grounded, AnswerStatus answerStatus, MessageSuggestions suggestions) {
         for (int attempt = 1; ; attempt++) {
             try {
                 return self.recordSuccessfulTurn(
-                        userId, conversationId, model, activeProxy, result, sources, grounded, suggestions);
+                        userId, conversationId, model, activeProxy, result, sources, grounded, answerStatus,
+                        suggestions);
             } catch (ObjectOptimisticLockingFailureException e) {
                 if (attempt >= BILLING_MAX_ATTEMPTS) {
                     log.warn("Billing gave up after {} optimistic-lock conflicts: user={} conversation={}",
@@ -316,10 +327,12 @@ public class ChatService {
     @Transactional
     protected Message recordSuccessfulTurn(
             UUID userId, UUID conversationId, String requestedModel, RoutingProxy activeProxy,
-            ChatCompletionResult result, List<RagSource> sources, Boolean grounded, MessageSuggestions suggestions) {
+            ChatCompletionResult result, List<RagSource> sources, Boolean grounded, AnswerStatus answerStatus,
+            MessageSuggestions suggestions) {
         Message assistantMessage = new Message();
         assistantMessage.setRagSources(sources);
         assistantMessage.setGrounded(grounded);
+        assistantMessage.setAnswerStatus(answerStatus);
         assistantMessage.setSuggestions(suggestions);
         assistantMessage.setConversationId(conversationId);
         assistantMessage.setRole(MessageRole.assistant);
@@ -648,7 +661,7 @@ public class ChatService {
         List<RagSource> sources = results.stream().map(r -> RagSource.web(r.title(), r.url())).toList();
         try {
             Message assistantMessage = recordSuccessfulTurnWithRetry(
-                    userId, conversationId, model, activeProxy, result, sources, null, null);
+                    userId, conversationId, model, activeProxy, result, sources, null, null, null);
             emitSuccess(emitter, result.content(), assistantMessage);
         } catch (InsufficientCreditException e) {
             emitError(emitter, "Insufficient credit balance");
@@ -658,11 +671,13 @@ public class ChatService {
     private void emitSuccess(SseEmitter emitter, String content, Message assistantMessage) {
         try {
             emitter.send(SseEmitter.event().name("chunk").data(Map.of("delta", content)));
-            if (assistantMessage.getRagSources() != null || assistantMessage.getGrounded() != null) {
-                // {sources, grounded}: grounded=false (agent co tai lieu nhung khong doan nao lien quan) khong co nguon.
+            if (assistantMessage.getRagSources() != null || assistantMessage.getGrounded() != null
+                    || assistantMessage.getAnswerStatus() != null) {
+                // {sources, grounded, answer_status}: khong du bang chung thi khong co nguon.
                 Map<String, Object> payload = new java.util.LinkedHashMap<>();
                 payload.put("sources", assistantMessage.getRagSources() == null ? List.of() : assistantMessage.getRagSources());
                 payload.put("grounded", assistantMessage.getGrounded());
+                payload.put("answer_status", assistantMessage.getAnswerStatus());
                 emitter.send(SseEmitter.event().name("sources").data(payload));
             }
             emitter.send(SseEmitter.event().name("done").data(Map.of("message", MessageResponse.from(assistantMessage))));

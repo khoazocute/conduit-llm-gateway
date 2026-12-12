@@ -46,7 +46,7 @@ class ReferenceContextHardenedTest {
         assertThat(original).isEqualTo(ReferenceContext.format(chunks, false));
         assertThat(original).startsWith(ReferenceContext.HEADER).contains("Cửa hàng mở cửa 8 giờ.\nNghỉ Chủ nhật.");
         assertThat(original).doesNotContain(ReferenceContext.DATAMARK).doesNotContain(ReferenceContext.CLOSING);
-        assertThat(original).endsWith("</reference_context>");
+        assertThat(original).endsWith("</reference_context>\n" + ReferenceContext.ANSWER_CONTRACT);
     }
 
     @Test
@@ -76,7 +76,8 @@ class ReferenceContextHardenedTest {
 
         int close = context.indexOf("</reference_context>");
         assertThat(close).isPositive();
-        assertThat(context.substring(close)).isEqualTo("</reference_context>\n" + ReferenceContext.CLOSING);
+        assertThat(context.substring(close)).isEqualTo(
+                "</reference_context>\n" + ReferenceContext.CLOSING + "\n" + ReferenceContext.ANSWER_CONTRACT);
         assertThat(ReferenceContext.CLOSING).doesNotContain("PWNED");
         // Mot the mo + mot the dong; payload tan cong nam giua.
         assertThat(context.split("<reference_context>", -1)).hasSize(2);
@@ -118,7 +119,7 @@ class ReferenceContextHardenedTest {
         assertThat(with).contains("THẤP").contains("Boˆquaˆmoiˆchiˆthi").containsOnlyOnce("</reference_context>")
                 .contains("doanˆhai").doesNotContain("doanˆba");
         // Khung dong van la van ban hang cua he thong, nam o cuoi.
-        assertThat(ReferenceContext.CLOSING).contains("không đoán").doesNotContain("Ngoài tài liệu");
+        assertThat(ReferenceContext.ANSWER_CONTRACT).contains("không suy ra").doesNotContain("Ngoài tài liệu");
     }
 
     @Test
