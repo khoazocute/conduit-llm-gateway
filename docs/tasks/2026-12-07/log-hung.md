@@ -178,3 +178,86 @@ Kiểm: Java 275/275, ai-service 193/193, `e2e_test.sh` 123/123, `e2e_workflow_t
 - **Chất lượng:** đoạn trích ngắn có thể cũ hơn. Lượt đo trả giá vàng ngày 10/12, lượt Haiku trước đó trả ngày 12/12. Mới thử 1 câu.
 - **Kiểm:** Java 279/279, `e2e_test.sh` 0 fail, `tsc` và `eslint` sạch. Chưa thử lại trên trình duyệt sau khi đổi.
 - **Khoa cần làm:** thêm `TAVILY_API_KEY` (lấy miễn phí ở tavily.com) vào `.env` nếu muốn thử tìm web.
+
+## 12/12 - Đăng ký trước: cổng từ chối top-1 và sửa đổi TASK-83 (ghi TRƯỚC khi chạy)
+
+**Bối cảnh:** review RAG (`RAG_AUDIT.md`) thấy `filter_relevance` lọc từng đoạn ở 0,67 làm mất bằng chứng và từ chối oan khi chỉ tìm trong đúng tài liệu (MLQA dev 15,5%). Ứng viên trên dev: **cổng top-1 ở 0,73** (ngưỡng chỉ quyết định từ chối hay không; qua cổng thì giữ đủ top-k). Ngưỡng 0,73 được chọn **sau khi đã xem dev**, nên chỉ kết luận theo tập test.
+
+**A1 - xác nhận truy hồi trên test** (`experiments/rag/validate_relevance_gate.py`)
+- Câu đúng tài liệu: `prepared-83` Qasper 200, MLQA 200; fixed-1000; top 5; chế độ pool và chế độ chỉ đúng tài liệu.
+- Lạc chủ đề khác ngôn ngữ: câu test Qasper trên pool MLQA test và ngược lại. Cùng ngôn ngữ: câu test Qasper trên pool ConditionalQA (dev). Ghép pool theo thứ tự câu.
+- Bổ sung, chỉ mô tả: pool khác cùng bộ không chung tài liệu; 79 câu Qasper không trả lời được (tỷ lệ bị cổng chặn).
+- So: không lọc; từng đoạn 0,67 (hiện tại); cổng 0,67; từng đoạn 0,73; cổng 0,73.
+
+**Sửa đổi TASK-83** (bản đăng ký gốc 06/12 ở `docs/tasks/2026-11-16/log-hung.md`; chưa gọi lượt nào)
+1. Khuôn ngữ cảnh, câu từ chối và nhánh "không đoạn nào liên quan" đọc thẳng từ `ReferenceContext.java` hiện tại.
+2. Lượt system là instructions của agent thí nghiệm, nguyên văn: `Trả lời cùng ngôn ngữ với câu hỏi, ngắn gọn (một cụm từ hoặc một câu). Nếu tài liệu không chứa câu trả lời thì trả lời đúng nguyên văn: "Tài liệu của agent không có thông tin về câu hỏi này."` Từ chối = câu trả lời mở đầu bằng câu đó (như `ReferenceContext.isRefusal`).
+3. Bốn cách cắt chạy **không lọc** như cũ; luật chọn cách cắt **không đổi**. Câu "TASK-83 dùng đúng ngưỡng của từng cấu hình" ở `docs/experiment-results.md` mục 20 không còn đúng.
+4. Thêm ba nhánh trên fixed-1000: từng đoạn 0,67, cổng 0,67, cổng 0,73 (lọc sau khi cắt ngân sách, đúng thứ tự sản phẩm).
+5. Kiểm tay: 30 câu trả lời của nhánh fixed-1000 không lọc (15 Qasper, 15 MLQA, seed 42); Hùng gán nhãn trước, rồi mới mở file phán quyết của LLM.
+
+**Luật quyết định cổng (khóa)** - cổng 0,73 được bật mặc định khi đủ cả bốn:
+1. Tỷ lệ loại câu lạc chủ đề trên test ≥ 97% ở cả khác ngôn ngữ và cùng ngôn ngữ.
+2. Negative Rejection đầu-cuối không giảm quá 5 điểm phần trăm so với từng đoạn 0,67.
+3. Evidence Recall@top5 MLQA, chế độ chỉ đúng tài liệu, hơn từng đoạn 0,67: bootstrap ghép cặp 10.000 lần, seed 42, cận dưới > 0.
+4. F1 gộp không kém có ý nghĩa so với từng đoạn 0,67 (cận trên chênh lệch ≥ 0).
+
+Dự phòng: cổng 0,73 trượt điều 1 hoặc 2 thì xét cổng 0,67 theo điều 2, 3, 4 (tập câu bị từ chối giống hiện tại). Không gì đạt: giữ mặc định cũ.
+
+Ghi chú: cổng 0,73 giữ tập đoạn chứa trọn tập của từng đoạn 0,67, nên điều 3 gần như chắc đạt theo cách dựng. Rủi ro thật nằm ở điều 1, 2 và 4.
+
+**Giới hạn biết trước:** dev và test không trùng `qid` nhưng chung nhiều tài liệu (Qasper 101/167 tài liệu test có trong dev, 122/200 câu có tài liệu đáp án nằm trong dev, 10 câu trùng nguyên văn; MLQA 93/141 và 136/200). Báo thêm kết quả trên tập con không chung tài liệu (78 và 64 câu). Test không có ConditionalQA. Cổng chỉ hiệu chỉnh và kiểm cho fixed-1000.
+
+**Chi phí:** embedding test khoảng 0,12 USD; TASK-83 khoảng 1,85 USD; nhánh lọc ≤ 0,25 USD. Trần cứng 2,50 USD (Hùng duyệt plan 12/12). Chạy `--mode count` trước; vượt trần thì dừng.
+
+### 12/12 - Đổi thứ tự (Hùng quyết): sửa retrieval trước, đánh giá đầu-cuối sau
+- TASK-83 đã dừng giữa chừng theo yêu cầu (136 lượt, khoảng 0,05 USD, nằm trong cache; chưa xem kết quả nào).
+- **Bật cổng top-1 0,73 làm mặc định ngay**, dựa trên A1, không chờ điều 2 và 4 của luật đã đăng ký (Negative Rejection, F1). Đây là sửa đổi so với đăng ký, ghi trước khi thấy kết quả đầu-cuối. Hai điều đó vẫn phải đo khi chạy TASK-83; trượt thì trả về hành vi cũ.
+- **A1 trên test** (`experiments/rag/results/relevance-gate-real-20261212-190125/`, 0,0115 USD), chế độ chỉ đúng tài liệu: Evidence Recall@5 MLQA 0,720 -> 0,880, Qasper 0,475 -> 0,570; từ chối oan MLQA 14% -> 4,5%, Qasper 16% -> 4,5%. Loại câu lạc chủ đề 98,75% (khác ngôn ngữ), 97,5% (cùng ngôn ngữ, n = 200, sát mốc 97%).
+- **Phải ghi vào báo cáo:** với câu hỏi trên tài liệu khác cùng lĩnh vực, tỷ lệ chặn giảm từ 23,8% xuống 4,75%; với 79 câu không có đáp án (đúng tài liệu) giảm từ 19% xuống 8,9%. Ngưỡng không lọc được hai loại này, phải dựa vào lời dặn trong prompt.
+
+### 12/12 - Đăng ký trước: thí nghiệm cách cắt x cách tìm trên dev (ghi TRƯỚC khi chạy)
+- Script `experiments/rag/eval_retrieval_combo.py`, dữ liệu TASK-76b (dev), ngân sách 5.000 ký tự, chế độ pool và chỉ đúng tài liệu.
+- Cách cắt: fixed-1000, structure-300/500/1000. Cách tìm: dense, BM25 (IDF trên pool), RRF(dense, BM25).
+- Luật: đạt khi cận dưới KTC 95% của chênh Evidence Recall@5000c so với fixed-1000 + dense > 0 trên MLQA (pool) và không (bộ, chế độ) nào kém có ý nghĩa. Trong số đạt, chọn trung bình recall 6 ô cao nhất.
+- Đây là chọn trên dev; cấu hình thắng phải xác nhận trên test trước khi kết luận.
+
+### 12/12 - Kết quả cách cắt x cách tìm
+- **Dev** (`experiments/rag/results/retrieval-combo-dev-20261212-191209/`, khoảng 0,0002 USD): thắng theo luật là `structure-500` + dense, recall trung bình 6 ô 0,794 so với 0,724 của `fixed-1000` + dense, không ô nào giảm. BM25 đơn lẻ kém hơn ở Qasper và ConditionalQA. RRF giúp `fixed-1000` (0,761) nhưng không thêm gì cho `structure-500` (0,780). **Không làm BM25.**
+- **Ngưỡng theo cỡ đoạn (dev):** với `structure-500`, 0,73 chỉ loại 89,4% câu lạc chủ đề cùng ngôn ngữ; ngưỡng phải là 0,67.
+- **Test** (`experiments/rag/results/relevance-gate-structure500-test-20261212/`, 0,0063 USD): `structure-500` + ngân sách 5.000 ký tự + cổng 0,67 so với `fixed-1000` + top 5 + cổng 0,73:
+  - MLQA pool 0,750 -> 0,855 (+0,105 [+0,045; +0,165]); MLQA đúng tài liệu 0,880 -> 0,910 (+0,030 [-0,020; +0,080]).
+  - Qasper pool 0,354 -> 0,364, đúng tài liệu 0,570 -> 0,545 (cả hai không có ý nghĩa). Mức tăng Qasper thấy trên dev **không lặp lại**.
+  - Loại câu lạc chủ đề 99,75% và 99,0%; từ chối oan 0-5,5%.
+- **Chưa đổi cách cắt mặc định:** luật chọn cách cắt đã đăng ký ở TASK-83 (Answer F1), và TASK-83 đã có nhánh `structure-500`. Để TASK-83 quyết.
+- **Ngưỡng theo cách cắt (sửa sau khi đo):** 0,73 chỉ đạt mốc loại lạc chủ đề >= 97% với `fixed` cỡ lớn. Ngưỡng hệ thống nay: đoạn <= 300 ký tự 0,63; <= 500 ký tự 0,67; structure/auto/recursive/semantic cỡ lớn 0,71; fixed cỡ lớn 0,73. `max_distance` creator tự đặt vẫn thắng. Ngưỡng lấy theo cấu hình hiện tại của agent, nên đổi cách cắt mà chưa nạp lại tài liệu thì lệch. recursive và semantic chưa đo.
+
+## 12/12 - Sửa đổi TASK-83 lần 2: hợp đồng trả lời (ghi TRƯỚC khi chạy, chưa gọi lượt nào sau sửa đổi)
+
+Chi tiết ở `PRE_TASK83_IMPLEMENTATION_REPORT.md`. Code lúc đăng ký: commit `7791dab`.
+
+**Đổi so với sửa đổi lần 1**
+1. Prompt sản phẩm đổi: thêm khối `ANSWER_CONTRACT` (chỉ dùng đoạn trích, trả lời một phần, dòng cuối `STATUS: ANSWERED | PARTIAL | INSUFFICIENT_EVIDENCE`), bỏ câu "Ưu tiên thông tin trong tài liệu"; nhánh không có đoạn nào cũng yêu cầu dòng STATUS. Script đọc các khối này thẳng từ `ReferenceContext.java`.
+2. Lượt system của script (thay mục 2 của lần 1): `Trả lời cùng ngôn ngữ với câu hỏi, ngắn gọn (một cụm từ hoặc một câu).` Không còn ép câu từ chối.
+3. `max_tokens` câu trả lời 150 -> 1024 (như sản phẩm).
+4. Chấm trên câu đã bỏ dòng STATUS. **Từ chối = trạng thái INSUFFICIENT_EVIDENCE** sau cùng luật kiểm tra với `AnswerContract.java` (câu mở đầu bằng câu từ chối chuẩn cũng tính). `PARTIAL` và `UNKNOWN` **không** tính là từ chối. Negative Rejection, từ chối nhầm và luật cổng (điều 2) dùng định nghĩa này; ngưỡng 5 điểm phần trăm không đổi.
+5. Báo thêm `partial_rate`, `unknown_status_rate` (mô tả, không dùng để quyết định).
+6. Ký hiệu giả chat template trong đoạn được thay bằng `[tag removed]` như sản phẩm.
+
+Luật chọn cách cắt, ngưỡng, top-k, model, tập câu hỏi: không đổi.
+
+**Khác biệt còn lại giữa đánh giá và sản phẩm (không được nói là "đo trên đúng sản phẩm")**
+
+| Mặt | Sản phẩm | Script |
+|---|---|---|
+| Đường chạy | `RagPipeline` + `ChatService` (Java) | dựng lại bằng Python; chỉ dùng chung chuỗi prompt và bộ ca kiểm |
+| Lượt system | `instructions` riêng của từng agent (mặc định không có), thêm câu ngôn ngữ nếu bật `detect_language` | một câu cố định, có yêu cầu "ngắn gọn" |
+| Truy hồi | pgvector HNSW theo `agent_id` | cosine tính đủ trên pool 10 tài liệu mỗi câu |
+| Ngữ cảnh | top-k (`rag_config`, mặc định 4) hoặc `context_chars` | ngân sách 5.000 ký tự, tối đa 20 đoạn |
+| Lọc | cổng top-1, ngưỡng theo cách cắt | 4 nhánh cách cắt không lọc; 3 nhánh lọc ngưỡng cố định trên fixed-1000 |
+| Gọi model | `conduit-pool` (có fallback, retry) | gọi thẳng `gpt-4o-mini` qua LiteLLM |
+| Nạp tài liệu | ai-service: đọc PDF/TXT, giới hạn ký tự và số đoạn | văn bản đã chuẩn bị sẵn, gọi thẳng `chunking.py` |
+| Nguồn đoạn | tên file | mã tài liệu |
+| Hội thoại | lịch sử, bộ nhớ, rewrite, tìm web, gợi ý | câu đơn lượt |
+
+**Chi phí:** ước lượng cũ (khoảng 1,85 USD) không còn đúng vì prompt và `max_tokens` đổi; 136 lượt trong cache không dùng lại được. Chạy `--mode count` trước khi xin duyệt chạy thật.

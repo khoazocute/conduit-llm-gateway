@@ -1,0 +1,316 @@
+{
+  "recall_at_top5": {
+    "qasper/pool": {
+      "none": 0.3639,
+      "chunk0.67": 0.3493,
+      "gate0.67": 0.3639,
+      "chunk0.73": 0.3629,
+      "gate0.73": 0.3639
+    },
+    "qasper/own": {
+      "none": 0.5817,
+      "chunk0.67": 0.451,
+      "gate0.67": 0.545,
+      "chunk0.73": 0.5374,
+      "gate0.73": 0.5767
+    },
+    "mlqa/pool": {
+      "none": 0.875,
+      "chunk0.67": 0.835,
+      "gate0.67": 0.855,
+      "chunk0.73": 0.87,
+      "gate0.73": 0.875
+    },
+    "mlqa/own": {
+      "none": 0.96,
+      "chunk0.67": 0.865,
+      "gate0.67": 0.91,
+      "chunk0.73": 0.935,
+      "gate0.73": 0.955
+    }
+  },
+  "false_refusal": {
+    "qasper/pool": {
+      "none": 0.0,
+      "chunk0.67": 0.0,
+      "gate0.67": 0.0,
+      "chunk0.73": 0.0,
+      "gate0.73": 0.0
+    },
+    "qasper/own": {
+      "none": 0.0,
+      "chunk0.67": 0.055,
+      "gate0.67": 0.055,
+      "chunk0.73": 0.015,
+      "gate0.73": 0.015
+    },
+    "mlqa/pool": {
+      "none": 0.0,
+      "chunk0.67": 0.02,
+      "gate0.67": 0.02,
+      "chunk0.73": 0.0,
+      "gate0.73": 0.0
+    },
+    "mlqa/own": {
+      "none": 0.0,
+      "chunk0.67": 0.055,
+      "gate0.67": 0.055,
+      "chunk0.73": 0.005,
+      "gate0.73": 0.005
+    }
+  },
+  "off_topic_rejection": {
+    "0.67": {
+      "cross_language": {
+        "n": 400,
+        "rejected": 0.9975
+      },
+      "same_language": {
+        "n": 200,
+        "rejected": 0.99
+      },
+      "same_dataset": {
+        "n": 400,
+        "rejected": 0.12
+      }
+    },
+    "0.73": {
+      "cross_language": {
+        "n": 400,
+        "rejected": 0.9475
+      },
+      "same_language": {
+        "n": 200,
+        "rejected": 0.945
+      },
+      "same_dataset": {
+        "n": 400,
+        "rejected": 0.0125
+      }
+    }
+  },
+  "unanswerable_rejection": {
+    "0.67": {
+      "pool": {
+        "n": 79,
+        "rejected": 0.0
+      },
+      "own": {
+        "n": 79,
+        "rejected": 0.1013
+      }
+    },
+    "0.73": {
+      "pool": {
+        "n": 79,
+        "rejected": 0.0
+      },
+      "own": {
+        "n": 79,
+        "rejected": 0.038
+      }
+    }
+  },
+  "paired_vs_current": {
+    "qasper/pool": {
+      "none": {
+        "diff": 0.0146,
+        "ci95": [
+          0.0021,
+          0.0316
+        ]
+      },
+      "gate0.67": {
+        "diff": 0.0146,
+        "ci95": [
+          0.0021,
+          0.0316
+        ]
+      },
+      "chunk0.73": {
+        "diff": 0.0136,
+        "ci95": [
+          0.0011,
+          0.0306
+        ]
+      },
+      "gate0.73": {
+        "diff": 0.0146,
+        "ci95": [
+          0.0021,
+          0.0316
+        ]
+      }
+    },
+    "qasper/own": {
+      "none": {
+        "diff": 0.1307,
+        "ci95": [
+          0.0889,
+          0.1772
+        ]
+      },
+      "gate0.67": {
+        "diff": 0.094,
+        "ci95": [
+          0.0581,
+          0.1338
+        ]
+      },
+      "chunk0.73": {
+        "diff": 0.0864,
+        "ci95": [
+          0.0525,
+          0.125
+        ]
+      },
+      "gate0.73": {
+        "diff": 0.1257,
+        "ci95": [
+          0.0843,
+          0.1717
+        ]
+      }
+    },
+    "mlqa/pool": {
+      "none": {
+        "diff": 0.04,
+        "ci95": [
+          0.015,
+          0.07
+        ]
+      },
+      "gate0.67": {
+        "diff": 0.02,
+        "ci95": [
+          0.005,
+          0.04
+        ]
+      },
+      "chunk0.73": {
+        "diff": 0.035,
+        "ci95": [
+          0.01,
+          0.065
+        ]
+      },
+      "gate0.73": {
+        "diff": 0.04,
+        "ci95": [
+          0.015,
+          0.07
+        ]
+      }
+    },
+    "mlqa/own": {
+      "none": {
+        "diff": 0.095,
+        "ci95": [
+          0.055,
+          0.1351
+        ]
+      },
+      "gate0.67": {
+        "diff": 0.045,
+        "ci95": [
+          0.02,
+          0.075
+        ]
+      },
+      "chunk0.73": {
+        "diff": 0.07,
+        "ci95": [
+          0.035,
+          0.105
+        ]
+      },
+      "gate0.73": {
+        "diff": 0.09,
+        "ci95": [
+          0.05,
+          0.13
+        ]
+      }
+    }
+  },
+  "subset_docs_not_in_dev": {
+    "qasper/pool": {
+      "n": 78,
+      "recall": {
+        "none": 0.3556,
+        "chunk0.67": 0.3466,
+        "gate0.67": 0.3556,
+        "chunk0.73": 0.353,
+        "gate0.73": 0.3556
+      },
+      "false_refusal": {
+        "none": 0.0,
+        "chunk0.67": 0.0,
+        "gate0.67": 0.0,
+        "chunk0.73": 0.0,
+        "gate0.73": 0.0
+      }
+    },
+    "qasper/own": {
+      "n": 78,
+      "recall": {
+        "none": 0.5421,
+        "chunk0.67": 0.4427,
+        "gate0.67": 0.5122,
+        "chunk0.73": 0.5132,
+        "gate0.73": 0.5421
+      },
+      "false_refusal": {
+        "none": 0.0,
+        "chunk0.67": 0.0513,
+        "gate0.67": 0.0513,
+        "chunk0.73": 0.0,
+        "gate0.73": 0.0
+      }
+    },
+    "mlqa/pool": {
+      "n": 64,
+      "recall": {
+        "none": 0.8438,
+        "chunk0.67": 0.7812,
+        "gate0.67": 0.8281,
+        "chunk0.73": 0.8438,
+        "gate0.73": 0.8438
+      },
+      "false_refusal": {
+        "none": 0.0,
+        "chunk0.67": 0.0156,
+        "gate0.67": 0.0156,
+        "chunk0.73": 0.0,
+        "gate0.73": 0.0
+      }
+    },
+    "mlqa/own": {
+      "n": 64,
+      "recall": {
+        "none": 0.9688,
+        "chunk0.67": 0.8125,
+        "gate0.67": 0.8906,
+        "chunk0.73": 0.9219,
+        "gate0.73": 0.9688
+      },
+      "false_refusal": {
+        "none": 0.0,
+        "chunk0.67": 0.0938,
+        "gate0.67": 0.0938,
+        "chunk0.73": 0.0,
+        "gate0.73": 0.0
+      }
+    }
+  },
+  "rule_1_off_topic_ge_97": false,
+  "rule_3_mlqa_own_recall_up": true,
+  "_run": {
+    "mode": "real",
+    "top_k": 5,
+    "chunking": "structure-500",
+    "budget_chars": 5000,
+    "api_tokens": 313359,
+    "cost_usd": 0.00627
+  }
+}
