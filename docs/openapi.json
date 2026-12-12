@@ -423,7 +423,7 @@
         "required": ["content"],
         "properties": {
           "content": { "type": "string" },
-          "web_search": { "type": "boolean", "description": "H5: true = model tu tim web, khong chay RAG. Agent phai bat module web_search; vi du can toi thieu 20000 credit" }
+          "web_search": { "type": "boolean", "description": "H5: true = tim web (Tavily) roi tra loi tu doan trich, khong chay RAG. Agent phai bat module web_search; vi du can toi thieu 5000 credit. Tin dong y ngan ('ok') ngay sau cau tu choi co de nghi tim web cung chay tim web" }
         }
       },
       "MessageStreamChunk": {

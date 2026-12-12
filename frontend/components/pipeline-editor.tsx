@@ -55,7 +55,7 @@ const MODULES: Record<
   web_search: {
     label: "Offer web search",
     help:
-      "When the documents do not cover a question, offers a \"search the web\" button. The model searches only if the user clicks it; that answer lists web links and costs the user much more credit than a normal reply (web pages count as input). Needs \"Filter by relevance\".",
+      "When the documents do not cover a question, offers a \"search the web\" button. Nothing is searched unless the user clicks it (or answers \"ok\"); that answer lists web links and costs more credit than a normal reply (the excerpts count as input). Needs \"Filter by relevance\".",
     ready: true,
   },
   call_llm: {

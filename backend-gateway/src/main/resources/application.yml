@@ -36,6 +36,10 @@ server:
     context-path: /api
 
 app:
+  # H5: tim tren web (kieu NotebookLM). Tu goi API tim kiem roi dua doan trich ngan cho model chat thuong.
+  web-search:
+    api-key: ${TAVILY_API_KEY:}
+    min-balance: ${WEB_SEARCH_MIN_BALANCE:5000}
   # TASK-57a (RAG): kho file S3-compatible (CLAUDE.md muc 3). Dev: SeaweedFS trong docker-compose,
   # tai khoan dev khai o storage/seaweedfs-s3.json. Deploy: dat bien moi truong tro sang S3 that.
   storage:
@@ -112,14 +116,6 @@ app:
     # Duong dan tinh theo working dir luc chay (backend-gateway/), override neu
     # chay tu thu muc khac.
     portkey-config-path: ${PORTKEY_CONFIG_PATH:../proxy-configs/portkey/config.json}
-    # H5: luot "Tim tren web" (kieu NotebookLM). model = model group trong proxy-configs/litellm/config.yaml;
-    # pricing-model = dong model_pricing dung de tinh gia. min-balance: so du toi thieu truoc khi goi, vi ket qua
-    # web lam token vao rat lon (do 12/12: 13.783 token ~ 21.000 credit).
-    web-search:
-      model: conduit-web
-      pricing-model: claude-haiku
-      context-size: low
-      min-balance: ${WEB_SEARCH_MIN_BALANCE:20000}
     # Backend va model_pricing dung alias cua LiteLLM; Bifrost khong co alias,
     # can ten "provider/model" that - phai khop proxy-configs/litellm/config.yaml.
     proxy-model-names:

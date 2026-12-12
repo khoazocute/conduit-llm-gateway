@@ -38,20 +38,6 @@ public class ChatProxyProperties {
     private Map<String, List<String>> proxyFallbackChains = Map.of();
     // H2/H3: chi doc khi activeProxy=portkey - xem HttpProxyChatClient.
     private String portkeyConfigPath = "../proxy-configs/portkey/config.json";
-    private WebSearch webSearch = new WebSearch();
-
-    /** H5: luot "Tim tren web". Chi chay qua LiteLLM (model group rieng trong proxy-configs/litellm). */
-    @Getter
-    @Setter
-    public static class WebSearch {
-        private String model = "conduit-web";
-        /** Ten model dung de tinh gia va ghi usage_logs/routing_decisions. */
-        private String pricingModel = "claude-haiku";
-        private String contextSize = "low";
-        /** So du toi thieu truoc khi goi: ket qua web day token vao rat lon (do 12/12: ~21.000 credit/luot). */
-        private long minBalance = 20000;
-    }
-
     public String effectiveDefaultModel() {
         if (defaultModel != null && !defaultModel.isBlank()) {
             return defaultModel;

@@ -11,9 +11,4 @@ import java.util.List;
  */
 public interface ProxyChatClient {
     ChatCompletionResult complete(String model, List<ChatTurn> messages);
-
-    /** H5: nhu complete nhung model tu tim web (web_search_options); ket qua kem citations va searchCalls. */
-    default ChatCompletionResult completeWithWebSearch(List<ChatTurn> messages) {
-        throw new ProxyChatException("Web search is not supported by this client", null);
-    }
 }

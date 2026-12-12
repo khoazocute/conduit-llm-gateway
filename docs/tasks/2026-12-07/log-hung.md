@@ -170,3 +170,11 @@ Kiểm: Java 275/275, ai-service 193/193, `e2e_test.sh` 123/123, `e2e_workflow_t
 - **Gõ "ok" để tìm web:** ngay sau câu từ chối có đề nghị tìm web, câu đồng ý ngắn ("ok", "có", "tìm đi"...) được coi như bấm nút (`WebSearchConsent`, so khớp nguyên câu, không gọi LLM). Java 277/277, `tsc` và `eslint` sạch. Chưa thử lại trên trình duyệt và `e2e_test.sh`.
 - **Đổi sang Gemini cho lượt tìm web (Hùng chốt hướng, chưa làm được):** key hiện ở free tier; gọi thường chạy, nhưng tìm web trả 429 trên cả 5 model Gemini đã thử. Cần bật billing cho project của key rồi mới đo được token. Cấu hình vẫn để Claude Haiku.
 - `gemini-flash-latest` hiện trỏ tới `gemini-3.8-flash` và có token suy nghĩ tính vào đầu ra; khi đổi phải kiểm lại giá `gemini-flash` trong `model_pricing`.
+
+### 12/12 - Chuyển tìm web sang Tavily (thay phần Claude Haiku và Gemini ở trên)
+- **Vì sao:** Haiku tự tìm tốn khoảng 22.000 credit mỗi lượt do đưa gần cả nội dung trang web vào đầu vào; Gemini cần bật billing.
+- **Đã làm:** adapter `WebSearchClient` (cài đặt Tavily), đoạn trích được đánh dấu là dữ liệu như đoạn tài liệu, trả lời bằng model chat thường (có fallback). Bỏ model group `conduit-web`.
+- **Đo 1 lượt qua backend thật:** 2.823 token vào, 47 token ra, 4.306 credit, `cost_upstream` 0,0085 USD (gồm phí tìm 0,008), 2,3 giây. Trong gói miễn phí 1.000 lượt/tháng thì phí tìm thực trả là 0.
+- **Chất lượng:** đoạn trích ngắn có thể cũ hơn. Lượt đo trả giá vàng ngày 10/12, lượt Haiku trước đó trả ngày 12/12. Mới thử 1 câu.
+- **Kiểm:** Java 279/279, `e2e_test.sh` 0 fail, `tsc` và `eslint` sạch. Chưa thử lại trên trình duyệt sau khi đổi.
+- **Khoa cần làm:** thêm `TAVILY_API_KEY` (lấy miễn phí ở tavily.com) vào `.env` nếu muốn thử tìm web.

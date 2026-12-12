@@ -138,9 +138,10 @@ Lý do: nhãn "Ngoài tài liệu" được quyết trước khi gọi LLM nên 
 - Không đoạn nào qua ngưỡng: agent chỉ nói tài liệu không có thông tin. Chào hỏi và câu trả lời được từ bộ nhớ vẫn trả lời bình thường.
 - `grounded` chốt sau khi có câu trả lời: mở đầu bằng `NO_DOC_PHRASE` thì `false`, còn lại `null`.
 - Dưới câu từ chối: nút "Tìm trên web" và 2 câu hỏi gợi ý (ai-service `/suggest-questions`, gpt-4o-mini, không trừ credit). Lưu ở `messages.suggestions`.
-- Module pipeline mới `web_search` (mặc định bật khi có `filter_relevance`). Người dùng bấm mới tìm; model `claude-haiku` tự tìm qua LiteLLM (`conduit-web`), trả lời kèm link.
-- Credit tính theo token như lượt thường. Phí mỗi lượt tìm của nhà cung cấp chỉ ghi vào `usage_logs.cost_upstream`, không tính cho người dùng.
-- Flyway V12, V13.
+- Module pipeline mới `web_search` (mặc định bật khi có `filter_relevance`). Người dùng bấm nút hoặc trả lời "ok" mới tìm.
+- Backend tự gọi Tavily (5 kết quả, mỗi đoạn tối đa 800 ký tự) rồi đưa cho model chat thường trả lời, kèm link. Đổi từ search có sẵn của Claude Haiku ngày 12/12 vì tốn khoảng 22.000 credit mỗi lượt.
+- Credit tính theo token như lượt thường. Phí mỗi lượt tìm chỉ ghi vào `usage_logs.cost_upstream`, không tính cho người dùng.
+- Flyway V12, V13, V14. Cần `TAVILY_API_KEY` trong `.env`.
 
 ## 5. Đánh giá một lần cuối (H4, Hùng)
 

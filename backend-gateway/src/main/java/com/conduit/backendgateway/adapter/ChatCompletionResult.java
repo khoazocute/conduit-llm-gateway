@@ -1,18 +1,19 @@
 package com.conduit.backendgateway.adapter;
 
-import java.util.List;
-
-/** citations/searchCalls chi co o luot web search (H5); luot thuong = rong / 0. */
+/** searchCalls = so luot tim web da dung cho cau tra loi (H5); luot thuong = 0. */
 public record ChatCompletionResult(
         String content,
         String model,
         Integer tokenInput,
         Integer tokenOutput,
         int latencyMs,
-        List<WebCitation> citations,
         int searchCalls) {
 
     public ChatCompletionResult(String content, String model, Integer tokenInput, Integer tokenOutput, int latencyMs) {
-        this(content, model, tokenInput, tokenOutput, latencyMs, List.of(), 0);
+        this(content, model, tokenInput, tokenOutput, latencyMs, 0);
+    }
+
+    public ChatCompletionResult withSearchCalls(int calls) {
+        return new ChatCompletionResult(content, model, tokenInput, tokenOutput, latencyMs, calls);
     }
 }
