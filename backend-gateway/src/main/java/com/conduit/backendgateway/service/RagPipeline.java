@@ -56,13 +56,18 @@ public class RagPipeline {
      * null = khong dung RAG hoac khong xac dinh (xem messages.grounded, V8).
      */
     public record Result(String referenceContext, boolean callLlm, List<RetrievedChunk> chunks, String languageHint,
-            Boolean grounded) {
+            Boolean grounded, List<RetrievedChunk> nearestLow) {
         public Result(String referenceContext, boolean callLlm, List<RetrievedChunk> chunks) {
-            this(referenceContext, callLlm, chunks, null, null);
+            this(referenceContext, callLlm, chunks, null, null, List.of());
+        }
+
+        public Result(String referenceContext, boolean callLlm, List<RetrievedChunk> chunks, String languageHint,
+                Boolean grounded) {
+            this(referenceContext, callLlm, chunks, languageHint, grounded, List.of());
         }
 
         public static Result legacy(String referenceContext) {
-            return new Result(referenceContext, true, List.of(), null, null);
+            return new Result(referenceContext, true, List.of(), null, null, List.of());
         }
     }
 
@@ -117,6 +122,8 @@ public class RagPipeline {
         register("retrieve", this::retrieve);
         register("filter_relevance", this::filterRelevance);
         register("build_context", (s, p) -> buildContext(s));
+        // web_search chi la co (H5): ChatService de nghi tim web khi cau tra loi la cau tu choi.
+        register("web_search", (s, p) -> { });
         register("call_llm", (s, p) -> { });
         // Bean ben ngoai THAY module cung ten (vd. rewrite_query co lich su, recall_memory).
         extraHandlers.forEach(h -> handlers.put(h.name(), h));
@@ -166,7 +173,7 @@ public class RagPipeline {
         state.setCallLlm(stepEnabled(config, "call_llm", true));
         execute(state, config, null, false);
         return new Result(state.referenceContext(), state.callLlm(), state.chunks(), state.languageHint(),
-                state.grounded());
+                state.grounded(), state.filteredOut());
     }
 
     /**
@@ -224,6 +231,11 @@ public class RagPipeline {
         }
         AgentRagConfigService.insertMissing(out);
         return out;
+    }
+
+    /** H5: agent co de nghi "Tim tren web" khong (module web_search, ke ca chen mac dinh cho cau hinh cu). */
+    public static boolean webSearchEnabled(RagConfig config) {
+        return config != null && stepEnabled(config, "web_search", false);
     }
 
     private static boolean stepEnabled(RagConfig config, String name, boolean absentDefault) {

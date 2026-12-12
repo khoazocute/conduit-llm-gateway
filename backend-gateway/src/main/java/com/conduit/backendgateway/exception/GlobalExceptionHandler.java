@@ -27,6 +27,12 @@ public class GlobalExceptionHandler {
                 .body(ErrorResponse.of("email_already_exists", ex.getMessage()));
     }
 
+    @ExceptionHandler(WebSearchNotAvailableException.class)
+    public ResponseEntity<ErrorResponse> handleWebSearchNotAvailable(WebSearchNotAvailableException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ErrorResponse.of("web_search_not_enabled", ex.getMessage()));
+    }
+
     @ExceptionHandler(InvalidRagConfigException.class)
     public ResponseEntity<ErrorResponse> handleInvalidRagConfig(InvalidRagConfigException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)

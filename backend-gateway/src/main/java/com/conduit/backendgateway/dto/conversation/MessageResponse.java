@@ -2,6 +2,7 @@ package com.conduit.backendgateway.dto.conversation;
 
 import com.conduit.backendgateway.domain.Message;
 import com.conduit.backendgateway.domain.enums.MessageRole;
+import com.conduit.backendgateway.domain.rag.MessageSuggestions;
 import com.conduit.backendgateway.domain.rag.RagSource;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
@@ -18,6 +19,7 @@ public record MessageResponse(
         @JsonProperty("latency_ms") Integer latencyMs,
         @JsonProperty("rag_sources") List<RagSource> ragSources,
         Boolean grounded,
+        MessageSuggestions suggestions,
         @JsonProperty("created_at") Instant createdAt) {
 
     public static MessageResponse from(Message message) {
@@ -31,6 +33,7 @@ public record MessageResponse(
                 message.getLatencyMs(),
                 message.getRagSources(),
                 message.getGrounded(),
+                message.getSuggestions(),
                 message.getCreatedAt());
     }
 }

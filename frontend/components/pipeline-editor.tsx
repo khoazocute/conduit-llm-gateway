@@ -43,13 +43,19 @@ const MODULES: Record<
   filter_relevance: {
     label: "Filter by relevance",
     help:
-      "Keeps only passages close enough to the question. If none is, the agent says its documents do not cover the question, then may answer from general knowledge labelled \"Ngoài tài liệu\". Empty = platform default (0.67, calibrated so 95% of on-topic questions pass).",
+      "Keeps only passages close enough to the question. If none is, the agent says its documents do not cover the question and suggests other questions instead of answering from general knowledge. Empty = platform default (0.67, calibrated so 95% of on-topic questions pass).",
     ready: true,
     params: [{ key: "max_distance", label: "Max distance", kind: "number", min: 0.01, max: 2, note: "empty = 0.67; smaller = stricter" }],
   },
   build_context: {
     label: "Build reference context",
     help: "Puts the passages into the prompt as marked reference data, not instructions.",
+    ready: true,
+  },
+  web_search: {
+    label: "Offer web search",
+    help:
+      "When the documents do not cover a question, offers a \"search the web\" button. The model searches only if the user clicks it; that answer lists web links and costs the user much more credit than a normal reply (web pages count as input). Needs \"Filter by relevance\".",
     ready: true,
   },
   call_llm: {
@@ -71,7 +77,7 @@ interface ParamField {
 /** Fresh list in canonical order, defaults from the backend (RagConfigOptions.PIPELINE_DEFAULTS). */
 export const DEFAULT_PIPELINE: RagPipelineStep[] = PIPELINE_STEPS.map((step) => ({
   step,
-  enabled: step === "retrieve" || step === "filter_relevance" || step === "build_context" || step === "call_llm",
+  enabled: ["retrieve", "filter_relevance", "build_context", "web_search", "call_llm"].includes(step),
   params: {},
 }));
 
@@ -107,7 +113,13 @@ export function PipelineEditor({ steps, onChange }: PipelineEditorProps) {
   const callLlm = steps.find((s) => s.step === "call_llm");
 
   function update(name: PipelineStepName, patch: Partial<RagPipelineStep>) {
-    onChange(steps.map((s) => (s.step === name ? { ...s, ...patch } : s)));
+    // web_search hangs off filter_relevance (backend rule): removing the filter removes it too.
+    const dropWeb = name === "filter_relevance" && patch.enabled === false;
+    onChange(
+      steps.map((s) =>
+        s.step === name ? { ...s, ...patch } : dropWeb && s.step === "web_search" ? { ...s, enabled: false } : s,
+      ),
+    );
   }
 
   function setParam(name: PipelineStepName, key: string, value: number | boolean | undefined) {

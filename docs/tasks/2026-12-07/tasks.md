@@ -7,7 +7,7 @@ Soạn: Hùng, 06/12/2026. Hạn bản nháp báo cáo: 27/11 đã qua, bản ch
 - **Làm xong RAG trước, rồi mới chạy đánh giá (TASK-83).** Bản đăng ký TASK-83 đã có ở `docs/tasks/2026-11-16/log-hung.md` (chưa chạy). Trước khi chạy sẽ bổ sung bản đăng ký, ghi rõ từng điểm sửa (mục 5).
 - **Chỉ dùng OpenAI** cho đánh giá (gpt-4o-mini), không dùng Claude Haiku.
 - **Chọn cách cắt tốt nhất trong cùng chi phí mỗi lượt chat**, không chọn rẻ nhất. Tie-break chi phí của TASK-76b (structure-300) **không** tự áp dụng; TASK-83 đầu-cuối quyết định.
-- **Câu hỏi ngoài tài liệu hoặc lạc chủ đề:** mọi agent theo chế độ "ưu tiên tài liệu". Agent nói rõ tài liệu không có thông tin, rồi trả lời bằng kiến thức chung, gắn nhãn "Ngoài tài liệu".
+- **Câu hỏi ngoài tài liệu hoặc lạc chủ đề:** mọi agent theo chế độ "ưu tiên tài liệu". Agent nói rõ tài liệu không có thông tin, rồi trả lời bằng kiến thức chung, gắn nhãn "Ngoài tài liệu". **Đổi 12/12 (H5):** không trả lời bằng kiến thức chung nữa, bỏ nhãn; hiện gợi ý câu hỏi và nút tìm trên web.
 - **Làm thêm hai yêu cầu của GVHD (họp 20/11):** pipeline module kéo thả; bộ nhớ ngắn hạn và dài hạn.
 - **Hướng phát triển (không làm):** trực quan hóa vector và đồ thị, hỗ trợ .docx, OCR, xếp hạng lại bằng cross-encoder.
 
@@ -131,6 +131,17 @@ Luật, chỉ kiểm các bước đang bật:
 - Nhãn "Ngoài tài liệu" khi `grounded=false`.
 - Mục "Agent nhớ gì về bạn".
 
+## H5. "Ngoài tài liệu" kiểu NotebookLM (Hùng, thêm 12/12)
+
+Lý do: nhãn "Ngoài tài liệu" được quyết trước khi gọi LLM nên câu trả lời lấy từ bộ nhớ người dùng cũng bị gắn (review K1-K5). Hùng chốt làm giống NotebookLM.
+
+- Không đoạn nào qua ngưỡng: agent chỉ nói tài liệu không có thông tin. Chào hỏi và câu trả lời được từ bộ nhớ vẫn trả lời bình thường.
+- `grounded` chốt sau khi có câu trả lời: mở đầu bằng `NO_DOC_PHRASE` thì `false`, còn lại `null`.
+- Dưới câu từ chối: nút "Tìm trên web" và 2 câu hỏi gợi ý (ai-service `/suggest-questions`, gpt-4o-mini, không trừ credit). Lưu ở `messages.suggestions`.
+- Module pipeline mới `web_search` (mặc định bật khi có `filter_relevance`). Người dùng bấm mới tìm; model `claude-haiku` tự tìm qua LiteLLM (`conduit-web`), trả lời kèm link.
+- Credit tính theo token như lượt thường. Phí mỗi lượt tìm của nhà cung cấp chỉ ghi vào `usage_logs.cost_upstream`, không tính cho người dùng.
+- Flyway V12, V13.
+
 ## 5. Đánh giá một lần cuối (H4, Hùng)
 
 Bổ sung bản đăng ký TASK-83 trong `log-hung.md` **trước khi chạy**, ghi rõ điểm nào đổi so với bản 06/12:
@@ -138,7 +149,7 @@ Bổ sung bản đăng ký TASK-83 trong `log-hung.md` **trước khi chạy**, 
 - **Phép thử ngoài tài liệu:**
   - 79 câu Qasper không trả lời được (Negative Rejection, đúng chủ đề).
   - 100 câu lạc chủ đề: 50 câu MLQA hỏi trên pool Qasper và 50 câu Qasper hỏi trên pool MLQA, câu chưa dùng, seed 42.
-  - Đo tỷ lệ mở đầu bằng `NO_DOC_PHRASE`, tỷ lệ có nhãn "Ngoài tài liệu", tỷ lệ từ chối nhầm ở câu trả lời được. Chấm bằng khớp chuỗi, không dùng LLM.
+  - Đo tỷ lệ mở đầu bằng `NO_DOC_PHRASE`, tỷ lệ từ chối nhầm ở câu trả lời được. (Đổi 12/12, trước khi chạy: bỏ chỉ số "tỷ lệ có nhãn Ngoài tài liệu" vì H5 bỏ nhãn này.) Chấm bằng khớp chuỗi, không dùng LLM.
 - **Bộ nhớ:** 30 hội thoại hai lượt có câu nối tiếp (lấy từ Qasper). So Context Recall và F1 của lượt 2 khi `rewrite_query` có và không có lịch sử. So token vào mỗi lượt với cách gửi toàn bộ lịch sử trên hội thoại 20 lượt mô phỏng.
 - **TTFT và độ trễ đầu-cuối:** 30 lượt qua backend thật, đo tới sự kiện `chunk` đầu tiên; báo trung bình và p95.
 - **Giữ nguyên:** 4 cấu hình cắt (fixed-1000, structure-300/500/1000), ngân sách 5.000 ký tự, luật quyết định theo F1 gộp với paired bootstrap. Faithfulness và Answer Relevancy chỉ để mô tả.
@@ -151,7 +162,7 @@ Bổ sung bản đăng ký TASK-83 trong `log-hung.md` **trước khi chạy**, 
 2. **M1 (Hùng, ngày 1-2):** khung `PipelineStepHandler`, `PipelineState`, `RetrievalSource` và `params` merge vào `main` để Khoa cắm K1-K3. **Trong lúc chờ, Khoa làm K4** (độc lập).
 3. **Song song sau M1:** Hùng làm H1 (giao diện), H2, H3. Khoa làm K1, K2, K3, K5.
 4. **Mỗi phần:** có unit test và mục trong `log-*.md` của người làm; PR vào `main`.
-5. **Kiểm toàn bộ trên `main`:** Java, ai-service, `e2e_test.sh` 0 fail, `e2e_workflow_test.sh` đúng 1 lần, `tsc` và `eslint` sạch. Thử tay trên trình duyệt: kéo thả pipeline, câu lạc chủ đề có nhãn, câu nối tiếp, bộ nhớ dài hạn, buyer đính kèm file, xóa tài liệu.
+5. **Kiểm toàn bộ trên `main`:** Java, ai-service, `e2e_test.sh` 0 fail, `e2e_workflow_test.sh` đúng 1 lần, `tsc` và `eslint` sạch. Thử tay trên trình duyệt: kéo thả pipeline, câu lạc chủ đề bị từ chối kèm gợi ý, tìm trên web, câu nối tiếp, bộ nhớ dài hạn, buyer đính kèm file, xóa tài liệu.
 6. **H4:** bổ sung đăng ký, chạy `count`, dừng chờ duyệt chi phí, chạy thật một lần, áp kết quả, cập nhật báo cáo.
 
 ## 7. Review chéo

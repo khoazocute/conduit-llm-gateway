@@ -109,6 +109,18 @@ model_list:
       api_key: os.environ/OPENAI_API_KEY
     model_info:
       mode: embedding
+  # H5 (12/12): luot "Tim tren web" trong chat (kieu NotebookLM): web search co san cua model, backend goi
+  # voi web_search_options. Ten model_name rieng -> khong nam trong conduit-pool, khong anh huong thi nghiem.
+  # Do 12/12: Claude Haiku chay duoc, trich dan o message.provider_specific_fields.citations;
+  # gpt-4o-mini-search-preview da ngung (404) nen CHUA co model du phong. model_info.id rieng (khong trung
+  # deployment "claude-haiku" cua conduit-pool); backend tinh gia theo app.chat.web-search.pricing-model.
+  - model_name: conduit-web
+    litellm_params:
+      model: anthropic/claude-haiku-4-5-20251001
+      api_key: os.environ/ANTHROPIC_API_KEY
+    model_info:
+      id: conduit-web
+
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY
 

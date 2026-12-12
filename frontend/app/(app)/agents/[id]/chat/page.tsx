@@ -13,6 +13,7 @@ import type {
   Conversation,
   ConversationListResponse,
   MessageListResponse,
+  MessageSuggestions,
   RagSource,
 } from "@/lib/api/types";
 
@@ -22,11 +23,56 @@ function formatSources(sources: RagSource[]): string {
   const byFile = new Map<string, number[]>();
   for (const s of sources) {
     const key = `${s.origin === "conversation" ? "your file " : ""}${s.source_file}`;
-    byFile.set(key, [...(byFile.get(key) ?? []), s.chunk_index]);
+    byFile.set(key, [...(byFile.get(key) ?? []), s.chunk_index ?? 0]);
   }
   return [...byFile.entries()]
     .map(([file, idx]) => `${file} (chunk${idx.length > 1 ? "s" : ""} ${idx.join(", ")})`)
     .join("; ");
+}
+
+// H5: links cited by a web search, shown with their domain.
+function WebSources({ sources }: { sources: RagSource[] }) {
+  return (
+    <div style={{ fontSize: "var(--t-1)", marginTop: 6 }}>
+      <span className="badge badge-info">Web</span>
+      <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
+        {sources.map((s) => (
+          <li key={s.url}>
+            <a href={s.url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>
+              {s.source_file}
+            </a>{" "}
+            <span className="faint mono">{new URL(s.url!).hostname}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// H5: NotebookLM-style chips under a "not in my documents" answer.
+function Suggestions({
+  suggestions,
+  onPick,
+}: {
+  suggestions: MessageSuggestions;
+  onPick: (content: string, webSearch: boolean) => void;
+}) {
+  const web = suggestions.web_search_query;
+  const chip = { textAlign: "left", whiteSpace: "normal", borderRadius: 999 } as const;
+  return (
+    <div className="stack-sm" style={{ alignSelf: "flex-start", alignItems: "flex-start", maxWidth: "80%" }}>
+      {web && (
+        <button type="button" className="btn btn-sm" style={chip} onClick={() => onPick(`Tìm trên web: ${web}`, true)}>
+          🔍 Tìm trên web: {web}
+        </button>
+      )}
+      {suggestions.questions.map((q) => (
+        <button key={q} type="button" className="btn btn-sm" style={chip} onClick={() => onPick(q, false)}>
+          {q}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 interface ChatPageProps {
@@ -39,6 +85,7 @@ interface ChatPageProps {
 async function streamChat(
   conversationId: string,
   content: string,
+  webSearch: boolean,
   token: string,
   onChunk: (delta: string) => void,
   onSources: (event: ChatSourcesEvent) => void,
@@ -48,11 +95,12 @@ async function streamChat(
   const res = await fetch(`${API_BASE_URL}/conversations/${conversationId}/messages`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ content }),
+    body: JSON.stringify(webSearch ? { content, web_search: true } : { content }),
   });
 
   if (!res.ok || !res.body) {
-    onError(`Request failed (${res.status})`);
+    const body = await res.json().catch(() => null);
+    onError(body?.message ?? `Request failed (${res.status})`);
     return;
   }
 
@@ -141,25 +189,30 @@ export default function AgentChatPage({ params }: ChatPageProps) {
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+  }, [messages, sending]);
 
-  async function handleSend(e: React.FormEvent) {
+  function handleSend(e: React.FormEvent) {
     e.preventDefault();
-    if (!conversation || !accessToken || !input.trim()) return;
+    if (!input.trim()) return;
+    const content = input;
+    setInput("");
+    send(content, false);
+  }
+
+  async function send(content: string, webSearch: boolean) {
+    if (!conversation || !accessToken || sending) return;
 
     const userMessage: ChatMessage = {
       id: `local-${Date.now()}`,
       conversation_id: conversation.id,
       role: "user",
-      content: input,
+      content,
       credit_charged: null,
       model_used: null,
       latency_ms: null,
       created_at: new Date().toISOString(),
     };
     setMessages((prev) => [...prev, userMessage]);
-    const content = input;
-    setInput("");
     setSending(true);
 
     // SSE "sources" ({sources, grounded}) arrives right before "done": keep it and attach it to the answer.
@@ -167,6 +220,7 @@ export default function AgentChatPage({ params }: ChatPageProps) {
     await streamChat(
       conversation.id,
       content,
+      webSearch,
       accessToken,
       () => {},
       (event) => {
@@ -238,20 +292,14 @@ export default function AgentChatPage({ params }: ChatPageProps) {
               ) : (
                 <span style={{ whiteSpace: "pre-wrap" }}>{m.content}</span>
               )}
-              {m.role === "assistant" && m.grounded === false && (
-                <div style={{ marginTop: 6 }}>
-                  <span
-                    className="badge badge-warn"
-                    title="The agent's documents have no relevant passage for this question: the answer comes from general knowledge."
-                  >
-                    Ngoài tài liệu
-                  </span>
-                </div>
-              )}
               {m.role === "assistant" && m.rag_sources && m.rag_sources.length > 0 && (
-                <div className="faint mono" style={{ fontSize: "var(--t-1)", marginTop: 6 }}>
-                  Sources: {formatSources(m.rag_sources)}
-                </div>
+                m.rag_sources[0].origin === "web" ? (
+                  <WebSources sources={m.rag_sources} />
+                ) : (
+                  <div className="faint mono" style={{ fontSize: "var(--t-1)", marginTop: 6 }}>
+                    Sources: {formatSources(m.rag_sources)}
+                  </div>
+                )
               )}
               {m.credit_charged != null && (
                 <div className="faint" style={{ fontSize: "var(--t-1)", marginTop: 4 }}>
@@ -260,6 +308,9 @@ export default function AgentChatPage({ params }: ChatPageProps) {
               )}
             </div>
           ))
+        )}
+        {!sending && messages.at(-1)?.suggestions && (
+          <Suggestions suggestions={messages.at(-1)!.suggestions!} onPick={send} />
         )}
         {sending && <p className="faint">Assistant is typing...</p>}
         <div ref={bottomRef} />

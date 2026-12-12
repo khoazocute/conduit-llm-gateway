@@ -10,6 +10,7 @@ from graph import EXTRACT_MAX_TOKENS_DEFAULT, GraphError, GraphStore, extract_gr
 from ingest import DocumentError, EmbeddingError, embed, extract_text
 from memory import MemoryLLMError, extract_memories, summarize
 from query_analysis import QueryAnalysisError, rewrite_query
+from suggestions import SuggestionError, suggest_questions
 
 logger = logging.getLogger("ai-service")
 
@@ -195,6 +196,32 @@ def analyze_query(
         )
     except QueryAnalysisError as exc:
         logger.warning("Query analysis failed: %s", exc)
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/suggest-questions")
+def suggest(
+    payload: dict = Body(...),
+    x_internal_token: str | None = Header(default=None),
+) -> dict:
+    """H5: 2 câu hỏi gợi ý sau câu từ chối. Chỉ backend gọi; token chỉ để ghi log chi phí."""
+    _require_internal_token(x_internal_token)
+    question = payload.get("question")
+    excerpts = payload.get("excerpts")
+    if not isinstance(question, str) or not question.strip():
+        raise HTTPException(status_code=422, detail="Field 'question' must be a non-empty string")
+    if not isinstance(excerpts, list) or not excerpts or not all(isinstance(e, str) for e in excerpts):
+        raise HTTPException(status_code=422, detail="Field 'excerpts' must be a non-empty list of strings")
+    try:
+        return suggest_questions(
+            question,
+            excerpts,
+            base_url=_setting("LITELLM_BASE_URL", "http://127.0.0.1:4000/v1"),
+            api_key=_setting("LITELLM_MASTER_KEY", "sk-1234"),
+            model=_setting("SUGGEST_MODEL", "gpt-4o-mini"),
+        )
+    except SuggestionError as exc:
+        logger.warning("Question suggestion failed: %s", exc)
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 

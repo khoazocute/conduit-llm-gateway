@@ -390,6 +390,16 @@ RESP=$(curl -s -w "\n%{http_code}" "$RAG_URL" -H "Authorization: Bearer $CREATOR
 split_body_code "$RESP"
 echo "$BODY" | grep -q '"rag_config":null' && check "RAG: sau DELETE -> rag_config null" "true" "true" "" || check "RAG: sau DELETE -> rag_config null" "true" "false" "$BODY"
 
+# H5: module web_search
+PIPE_WEB='{"kb_type":"vector","chunking":{"method":"fixed"},"pipeline":[{"step":"retrieve","enabled":true},{"step":"filter_relevance","enabled":true},{"step":"build_context","enabled":true},{"step":"web_search","enabled":true},{"step":"call_llm","enabled":true}]}'
+RESP=$(http PUT "$RAG_URL" "$PIPE_WEB" -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+check "RAG pipeline: web_search sau filter_relevance -> 200" "200" "$CODE" "$BODY"
+PIPE_WEB_BAD='{"kb_type":"vector","chunking":{"method":"fixed"},"pipeline":[{"step":"retrieve","enabled":true},{"step":"filter_relevance","enabled":false},{"step":"web_search","enabled":true},{"step":"call_llm","enabled":true}]}'
+RESP=$(http PUT "$RAG_URL" "$PIPE_WEB_BAD" -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+check "RAG pipeline: web_search khong co filter_relevance -> 400" "400" "$CODE" "$BODY"
+
 # --- 18d. K3: nguoi mua dinh kem file vao hoi thoai (POST/GET/DELETE /conversations/{id}/files) ---
 # Mua agent qua Mock Payment (webhook ky HMAC) de mo hoi thoai. Upload txt nho -> ai-service embedding 1 lan
 # (text-embedding-3-small, vai token); ai-service khong chay thi file chuyen failed, cac check van dung.
@@ -406,6 +416,13 @@ split_body_code "$RESP"
 check "K3: buyer mo hoi thoai sau khi mua -> 201" "201" "$CODE" "$BODY"
 K3_CONV=$(json_get "$BODY" "id")
 FILES_URL="$BASE/conversations/$K3_CONV/files"
+
+PIPE_NOWEB='{"kb_type":"vector","chunking":{"method":"fixed"},"pipeline":[{"step":"retrieve","enabled":true},{"step":"filter_relevance","enabled":true},{"step":"web_search","enabled":false},{"step":"call_llm","enabled":true}]}'
+RESP=$(http PUT "$RAG_URL" "$PIPE_NOWEB" -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+RESP=$(http POST "$BASE/conversations/$K3_CONV/messages" '{"content":"hoc phi","web_search":true}' -H "Authorization: Bearer $BUYER_ACCESS")
+split_body_code "$RESP"
+check "web_search=true khi agent tat module -> 400" "400" "$CODE" "$BODY"
 # Duong dan tuong doi: curl ban Windows khong doc duoc duong dan /tmp cua git-bash trong -F file=@...
 K3_TXT="e2e-k3-${RUN_ID}.txt"
 printf 'Ghi chu rieng cua nguoi mua %s: ma don hang E2E-%s.\n' "$RUN_ID" "$RUN_ID" > "$K3_TXT"

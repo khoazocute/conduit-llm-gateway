@@ -304,7 +304,8 @@ class ChatServiceTest {
         when(knowledgeRetrievalService.retrieve(agent.getId(), "thoi tiet hom nay", 5)).thenReturn(List.of(far));
         when(knowledgeRetrievalService.hasDocuments(agent.getId())).thenReturn(true);
         when(proxyChatClient.complete(eq("conduit-pool"), any()))
-                .thenReturn(new ChatCompletionResult("tra loi", "gpt-4o-mini", 10, 1, 300));
+                .thenReturn(new ChatCompletionResult(
+                        com.conduit.backendgateway.rag.ReferenceContext.NO_DOC_PHRASE, "gpt-4o-mini", 10, 1, 300));
 
         chatService.sendMessage(CONVERSATION, USER, "thoi tiet hom nay", emitter);
 
@@ -464,6 +465,136 @@ class ChatServiceTest {
     }
 
     /** SseEmitter ghi lai noi dung cac su kien da gui de kiem. */
+    // ---- H5: tu choi kieu NotebookLM, goi y, tim tren web ----------------------------------------------------
+
+    private void agentWithDocumentsAndOnlyAnUnrelatedPassage(boolean webSearch) {
+        agent.setRagConfig(new com.conduit.backendgateway.domain.rag.RagConfig(
+                com.conduit.backendgateway.domain.rag.KbType.vector,
+                new com.conduit.backendgateway.domain.rag.RagConfig.Chunking("fixed", Map.of()), 5,
+                List.of(new com.conduit.backendgateway.domain.rag.RagConfig.PipelineStep(
+                        "filter_relevance", true, Map.of("max_distance", 0.5)),
+                        new com.conduit.backendgateway.domain.rag.RagConfig.PipelineStep(
+                                "web_search", webSearch, Map.of()))));
+        com.conduit.backendgateway.repository.KnowledgeBaseRepository.RetrievedChunk far =
+                mock(com.conduit.backendgateway.repository.KnowledgeBaseRepository.RetrievedChunk.class);
+        when(far.getSourceFile()).thenReturn("hoc-phi.txt");
+        when(far.getChunkIndex()).thenReturn(0);
+        when(far.getDistance()).thenReturn(0.93);
+        when(far.getChunkText()).thenReturn("Hoc phi 60 trieu");
+        when(knowledgeRetrievalService.retrieve(agent.getId(), "thu do nuoc Uc?", 5)).thenReturn(List.of(far));
+        when(knowledgeRetrievalService.hasDocuments(agent.getId())).thenReturn(true);
+    }
+
+    private ChatService withSuggestions(com.conduit.backendgateway.rag.AiServiceClient ai) {
+        ChatService inner = newChatService(null);
+        return new ChatService(conversationService, messageRepository, proxyChatClient, creditService,
+                modelPricingRepository, usageLogRepository, routingDecisionRepository, properties, agentRepository,
+                ragPipeline, ConversationMemoryService.fullHistory(messageRepository), null, ai, inner);
+    }
+
+    private Message savedAssistant() {
+        ArgumentCaptor<Message> saved = ArgumentCaptor.forClass(Message.class);
+        verify(messageRepository, org.mockito.Mockito.atLeastOnce()).saveAndFlush(saved.capture());
+        return saved.getAllValues().stream()
+                .filter(m -> m.getRole() == MessageRole.assistant).findFirst().orElseThrow();
+    }
+
+    private void answers(String text) {
+        when(proxyChatClient.complete(eq("conduit-pool"), any()))
+                .thenReturn(new ChatCompletionResult(text, "gpt-4o-mini", 10, 1, 300));
+    }
+
+    @Test
+    void refusalCarriesAWebSearchSuggestionAndTwoQuestionsFromTheDocuments() {
+        agentWithDocumentsAndOnlyAnUnrelatedPassage(true);
+        answers(com.conduit.backendgateway.rag.ReferenceContext.NO_DOC_PHRASE);
+        com.conduit.backendgateway.rag.AiServiceClient ai = mock(com.conduit.backendgateway.rag.AiServiceClient.class);
+        when(ai.suggestQuestions("thu do nuoc Uc?", List.of("Hoc phi 60 trieu"))).thenReturn(
+                new com.conduit.backendgateway.rag.SuggestedQuestions(
+                        List.of("Hoc phi la bao nhieu?", "Khi nao nop?", "cau thu ba bi bo"), "gpt-4o-mini", 50, 20));
+
+        withSuggestions(ai).sendMessage(CONVERSATION, USER, "thu do nuoc Uc?", emitter);
+
+        Message assistant = savedAssistant();
+        assertThat(assistant.getGrounded()).isFalse();
+        assertThat(assistant.getSuggestions().webSearchQuery()).isEqualTo("thu do nuoc Uc?");
+        assertThat(assistant.getSuggestions().questions()).containsExactly("Hoc phi la bao nhieu?", "Khi nao nop?");
+    }
+
+    @Test
+    void anAnswerThatDoesNotRefuseIsNeitherGroundedNorFollowedBySuggestions() {
+        // Loi o review K1-K5: cau tra loi lay tu bo nho ("ban la giao vien") tung bi gan "ngoai tai lieu".
+        agentWithDocumentsAndOnlyAnUnrelatedPassage(true);
+        answers("Ban la giao vien o Hue.");
+        com.conduit.backendgateway.rag.AiServiceClient ai = mock(com.conduit.backendgateway.rag.AiServiceClient.class);
+
+        withSuggestions(ai).sendMessage(CONVERSATION, USER, "thu do nuoc Uc?", emitter);
+
+        assertThat(savedAssistant().getGrounded()).isNull();
+        assertThat(savedAssistant().getSuggestions()).isNull();
+        verify(ai, org.mockito.Mockito.never()).suggestQuestions(any(), any());
+    }
+
+    @Test
+    void suggestionFailureStillOffersWebSearchAndDisabledModuleOffersOnlyQuestions() {
+        agentWithDocumentsAndOnlyAnUnrelatedPassage(true);
+        answers(com.conduit.backendgateway.rag.ReferenceContext.NO_DOC_PHRASE);
+        com.conduit.backendgateway.rag.AiServiceClient ai = mock(com.conduit.backendgateway.rag.AiServiceClient.class);
+        when(ai.suggestQuestions(any(), any())).thenThrow(new IllegalStateException("ai-service down"));
+
+        withSuggestions(ai).sendMessage(CONVERSATION, USER, "thu do nuoc Uc?", emitter);
+
+        assertThat(savedAssistant().getSuggestions().webSearchQuery()).isEqualTo("thu do nuoc Uc?");
+        assertThat(savedAssistant().getSuggestions().questions()).isEmpty();
+    }
+
+    @Test
+    void webSearchTurnCitesPagesChargesTokensOnlyAndRecordsTheSearchFeeAsUpstreamCost() {
+        agentWithDocumentsAndOnlyAnUnrelatedPassage(true);
+        com.conduit.backendgateway.domain.CreditWallet wallet = new com.conduit.backendgateway.domain.CreditWallet();
+        wallet.setBalance(50_000L);
+        when(creditService.getWalletOrThrow(USER)).thenReturn(wallet);
+        when(modelPricingRepository.findByProvider(LlmProvider.anthropic)).thenReturn(List.of(
+                price("claude-haiku", UnitType.token_input, "0.000001"),
+                price("claude-haiku", UnitType.token_output, "0.000005"),
+                price("claude-haiku", UnitType.web_search_call, "0.01")));
+        when(proxyChatClient.completeWithWebSearch(any())).thenReturn(new ChatCompletionResult(
+                "Canberra.", "claude-haiku", 1000, 10, 900,
+                List.of(new com.conduit.backendgateway.adapter.WebCitation("Uc - Wikipedia", "https://vi.wikipedia.org/uc")),
+                1));
+
+        chatService.sendMessage(CONVERSATION, USER, "Tim tren web: thu do nuoc Uc?", true, emitter);
+
+        Message assistant = savedAssistant();
+        assertThat(assistant.getRagSources()).containsExactly(com.conduit.backendgateway.domain.rag.RagSource.web(
+                "Uc - Wikipedia", "https://vi.wikipedia.org/uc"));
+        assertThat(assistant.getGrounded()).isNull();
+        // credit = ceil(1000 x 1,5) + ceil(10 x 1,5); phi search 0,01 USD chi vao cost_upstream.
+        verify(creditService).debit(eq(USER), eq(1515L), any(), any(), any(), any());
+        ArgumentCaptor<com.conduit.backendgateway.domain.UsageLog> usage =
+                ArgumentCaptor.forClass(com.conduit.backendgateway.domain.UsageLog.class);
+        verify(usageLogRepository).saveAndFlush(usage.capture());
+        assertThat(usage.getValue().getCostUpstream()).isEqualByComparingTo("0.01105");
+        verify(proxyChatClient, org.mockito.Mockito.never()).complete(any(), any());
+    }
+
+    @Test
+    void webSearchIsRefusedWhenTheModuleIsOffOrTheBalanceIsTooSmall() {
+        agentWithDocumentsAndOnlyAnUnrelatedPassage(false);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> chatService.checkWebSearchAllowed(CONVERSATION, USER))
+                .isInstanceOf(com.conduit.backendgateway.exception.WebSearchNotAvailableException.class);
+
+        agentWithDocumentsAndOnlyAnUnrelatedPassage(true);
+        com.conduit.backendgateway.domain.CreditWallet wallet = new com.conduit.backendgateway.domain.CreditWallet();
+        wallet.setBalance(19_999L);
+        when(creditService.getWalletOrThrow(USER)).thenReturn(wallet);
+
+        chatService.sendMessage(CONVERSATION, USER, "Tim tren web: x", true, emitter);
+
+        verify(proxyChatClient, org.mockito.Mockito.never()).completeWithWebSearch(any());
+        assertThat(emitter.events).anyMatch(e -> e.contains("Insufficient credit"));
+    }
+
     private static final class RecordingEmitter extends SseEmitter {
         final List<String> events = new ArrayList<>();
 

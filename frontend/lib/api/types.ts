@@ -129,7 +129,7 @@ export interface ApiKey {
   created_at: string;
 }
 
-export type UnitType = "token_input" | "token_output" | "image_generation";
+export type UnitType = "token_input" | "token_output" | "image_generation" | "web_search_call";
 
 export interface Conversation {
   id: string;
@@ -150,10 +150,24 @@ export type MessageRole = "user" | "assistant";
 /** One retrieved chunk that fed an answer (identifiers only, never the chunk text). */
 export interface RagSource {
   source_file: string;
-  chunk_index: number;
+  /** null for web sources. */
+  chunk_index: number | null;
   distance: number | null;
-  /** K3: "conversation" = a file the user attached to this chat; absent = the agent's own documents. */
-  origin?: "conversation";
+  /**
+   * K3: "conversation" = a file the user attached to this chat; H5: "web" = a page cited by a web search
+   * (source_file is its title); absent = the agent's own documents.
+   */
+  origin?: "conversation" | "web";
+  /** H5: only for web sources. */
+  url?: string;
+}
+
+/** H5: chips offered under an "my documents do not cover this" answer. */
+export interface MessageSuggestions {
+  /** The original question; absent when the agent has the web_search module off. */
+  web_search_query?: string;
+  /** Follow-up questions the agent's documents may answer (can be empty). */
+  questions: string[];
 }
 
 export interface ChatMessage {
@@ -166,10 +180,11 @@ export interface ChatMessage {
   latency_ms: number | null;
   rag_sources?: RagSource[] | null;
   /**
-   * V8: true = answered from relevant documents; false = the agent has documents but none was relevant (the answer
-   * opens with the "no information" sentence and labels general knowledge "Ngoài tài liệu:"); null = no RAG.
+   * V8: true = answered from relevant documents; false = the agent said its documents do not cover the question;
+   * null = no RAG, or a greeting / memory answer.
    */
   grounded?: boolean | null;
+  suggestions?: MessageSuggestions | null;
   created_at: string;
 }
 
@@ -231,6 +246,7 @@ export const PIPELINE_STEPS = [
   "retrieve",
   "filter_relevance",
   "build_context",
+  "web_search",
   "call_llm",
 ] as const;
 export type PipelineStepName = (typeof PIPELINE_STEPS)[number];

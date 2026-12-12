@@ -163,8 +163,9 @@
         "type": "object",
         "required": ["step", "enabled"],
         "properties": {
-          "step": { "type": "string", "enum": ["analyze_query", "retrieve", "build_context", "call_llm"] },
-          "enabled": { "type": "boolean" }
+          "step": { "type": "string", "enum": ["detect_language", "rewrite_query", "recall_memory", "retrieve", "filter_relevance", "build_context", "web_search", "call_llm"], "description": "analyze_query (ten cu) duoc nhan va luu thanh rewrite_query. web_search can filter_relevance bat va dung sau no" },
+          "enabled": { "type": "boolean" },
+          "params": { "type": "object", "nullable": true, "additionalProperties": true }
         }
       },
       "RagChunking": {
@@ -391,10 +392,20 @@
               "type": "object",
               "properties": {
                 "source_file": { "type": "string" },
-                "chunk_index": { "type": "integer" },
+                "chunk_index": { "type": "integer", "nullable": true, "description": "null voi nguon web" },
                 "distance": { "type": "number", "nullable": true, "description": "Cang nho cang gan (vector: cosine; graph: 1/(1+diem); hybrid: 1 - rrf/rrfMax)" },
-                "origin": { "type": "string", "enum": ["conversation"], "description": "K3: chi co khi doan lay tu file nguoi dung dinh kem trong hoi thoai; vang mat = tai lieu cua agent" }
+                "origin": { "type": "string", "enum": ["conversation", "web"], "description": "conversation (K3): file nguoi dung dinh kem trong hoi thoai; web (H5): trang duoc trich dan khi tim web (source_file la tieu de); vang mat = tai lieu cua agent" },
+                "url": { "type": "string", "description": "H5: chi co voi nguon web" }
               }
+            }
+          },
+          "grounded": { "type": "boolean", "nullable": true, "description": "true = tra loi tu doan lien quan; false = agent noi tai lieu khong co thong tin; null = khong dung RAG, hoac cau chao hoi/bo nho" },
+          "suggestions": {
+            "type": "object", "nullable": true,
+            "description": "H5: goi y kem cau tra loi 'tai lieu khong co thong tin'",
+            "properties": {
+              "web_search_query": { "type": "string", "description": "Cau hoi goc; vang mat khi agent tat module web_search" },
+              "questions": { "type": "array", "items": { "type": "string" }, "maxItems": 2 }
             }
           },
           "created_at": { "type": "string", "format": "date-time" }
@@ -411,12 +422,13 @@
         "type": "object",
         "required": ["content"],
         "properties": {
-          "content": { "type": "string" }
+          "content": { "type": "string" },
+          "web_search": { "type": "boolean", "description": "H5: true = model tu tim web, khong chay RAG. Agent phai bat module web_search; vi du can toi thieu 20000 credit" }
         }
       },
       "MessageStreamChunk": {
         "type": "object",
-        "description": "1 event SSE (Content-Type: text/event-stream), 'event: chunk' roi (neu co dung RAG) 'event: sources' voi {sources:[{source_file,chunk_index,distance}]}, ket bang 'event: done'.",
+        "description": "1 event SSE (Content-Type: text/event-stream), 'event: chunk' roi (neu co dung RAG) 'event: sources' voi {sources:[{source_file,chunk_index,distance}], grounded}, ket bang 'event: done' (Message co suggestions neu la cau tu choi).",
         "properties": {
           "delta": { "type": "string", "nullable": true, "description": "co o event 'chunk'" },
           "message": {
@@ -457,7 +469,7 @@
         }
       },
 
-      "UnitType": { "type": "string", "enum": ["token_input", "token_output", "image_generation"] },
+      "UnitType": { "type": "string", "enum": ["token_input", "token_output", "image_generation", "web_search_call"] },
       "ModelPricing": {
         "type": "object",
         "properties": {
@@ -976,6 +988,7 @@
             "description": "text/event-stream: chuoi event 'chunk' (delta text) roi 1 event 'done' (Message hoan chinh). Khong chuyen doi provider giua chung 1 stream (CLAUDE.md muc 5) - loi giua stream = ket thuc phien la failed/partial.",
             "content": { "text/event-stream": { "schema": { "$ref": "#/components/schemas/MessageStreamChunk" } } }
           },
+          "400": { "description": "web_search_not_enabled: gui web_search=true cho agent khong bat module web_search", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
           "402": { "description": "Khong du credit", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
           "403": { "$ref": "#/components/responses/Forbidden" }
         }

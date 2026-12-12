@@ -7,7 +7,7 @@ import { ApiClientError, apiFetch } from "@/lib/api/client";
 import type { LlmProvider, ModelPricing, UnitType } from "@/lib/api/types";
 
 const PROVIDERS: LlmProvider[] = ["openai", "anthropic", "google"];
-const UNIT_TYPES: UnitType[] = ["token_input", "token_output", "image_generation"];
+const UNIT_TYPES: UnitType[] = ["token_input", "token_output", "image_generation", "web_search_call"];
 
 export default function AdminModelPricingPage() {
   const { accessToken } = useAuth();

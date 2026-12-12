@@ -140,3 +140,27 @@
    - Khi pipeline bật `rewrite_query`, mỗi lần bấm Test sẽ gọi gpt-4o-mini một lần (log `RAG rewrite_query`), vì `retrieveOnly` chạy mọi module trước `call_llm`, đúng như tasks H1 yêu cầu.
    - Không trừ credit của ai, nhưng vẫn tốn chi phí thượng nguồn.
    - Đề xuất đổi dòng chữ, ví dụ "No answer generated and no credit charged; Rewrite question, if enabled, makes one gpt-4o-mini call", hoặc bỏ `rewrite_query` khỏi phần thử truy hồi.
+
+## 12/12 - H5: "ngoài tài liệu" kiểu NotebookLM
+
+### Đã làm
+| Việc | Kết quả | File |
+|---|---|---|
+| Bỏ tự trả lời bằng kiến thức chung | Agent chỉ nói tài liệu không có thông tin; chào hỏi và câu trả lời được từ bộ nhớ vẫn bình thường; `grounded` chốt sau khi có câu trả lời | `ReferenceContext.java`, `ChatService.java` |
+| Gợi ý dưới câu từ chối | Nút "Tìm trên web" và 2 câu hỏi (ai-service `/suggest-questions`), lưu `messages.suggestions` | `suggestions.py`, `chat/page.tsx` |
+| Tìm trên web | Module `web_search`, model group `conduit-web` (claude-haiku) | `config.yaml`, `HttpProxyChatClient.java`, V12, V13 |
+| Giao diện, hợp đồng | Chip gợi ý, link nguồn web, module trong pipeline editor, `openapi.json` | `frontend/`, `docs/openapi.json` |
+
+Kiểm: Java 275/275, ai-service 193/193, `e2e_test.sh` 123/123, `e2e_workflow_test.sh` 43/43 (1 lần), `tsc` và `eslint` sạch. **Chưa thử trên trình duyệt** (tốn lượt gọi thật, chờ duyệt).
+
+### Phát hiện quan trọng
+- **Chọn model tìm web:** `gpt-4o-mini-search-preview` trả 404 (đã ngừng), chỉ còn claude-haiku, nên không có model dự phòng.
+- **Một lượt tìm web đắt:** 1 lượt thử có 13.783 token vào, 213 token ra, 0,0148 USD chưa kể phí tìm, tức khoảng 21.000 credit, gấp khoảng 15 lần lượt thường. Mới đo 1 lượt, câu khác có thể lệch nhiều.
+- **Phí tìm (0,01 USD/lượt) không tính cho người dùng**, chỉ ghi vào `usage_logs.cost_upstream`: nền tảng chịu phần này.
+- **Thêm ngoài kế hoạch:** phải có ít nhất 20.000 credit mới được tìm web, để không gọi rồi mới báo thiếu credit.
+- **Trước khi chạy TASK-83:** `eval_rag_e2e.py` chép riêng khuôn ngữ cảnh (`CLOSING` đã đổi) và dùng system prompt riêng, chưa có `NO_DOC_PHRASE` và `NO_RELEVANT_CONTEXT` của sản phẩm. Cần cập nhật cho khớp bản đăng ký "prompt cuối của sản phẩm".
+
+### Khoa cần biết
+- Lỗi bộ nhớ bị gắn "Ngoài tài liệu" (review K1-K5) đã xử lý: bỏ nhãn, câu trả lời từ bộ nhớ có `grounded=null`.
+- Trang chat (K5) đã sửa: bỏ badge "Ngoài tài liệu", thêm chip gợi ý và link nguồn web.
+- Hợp đồng đổi: `POST .../messages` nhận `web_search`; `Message` có `suggestions`; `RagSource` có `origin: "web"`, `url`, và `chunk_index` có thể null.

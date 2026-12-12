@@ -142,7 +142,93 @@ public class HttpProxyChatClient implements ProxyChatClient {
         }
 
         long start = System.currentTimeMillis();
-        ResponseEntity<JsonNode> entity;
+        ResponseEntity<JsonNode> entity = send(body, messages);
+        int latencyMs = (int) (System.currentTimeMillis() - start);
+
+        JsonNode response = requireBody(entity);
+        String content = content(response);
+        String returnedModel = resolveReturnedModel(response, entity.getHeaders(), model);
+        JsonNode usage = response.path("usage");
+        return new ChatCompletionResult(content, returnedModel, intOrNull(usage, "prompt_tokens"),
+                intOrNull(usage, "completion_tokens"), latencyMs);
+    }
+
+    // H5: cung endpoint, model co san web search; khong gui fallbacks (chua co model search du phong).
+    @Override
+    public ChatCompletionResult completeWithWebSearch(List<ChatTurn> messages) {
+        if (!"litellm".equals(properties.getActiveProxy())) {
+            throw new ProxyChatException("Web search is only available through LiteLLM", null);
+        }
+        ChatProxyProperties.WebSearch web = properties.getWebSearch();
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("model", web.getModel());
+        body.put("messages", messages.stream()
+                .map(t -> Map.of("role", t.role(), "content", t.content()))
+                .toList());
+        body.put("web_search_options", Map.of("search_context_size", web.getContextSize()));
+        if (properties.getMaxTokens() > 0) {
+            body.put("max_tokens", properties.getMaxTokens());
+        }
+        if (properties.getTemperature() >= 0) {
+            body.put("temperature", properties.getTemperature());
+        }
+
+        long start = System.currentTimeMillis();
+        ResponseEntity<JsonNode> entity = send(body, messages);
+        int latencyMs = (int) (System.currentTimeMillis() - start);
+
+        JsonNode response = requireBody(entity);
+        JsonNode usage = response.path("usage");
+        return new ChatCompletionResult(content(response), web.getPricingModel(), intOrNull(usage, "prompt_tokens"),
+                intOrNull(usage, "completion_tokens"), latencyMs,
+                citations(response.path("choices").path(0).path("message")),
+                usage.path("server_tool_use").path("web_search_requests").asInt(0));
+    }
+
+    /** Toi da bao nhieu trang web duoc ghi lam nguon. */
+    static final int MAX_CITATIONS = 5;
+
+    // LiteLLM tra trich dan cua Anthropic o provider_specific_fields.citations (mang cac mang), cua OpenAI o
+    // annotations[].url_citation. Gop theo URL, giu thu tu xuat hien.
+    static List<WebCitation> citations(JsonNode message) {
+        Map<String, WebCitation> byUrl = new LinkedHashMap<>();
+        for (JsonNode group : message.path("provider_specific_fields").path("citations")) {
+            for (JsonNode c : group.isArray() ? group : List.of(group)) {
+                addCitation(byUrl, c);
+            }
+        }
+        for (JsonNode a : message.path("annotations")) {
+            addCitation(byUrl, a.path("url_citation"));
+        }
+        return byUrl.values().stream().limit(MAX_CITATIONS).toList();
+    }
+
+    private static void addCitation(Map<String, WebCitation> byUrl, JsonNode c) {
+        String url = c.path("url").asText("");
+        // Chi nhan link http(s): URL hien thanh the <a> tren giao dien.
+        if (url.startsWith("https://") || url.startsWith("http://")) {
+            byUrl.putIfAbsent(url, new WebCitation(c.path("title").asText(null), url));
+        }
+    }
+
+    private static JsonNode requireBody(ResponseEntity<JsonNode> entity) {
+        JsonNode response = entity == null ? null : entity.getBody();
+        if (response == null) {
+            throw new ProxyChatException("Empty response from proxy", null);
+        }
+        return response;
+    }
+
+    private static String content(JsonNode response) {
+        JsonNode content = response.path("choices").path(0).path("message").path("content");
+        return content.isMissingNode() ? null : content.asText();
+    }
+
+    private static Integer intOrNull(JsonNode node, String field) {
+        return node.has(field) ? node.get(field).asInt() : null;
+    }
+
+    private ResponseEntity<JsonNode> send(Map<String, Object> body, List<ChatTurn> messages) {
         try {
             WebClient.RequestBodySpec request = webClient.post()
                     .uri("/chat/completions")
@@ -151,7 +237,7 @@ public class HttpProxyChatClient implements ProxyChatClient {
                 request = request.header(PORTKEY_METADATA_HEADER,
                         "{\"prompt_len\":" + promptLength(messages) + "}");
             }
-            entity = request
+            return request
                     .bodyValue(body)
                     .retrieve()
                     .toEntity(JsonNode.class)
@@ -165,21 +251,6 @@ public class HttpProxyChatClient implements ProxyChatClient {
                             + e.getMessage(),
                     e);
         }
-        int latencyMs = (int) (System.currentTimeMillis() - start);
-
-        JsonNode response = entity == null ? null : entity.getBody();
-        if (response == null) {
-            throw new ProxyChatException("Empty response from proxy", null);
-        }
-
-        JsonNode message = response.path("choices").path(0).path("message");
-        String content = message.path("content").isMissingNode() ? null : message.path("content").asText();
-        String returnedModel = resolveReturnedModel(response, entity.getHeaders(), model);
-        JsonNode usage = response.path("usage");
-        Integer tokenInput = usage.has("prompt_tokens") ? usage.get("prompt_tokens").asInt() : null;
-        Integer tokenOutput = usage.has("completion_tokens") ? usage.get("completion_tokens").asInt() : null;
-
-        return new ChatCompletionResult(content, returnedModel, tokenInput, tokenOutput, latencyMs);
     }
 
     // Bifrost's top-level "model" is the provider's resolved id (e.g. gemini-3.8-flash), which

@@ -7,7 +7,12 @@ import com.conduit.backendgateway.adapter.ProxyChatClient;
 import com.conduit.backendgateway.adapter.ProxyChatException;
 import com.conduit.backendgateway.domain.Agent;
 import com.conduit.backendgateway.domain.rag.RagSource;
+import com.conduit.backendgateway.rag.AiServiceClient;
 import com.conduit.backendgateway.rag.AttachmentChunk;
+import com.conduit.backendgateway.rag.SuggestedQuestions;
+import com.conduit.backendgateway.domain.rag.MessageSuggestions;
+import com.conduit.backendgateway.domain.rag.RagConfig;
+import com.conduit.backendgateway.exception.WebSearchNotAvailableException;
 import com.conduit.backendgateway.rag.ReferenceContext;
 import com.conduit.backendgateway.repository.KnowledgeBaseRepository.RetrievedChunk;
 import com.conduit.backendgateway.domain.Conversation;
@@ -66,6 +71,12 @@ public class ChatService {
     private final UserMemoryService userMemoryService;
     /** Toi da so luot truoc cau hoi dua cho pipeline (history_turns cua rewrite_query: 1-10). */
     static final int PIPELINE_HISTORY_TURNS = 10;
+    // H5: sinh cau hoi goi y sau cau tu choi (null o constructor cho test cu = khong goi y cau hoi).
+    private final AiServiceClient aiServiceClient;
+    /** Toi da doan gui cho /suggest-questions va do dai moi doan / moi cau goi y. */
+    static final int SUGGEST_EXCERPTS = 2;
+    static final int SUGGEST_EXCERPT_CHARS = 600;
+    static final int SUGGESTION_MAX_CHARS = 200;
     // Self-injection so @Transactional billing below goes through the Spring
     // AOP proxy (see CreditService for the same pattern/reasoning).
     private final ChatService self;
@@ -85,7 +96,7 @@ public class ChatService {
             ChatService self) {
         this(conversationService, messageRepository, proxyChatClient, creditService, modelPricingRepository,
                 usageLogRepository, routingDecisionRepository, chatProxyProperties, agentRepository, ragPipeline,
-                ConversationMemoryService.fullHistory(messageRepository), null, self);
+                ConversationMemoryService.fullHistory(messageRepository), null, null, self);
     }
 
     @Autowired
@@ -102,6 +113,7 @@ public class ChatService {
             RagPipeline ragPipeline,
             ConversationMemoryService memoryService,
             UserMemoryService userMemoryService,
+            AiServiceClient aiServiceClient,
             @Lazy ChatService self) {
         this.conversationService = conversationService;
         this.messageRepository = messageRepository;
@@ -115,16 +127,35 @@ public class ChatService {
         this.ragPipeline = ragPipeline;
         this.memoryService = memoryService;
         this.userMemoryService = userMemoryService;
+        this.aiServiceClient = aiServiceClient;
         this.self = self;
     }
 
     public void sendMessage(UUID conversationId, UUID userId, String content, SseEmitter emitter) {
+        sendMessage(conversationId, userId, content, false, emitter);
+    }
+
+    /** H5: web_search=true chi nhan khi agent cua hoi thoai bat module web_search (ABAC qua getOwned). */
+    public void checkWebSearchAllowed(UUID conversationId, UUID userId) {
+        Conversation conversation = conversationService.getOwned(conversationId, userId);
+        RagConfig config = agentRepository.findById(conversation.getAgentId()).map(Agent::getRagConfig).orElse(null);
+        if (!RagPipeline.webSearchEnabled(config)) {
+            throw new WebSearchNotAvailableException("This agent does not offer web search");
+        }
+    }
+
+    public void sendMessage(
+            UUID conversationId, UUID userId, String content, boolean webSearch, SseEmitter emitter) {
         // Defense in depth: this runs on its own virtual thread (see
         // ConversationController), completely detached from the request
         // thread - NOTHING may escape uncaught here, or the SseEmitter is
         // left in limbo and the connection hangs/breaks with no clean error.
         try {
-            doSendMessage(conversationId, userId, content, emitter);
+            if (webSearch) {
+                doWebSearch(conversationId, userId, content, emitter);
+            } else {
+                doSendMessage(conversationId, userId, content, emitter);
+            }
         } catch (Exception e) {
             emitError(emitter, "Unexpected error: " + e.getMessage());
         }
@@ -188,10 +219,22 @@ public class ChatService {
             return;
         }
 
+        // H5: nhanh "khong doan nao lien quan" - grounded chot SAU khi co cau tra loi. Tu choi (mo dau bang
+        // NO_DOC_PHRASE) thi grounded=false va kem goi y; chao hoi / tra loi bang bo nho thi grounded=null.
+        Boolean grounded = rag.grounded();
+        MessageSuggestions suggestions = null;
+        if (Boolean.FALSE.equals(grounded)) {
+            if (ReferenceContext.isRefusal(result.content())) {
+                suggestions = suggestions(agent == null ? null : agent.getRagConfig(), content, rag.nearestLow());
+            } else {
+                grounded = null;
+            }
+        }
+
         try {
             Message assistantMessage = recordSuccessfulTurnWithRetry(
                     userId, conversationId, model, activeProxy, result,
-                    rag.referenceContext() == null ? null : ragSources(rag.chunks()), rag.grounded());
+                    rag.referenceContext() == null ? null : ragSources(rag.chunks()), grounded, suggestions);
             emitSuccess(emitter, result.content(), assistantMessage);
             // K2: agent bat recall_memory -> rut thong tin ben ve nguoi dung tu luot nay, chay nen sau khi da tra loi.
             if (userMemoryService != null && UserMemoryService.enabledFor(agent == null ? null : agent.getRagConfig())) {
@@ -211,10 +254,11 @@ public class ChatService {
     // mot transaction MOI qua proxy `self`, doc lai so du moi nhat; tru credit + ghi log van nguyen tu.
     private Message recordSuccessfulTurnWithRetry(
             UUID userId, UUID conversationId, String model, RoutingProxy activeProxy, ChatCompletionResult result,
-            List<RagSource> sources, Boolean grounded) {
+            List<RagSource> sources, Boolean grounded, MessageSuggestions suggestions) {
         for (int attempt = 1; ; attempt++) {
             try {
-                return self.recordSuccessfulTurn(userId, conversationId, model, activeProxy, result, sources, grounded);
+                return self.recordSuccessfulTurn(
+                        userId, conversationId, model, activeProxy, result, sources, grounded, suggestions);
             } catch (ObjectOptimisticLockingFailureException e) {
                 if (attempt >= BILLING_MAX_ATTEMPTS) {
                     log.warn("Billing gave up after {} optimistic-lock conflicts: user={} conversation={}",
@@ -252,10 +296,11 @@ public class ChatService {
     @Transactional
     protected Message recordSuccessfulTurn(
             UUID userId, UUID conversationId, String requestedModel, RoutingProxy activeProxy,
-            ChatCompletionResult result, List<RagSource> sources, Boolean grounded) {
+            ChatCompletionResult result, List<RagSource> sources, Boolean grounded, MessageSuggestions suggestions) {
         Message assistantMessage = new Message();
         assistantMessage.setRagSources(sources);
         assistantMessage.setGrounded(grounded);
+        assistantMessage.setSuggestions(suggestions);
         assistantMessage.setConversationId(conversationId);
         assistantMessage.setRole(MessageRole.assistant);
         assistantMessage.setContent(result.content());
@@ -280,6 +325,8 @@ public class ChatService {
             costUpstream = costUpstream.add(outputPrice.multiply(BigDecimal.valueOf(result.tokenOutput())));
             credit += ceilCredit(result.tokenOutput(), outputMarkup);
         }
+        // H5: phi search cua nha cung cap chi vao cost_upstream, KHONG vao credit (credit chi theo token).
+        costUpstream = costUpstream.add(searchFee(provider, result));
 
         creditService.debit(
                 userId, credit, CreditTxType.usage_deduct, assistantMessage.getId(), null,
@@ -357,7 +404,8 @@ public class ChatService {
         assistantMessage = messageRepository.saveAndFlush(assistantMessage);
 
         LlmProvider provider = inferProvider(result.model());
-        BigDecimal costUpstream = upstreamCost(provider, result.model(), result.tokenInput(), result.tokenOutput());
+        BigDecimal costUpstream = upstreamCost(provider, result.model(), result.tokenInput(), result.tokenOutput())
+                .add(searchFee(provider, result));
 
         UsageLog usageLog = new UsageLog();
         usageLog.setMessageId(assistantMessage.getId());
@@ -392,6 +440,12 @@ public class ChatService {
             cost = cost.add(unitPrice(provider, model, UnitType.token_output).multiply(BigDecimal.valueOf(tokenOutput)));
         }
         return cost;
+    }
+
+    private BigDecimal searchFee(LlmProvider provider, ChatCompletionResult result) {
+        return result.searchCalls() <= 0 ? BigDecimal.ZERO
+                : unitPrice(provider, result.model(), UnitType.web_search_call)
+                        .multiply(BigDecimal.valueOf(result.searchCalls()));
     }
 
     // Luu y: ModelPricingRepository.findFirstByProviderAndModelAndEffectiveFrom...
@@ -460,6 +514,91 @@ public class ChatService {
                 .map(c -> new RagSource(c.getSourceFile(), c.getChunkIndex(), c.getDistance(),
                         c instanceof AttachmentChunk ? RagSource.ORIGIN_CONVERSATION : null))
                 .toList();
+    }
+
+    // H5: goi y kem cau tu choi. Cau hoi goi y ton 1 luot gpt-4o-mini, chi ghi log (khong tru credit, nhu
+    // rewrite_query); loi thi van giu nut tim web.
+    private MessageSuggestions suggestions(RagConfig config, String question, List<RetrievedChunk> nearest) {
+        String webQuery = RagPipeline.webSearchEnabled(config) ? question : null;
+        List<String> questions = List.of();
+        List<String> excerpts = nearest == null ? List.of() : nearest.stream()
+                .limit(SUGGEST_EXCERPTS)
+                .map(c -> truncate(c.getChunkText(), SUGGEST_EXCERPT_CHARS))
+                .toList();
+        if (aiServiceClient != null && !excerpts.isEmpty()) {
+            try {
+                SuggestedQuestions suggested = aiServiceClient.suggestQuestions(question, excerpts);
+                if (suggested != null && suggested.questions() != null) {
+                    questions = suggested.questions().stream()
+                            .filter(q -> q != null && !q.isBlank())
+                            .map(q -> truncate(q.strip(), SUGGESTION_MAX_CHARS))
+                            .limit(2)
+                            .toList();
+                    log.info("RAG suggest_questions: prompt_tokens={} completion_tokens={}",
+                            suggested.promptTokens(), suggested.completionTokens());
+                }
+            } catch (RuntimeException e) {
+                log.warn("RAG suggest_questions failed, keeping web search only", e);
+            }
+        }
+        return webQuery == null && questions.isEmpty() ? null : new MessageSuggestions(webQuery, questions);
+    }
+
+    private static String truncate(String text, int max) {
+        return text == null ? "" : text.length() <= max ? text : text.substring(0, max);
+    }
+
+    // H5: luot "Tim tren web". KHONG chay pipeline RAG: model tu tim web, nguon la cac trang duoc trich dan.
+    private void doWebSearch(UUID conversationId, UUID userId, String content, SseEmitter emitter) {
+        Conversation conversation = conversationService.getOwned(conversationId, userId); // ABAC check
+        Agent agent = agentRepository.findById(conversation.getAgentId()).orElse(null);
+        if (!RagPipeline.webSearchEnabled(agent == null ? null : agent.getRagConfig())) {
+            emitError(emitter, "This agent does not offer web search");
+            return;
+        }
+        ChatProxyProperties.WebSearch web = chatProxyProperties.getWebSearch();
+        // Chan TRUOC khi goi: ket qua web lam token vao rat lon, goi roi moi thay thieu credit la mat tien that.
+        if (creditService.getWalletOrThrow(userId).getBalance() < web.getMinBalance()) {
+            emitError(emitter, "Insufficient credit balance: a web search needs at least "
+                    + web.getMinBalance() + " credit");
+            return;
+        }
+
+        Message userMessage = new Message();
+        userMessage.setConversationId(conversationId);
+        userMessage.setRole(MessageRole.user);
+        userMessage.setContent(content);
+        messageRepository.saveAndFlush(userMessage);
+
+        String instructions = agent.getInstructions();
+        String systemPrompt = instructions == null || instructions.isBlank() ? ReferenceContext.WEB_SEARCH_NOTE
+                : instructions + "\n\n" + ReferenceContext.WEB_SEARCH_NOTE;
+        List<ChatTurn> turns =
+                ChatTurn.withSystemPrompt(systemPrompt, memoryService.promptHistory(conversationId));
+        RoutingProxy activeProxy = RoutingProxy.valueOf(chatProxyProperties.getActiveProxy());
+
+        long start = System.currentTimeMillis();
+        ChatCompletionResult result;
+        try {
+            result = proxyChatClient.completeWithWebSearch(turns);
+        } catch (ProxyChatException e) {
+            int elapsed = (int) (System.currentTimeMillis() - start);
+            log.warn("Web search provider error: proxy={} conversation={} elapsedMs={}: {}",
+                    activeProxy, conversationId, elapsed, e.getMessage());
+            self.recordFailedTurn(conversationId, web.getPricingModel(), activeProxy, elapsed);
+            emitError(emitter, "Chat provider error: " + e.getMessage());
+            return;
+        }
+
+        List<RagSource> sources = result.citations().isEmpty() ? null
+                : result.citations().stream().map(c -> RagSource.web(c.title(), c.url())).toList();
+        try {
+            Message assistantMessage = recordSuccessfulTurnWithRetry(
+                    userId, conversationId, web.getPricingModel(), activeProxy, result, sources, null, null);
+            emitSuccess(emitter, result.content(), assistantMessage);
+        } catch (InsufficientCreditException e) {
+            emitError(emitter, "Insufficient credit balance");
+        }
     }
 
     private void emitSuccess(SseEmitter emitter, String content, Message assistantMessage) {

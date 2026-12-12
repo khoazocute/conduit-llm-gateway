@@ -87,9 +87,9 @@ class AgentRagConfigServiceTest {
         assertThat(cfg.topK()).isEqualTo(5);
         assertThat(cfg.pipeline()).extracting(RagConfig.PipelineStep::step)
                 .containsExactly("detect_language", "rewrite_query", "recall_memory", "retrieve",
-                        "filter_relevance", "build_context", "call_llm"); // analyze_query -> rewrite_query
+                        "filter_relevance", "build_context", "web_search", "call_llm"); // analyze_query -> rewrite_query
         assertThat(cfg.pipeline()).extracting(RagConfig.PipelineStep::enabled)
-                .containsExactly(false, true, false, true, true, true, true); // filter_relevance bat mac dinh (09/12)
+                .containsExactly(false, true, false, true, true, true, true, true); // filter_relevance, web_search bat mac dinh
         assertThat(res.indexMethod()).isEqualTo("hnsw");
         assertThat(agent.getRagConfig()).isEqualTo(cfg);
     }
@@ -252,7 +252,7 @@ class AgentRagConfigServiceTest {
                 new RagConfigRequest.PipelineStep("call_llm", false)));
         assertThat(AgentRagConfigService.normalize(retrievalOnly).pipeline())
                 .extracting(RagConfig.PipelineStep::enabled)
-                .containsExactly(false, false, false, true, true, false, false);
+                .containsExactly(false, false, false, true, true, false, true, false);
     }
 
     private static RagConfigRequest.PipelineStep step(String name, boolean on) {
@@ -264,6 +264,21 @@ class AgentRagConfigServiceTest {
     }
 
     @Test
+    void webSearchNeedsFilterRelevanceAndComesAfterIt() {
+        assertThatThrownBy(() -> AgentRagConfigService.normalizePipeline(List.of(
+                step("filter_relevance", false), step("web_search", true))))
+                .isInstanceOf(InvalidRagConfigException.class).hasMessageContaining("web_search needs filter_relevance");
+        assertThatThrownBy(() -> AgentRagConfigService.normalizePipeline(List.of(
+                step("retrieve", true), step("web_search", true), step("filter_relevance", true),
+                step("call_llm", true))))
+                .isInstanceOf(InvalidRagConfigException.class).hasMessageContaining("filter_relevance must come before");
+        // Tat filter_relevance thi web_search thieu duoc chen o trang thai tat (khong loi).
+        assertThat(AgentRagConfigService.normalizePipeline(List.of(step("filter_relevance", false))))
+                .filteredOn(x -> x.step().equals("web_search")).extracting(RagConfig.PipelineStep::enabled)
+                .containsExactly(false);
+    }
+
+    @Test
     void creatorOrderIsKeptAndOldFourStepConfigStaysValid() {
         // Cau hinh 4 buoc cu (analyze_query, retrieve, build_context, call_llm) van hop le.
         List<RagConfig.PipelineStep> old = AgentRagConfigService.normalizePipeline(List.of(
@@ -271,7 +286,7 @@ class AgentRagConfigServiceTest {
                 step("call_llm", true)));
         assertThat(old).extracting(RagConfig.PipelineStep::step).containsExactly(
                 "detect_language", "rewrite_query", "recall_memory", "retrieve", "filter_relevance",
-                "build_context", "call_llm");
+                "build_context", "web_search", "call_llm");
 
         // Doi cho: detect_language sau rewrite_query (ca hai truoc retrieve) la hop le va duoc giu nguyen.
         List<RagConfig.PipelineStep> custom = AgentRagConfigService.normalizePipeline(List.of(
@@ -280,7 +295,7 @@ class AgentRagConfigServiceTest {
                 step("call_llm", true)));
         assertThat(custom).extracting(RagConfig.PipelineStep::step).containsExactly(
                 "rewrite_query", "detect_language", "recall_memory", "retrieve", "filter_relevance",
-                "build_context", "call_llm");
+                "build_context", "web_search", "call_llm");
         assertThat(custom.get(4).params()).containsEntry("max_distance", 0.5);
     }
 

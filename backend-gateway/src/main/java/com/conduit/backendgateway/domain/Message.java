@@ -1,6 +1,7 @@
 package com.conduit.backendgateway.domain;
 
 import com.conduit.backendgateway.domain.enums.MessageRole;
+import com.conduit.backendgateway.domain.rag.MessageSuggestions;
 import com.conduit.backendgateway.domain.rag.RagSource;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -60,6 +61,11 @@ public class Message {
     /** V8: cau tra loi co dua tren tai lieu khong (true/false), null = khong dung RAG hoac khong xac dinh. */
     @Column(name = "grounded")
     private Boolean grounded;
+
+    /** V12 (H5): goi y sau cau tu choi "tai lieu khong co thong tin"; null voi cac luot khac. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "suggestions", columnDefinition = "jsonb")
+    private MessageSuggestions suggestions;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

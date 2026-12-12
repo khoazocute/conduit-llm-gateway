@@ -37,7 +37,7 @@ public final class RagConfigOptions {
      */
     public static final List<String> PIPELINE_STEPS = List.of(
             "detect_language", "rewrite_query", "recall_memory", "retrieve", "filter_relevance",
-            "build_context", "call_llm");
+            "build_context", "web_search", "call_llm");
 
     /** Ten cu van duoc nhan (cau hinh da luu truoc 07/12 dung analyze_query); khi luu se doi sang ten moi. */
     public static final Map<String, String> STEP_ALIASES = Map.of("analyze_query", "rewrite_query");
@@ -45,9 +45,11 @@ public final class RagConfigOptions {
     /**
      * Bat/tat mac dinh khi creator khong gui buoc do. rewrite_query tat de khong ton them 1 luot LLM;
      * detect_language/recall_memory tat. filter_relevance BAT (09/12): moi agent theo che do "uu tien tai lieu",
-     * nguong mac dinh app.rag.relevance.max-distance (hieu chinh, xem application.yml).
+     * nguong mac dinh app.rag.relevance.max-distance (hieu chinh, xem application.yml). web_search BAT (12/12, H5):
+     * khi tai lieu khong co thong tin thi de nghi nguoi dung tim tren web (chi khi filter_relevance bat).
      */
     public static final Map<String, Boolean> PIPELINE_DEFAULTS = Map.of(
+            "web_search", true,
             "detect_language", false,
             "rewrite_query", false,
             "recall_memory", false,
