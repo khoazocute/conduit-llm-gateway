@@ -1,0 +1,151 @@
+{
+  "timestamp": "20261212-230701",
+  "mode": "real",
+  "model": "gpt-4o-mini",
+  "budget_chars": 5000,
+  "max_chunks": 20,
+  "configs": {
+    "fixed-1000": [
+      "fixed",
+      {
+        "size": 1000,
+        "overlap": 0
+      }
+    ],
+    "structure-300": [
+      "structure",
+      {
+        "size": 300,
+        "overlap": 0,
+        "min_size": 200
+      }
+    ],
+    "structure-500": [
+      "structure",
+      {
+        "size": 500,
+        "overlap": 0,
+        "min_size": 200
+      }
+    ],
+    "structure-1000": [
+      "structure",
+      {
+        "size": 1000,
+        "overlap": 0,
+        "min_size": 200
+      }
+    ]
+  },
+  "judge_n": 100,
+  "max_q": null,
+  "filter_arms": {
+    "fixed-1000+chunk0.67": [
+      0.67,
+      false
+    ],
+    "fixed-1000+gate0.67": [
+      0.67,
+      true
+    ],
+    "fixed-1000+gate0.73": [
+      0.73,
+      true
+    ]
+  },
+  "system_prompt": "Trả lời cùng ngôn ngữ với câu hỏi, ngắn gọn (một cụm từ hoặc một câu).",
+  "answer_max_tokens": 1024,
+  "embed_tokens_log": [
+    {
+      "dataset": "qasper",
+      "config": "fixed-1000",
+      "chunks": 4116,
+      "embed_tokens_full": 840364,
+      "embed_tokens_uncached": 0
+    },
+    {
+      "dataset": "qasper",
+      "config": "structure-300",
+      "chunks": 21365,
+      "embed_tokens_full": 837686,
+      "embed_tokens_uncached": 0
+    },
+    {
+      "dataset": "qasper",
+      "config": "structure-500",
+      "chunks": 12793,
+      "embed_tokens_full": 838099,
+      "embed_tokens_uncached": 0
+    },
+    {
+      "dataset": "qasper",
+      "config": "structure-1000",
+      "chunks": 6418,
+      "embed_tokens_full": 839096,
+      "embed_tokens_uncached": 0
+    },
+    {
+      "dataset": "mlqa",
+      "config": "fixed-1000",
+      "chunks": 1380,
+      "embed_tokens_full": 605133,
+      "embed_tokens_uncached": 0
+    },
+    {
+      "dataset": "mlqa",
+      "config": "structure-300",
+      "chunks": 6277,
+      "embed_tokens_full": 605396,
+      "embed_tokens_uncached": 0
+    },
+    {
+      "dataset": "mlqa",
+      "config": "structure-500",
+      "chunks": 3573,
+      "embed_tokens_full": 605131,
+      "embed_tokens_uncached": 0
+    },
+    {
+      "dataset": "mlqa",
+      "config": "structure-1000",
+      "chunks": 1796,
+      "embed_tokens_full": 604990,
+      "embed_tokens_uncached": 0
+    },
+    {
+      "dataset": "qasper_unanswerable",
+      "config": "fixed-1000",
+      "chunks": 1189,
+      "embed_tokens_full": 247703,
+      "embed_tokens_uncached": 0
+    },
+    {
+      "dataset": "qasper_unanswerable",
+      "config": "structure-300",
+      "chunks": 6117,
+      "embed_tokens_full": 246853,
+      "embed_tokens_uncached": 0
+    },
+    {
+      "dataset": "qasper_unanswerable",
+      "config": "structure-500",
+      "chunks": 3715,
+      "embed_tokens_full": 247017,
+      "embed_tokens_uncached": 0
+    },
+    {
+      "dataset": "qasper_unanswerable",
+      "config": "structure-1000",
+      "chunks": 1844,
+      "embed_tokens_full": 247351,
+      "embed_tokens_uncached": 0
+    }
+  ],
+  "llm_calls_paid": 3066,
+  "llm_calls_cached": 1463,
+  "llm_tokens_in": 6629943,
+  "llm_tokens_out": 202213,
+  "answer_cost_usd_nominal": 1.5291,
+  "embed_api_tokens": 1011027,
+  "decision": "structure-500"
+}
