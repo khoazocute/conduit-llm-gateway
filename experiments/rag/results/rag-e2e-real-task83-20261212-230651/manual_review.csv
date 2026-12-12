@@ -1,0 +1,783 @@
+id,dataset,qid,question,context,answer,human_supported_0_or_1,note
+1,qasper,c0120d339fcdb3833884622e532e7513d1b2c7dd,Is some baseline method trained on new dataset?,"original method. For downstream tasks, we saw a training speed-up of 19-44%.
+
+## Related Work
+
+To our knowledge, only Peters2018 evaluated different weighting schemes. They evaluated to use either the output of the last layer or to learn a task-specific weighted average of all three layer outputs. They compare these two options in their paper and show a slight advantage for learning a weighted average. However, the evaluation is in our opinion insufficient. First, they evaluate both options on the development set, so it remains unclear if there are changes for unseen data (test set). Further, they evaluate it only with a single random seed. As shown in BIBREF3 , the performance of a neural network can change significantly with a different random seed. For example, we observe test score differences of up to 1.5 percentage points when the same model is trained with a different random seed with the AllenNLP model for the Stanford Sentiment Treebank (SST-5). The differences Peters et al.
+---
+blackmarket tweet detection, we chose state-of-the-art Twitter spam detection methods as baselines, along with training some state-of-the-art classifiers on the features we generated for our dataset.
+
+Spam Detection 1: We use the Twitter spam detection method proposed by Wu et al. BIBREF4 . It uses the Word2Vec and Doc2Vec models to encode the tweets into a vector representation, which is fed to a MLP classifier in order to classify the tweets as spam or not-spam. We use the same methodology to classify tweets in our dataset as blackmarket or genuine.
+
+Spam Detection 2: For baseline 2, we consider the approach proposed by Rajdev et. al. BIBREF11 . They proposed flat and hierarchical classifications approaches with few of the standard set of features which can classify spam, fake and legitimate tweets. We use their experimental setup with Random Forest classifier on our dataset.
+
+We generate a combined feature vector by concatenating the tweet content features and the encoding generated
+---
+TABREF15 . The character vocabularies are as scalable as the word vocabularies but the radical-level vocabularies are much smaller. The character vocabulary of the Rakuten dataset is even larger than its own word vocabulary. 94% of the Rakuten dataset are Chinese characters while the Ctrip dataset contains 74% Chinese characters. Chinese characters account for fewer percentage in Ctrip data, probably because the Ctrip data is not well stripped.
+
+## Baselines
+
+We compared the proposed model with the follows:
+
+The character-aware neural language model BIBREF1 : It is an RNN language model that takes character embeddings as the inputs, encodes them with CNNs and then input them to RNNs for prediction. It achieved the state-of-the-art as a language model on alphabetic languages. We let it predict the sentiment labels instead of words.
+
+Bi-directional RNN BIBREF6 with word embeddings: It is a classical bi-directional RNN classifier, basic but effective. We also employed LSTM for it, and
+---
+entropy loss to train the model. Let INLINEFORM0 be the set of all the documents, and INLINEFORM1 be the true label of document INLINEFORM2 , the loss is given by: DISPLAYFORM0
+
+## Datasets
+
+In the experiments, we used a Chinese dataset and a Japanese dataset. We used the publicly available Ctrip review data pack for Chinese. They are comprised of travel reviews crawled from ctrip.com . We used a subset of 10,000 reviews in the pack. We randomly select 8,000 and 2,000 from it for training and test, respectively. The Japanese dataset is provided by Rakuten, Inc. It contains 64,000,000 reviews of the products in Rakuten Ichiba . The reviews are labeled with 6-point evaluation of 0-5. We labeled the reviews with less than 3 points as the negative samples, and the others as the positive samples. We randomly chose 10,000 reviews to align the size of the Chinese datasets, 8,000 and 2,000 from it for training and test, respectively.
+
+The detailed information of the datasets is shown in Table
+---
+corpus with a larger bias. This method is inspired by the fact that model bias mainly rises from the imbalance of labels and the limited size of data samples. Training the model with a larger and less biased dataset may regularize and prevent the model from over-fitting to the small, biased dataset.
+
+## Experimental Setup
+
+We first measure gender biases in st and abt datasets. We explore three neural models used in previous works on abusive language classification: Convolutional Neural Network (CNN) BIBREF7 , Gated Recurrent Unit (GRU) BIBREF14 , and Bidirectional GRU with self-attention ( INLINEFORM0 -GRU) BIBREF8 , but with a simpler mechanism used in BIBREF15 . Hyperparameters are found using the validation set by finding the best performing ones in terms of original AUC scores. These are the used hyperparameters:
+
+CNN: Convolution layers with 3 filters with the size of [3,4,5], feature map size=100, Embedding Size=300, Max-pooling, Dropout=0.5
+
+GRU: hidden dimension=512, Maximum","Yes, baseline methods are trained on the new dataset as mentioned in the excerpts. For example, the Twitter spam detection methods are used as baselines and trained on the features generated for the dataset.",,
+2,qasper,627ce8a1db08a732d5a8f7e1f8a72e3de89847e6,What characterizes the 303 domains? e.g. is this different subject tags?,"domain-aware models over the monolithic basic model.
+
+#### Label Position
+
+Sentence position is a well known and powerful feature, especially for extractive summarization BIBREF40 . We compare the relative position of sentences selected by our models with the ground truth labels on source domains to investigate how well these models fit the distribution and whether they can distinguish between domains. We select the most representative models Model$^{I}_{Base}$ and Model$^{III}_{Tag}$ illustrated in Figure FIGREF34 .
+
+The percentage of the first sentence on FoxNews is significantly higher than others: (1) Unaware of different domains, Model$^{I}_{Base}$ learns a similar distribution for all domains and is seriously affected by this extreme distribution. In its density histogram, the probability of the first sentence being selected is much higher than the ground truth on the other four domains. (2) Compared with Model$^{I}_{Base}$, domain-aware models are more robust by learning
+---
+has its own standard of good questions, and their standard aligns well with our definition of well-formed questions. If questions on Stack Exchange do not meet their quality standards, members of the community often volunteer to edit the questions. Such edits typically correct spelling and grammatical errors while making the question more explicit and easier to understand.
+
+We use 303 sub areas from Stack Exchange data dumps. The full list of area names is in the appendix. We do not include Stack Overflow because it is too specific to programming related questions. We also exclude all questions under the following language sub areas: Chinese, German, Spanish, Russian, Japanese, Korean, Latin, Ukrainian. This ensures that the questions in MQR are mostly English sentences. Having questions from 303 Stack Exchange sites makes the MQR dataset cover a broad range of domains.
+
+We use “PostHistory.xml” and “Posts.xml” tables of each Stack Exchange site data dump. If a question appears in both
+---
+Analysis: This model instructs the processing of multi-domain learning by utilizing external pre-trained knowledge. Another perspective is to address this problem algorithmically.
+
+#### Model@!START@$^{III}_{Tag}$@!END@
+
+The domain type can also be introduced directly as a feature vector, which can augment learned representations with domain-aware ability.
+
+Specifically, each domain tag $C^{(k)}$ will be embedded into a low dimensional real-valued vector and then be concatenated with sentence embedding $\mathbf {s^{(k)}_i}$. The loss function can be formulated as:
+
+It is worth noting that, on unseen domains, the information of real domain tags is not available. Thus we design a domain tag `$\mathfrak {X}$' for unknown domains and randomly relabeled examples with it during training. Since the real tag of the data tagged with `$\mathfrak {X}$' may be any source domain, this embedding will force the model to learn the shared features and makes it more adaptive to unseen domains. In the
+---
+different relative distributions for different domains. Model$^{III}_{Tag}$ constrains the extreme trend especially obviously on CNN and Mashable.
+
+-2cm
+
+#### Weight @!START@$\gamma $@!END@ for Model@!START@$^{IV}_{Meta}$@!END@
+
+We investigate several $\gamma $ to further probe into the performance of Model$^{IV}_{Meta}$. In Eqn. DISPLAY_FORM27, $\gamma $ is the weight coefficient of main domain A. When $\gamma =0$, the model ignores A and focuses on the auxiliary domain B and when $\gamma =1$ it is trained only on the loss of main domain A (the same as the instantiation Model$^{III}_{Tag}$). As Figure FIGREF43 shows, with the increase of $\gamma $, the Rouge scores rise on in-domain while decline on out-of-domain and cross-dataset. The performances under in-domain settings prove that the import of the auxiliary domain hurts the model ability to learn domain-specific features. However, results under both out-of-domain and cross-dataset settings indicate the loss of B, which is informed
+---
+we aim to analyze how different choices of model designs influence the generalization ability of dealing with the domain shift problem, shedding light on the practical challenges and provide a set of guidelines for future researchers.
+
+## Domains in Text Summarization
+
+In this section, we first describe similar concepts used as the domain in summarization tasks. Then we extend the definition into article sources and verify its rationality through several indicators that illustrate the data distribution on our re-purposed multi-domain summarization dataset.
+
+### Common Domain Definition
+
+Although a domain is often defined by the content category of a text BIBREF17, BIBREF18 or image BIBREF19, the initial motivation for a domain is a metadata attribute which is used in order to divide the data into parts with different distributions BIBREF20.
+
+For text summarization, the differences between data distribution are often attributed to the document categories, such as sports or business, or","The 303 domains are characterized by being from 303 sub-areas of Stack Exchange data dumps, covering a broad range of domains. The dataset ensures that the questions are mostly in English and excludes specific language sub-areas. However, the document does not specify if these domains are different subject tags.",,
+3,qasper,9baca9bdb8e7d5a750f8cbe3282beb371347c164,How do they preprocess Tweets?,"such as the number and rate of retweets, mentions, and coarse-grained information about the social network of users (number of friends, followers, and ratio of friends to followers). Finally we vectorized each user's profile description and tweets and selected the top 450 and 560 1-grams and 2-grams, respectively, observed through their accounts (where the rank of a given 1-gram was estimated via tf-idf BIBREF41 ).
+
+## Linguistic features
+
+To represent textual information, in addition to word count data, we used topic models to encode coarse-grained information on the content of the tweets of a user, similar to BIBREF9 . This enabled us to easily interpret the relation between semantic and socioeconomic features. Specifically, we started by training a word2vec model BIBREF42 on the whole set of tweets (obtained in the 2014-2015 timeframe) by using the skip-gram model and negative sampling with parameters similar to BIBREF11 , BIBREF10 . To scale up the analysis, the number of
+---
+Twitter users as well as an expensive annotation process by hiring premium annotators e.g. from Amazon Mechanical Turk. Our goal here was to obtain the occupations for a general set of Twitter users without the involvement of annotators, but by collecting data from parallel online services.
+
+As a second method to estimate SES, we took a sample of Twitter users who mentioned their LinkedIn BIBREF29 profile url in their tweets or Twitter profile. Using these pointers we collected professional profile descriptions from LinkedIn by relying on an automatic crawler mainly used in Search Engine Optimization (SEO) tasks BIBREF30 . We obtained INLINEFORM0 Twitter/LinkedIn users all associated with their job title, professional skills and profile description. Apart from the advantage of working with structured data, professional information extracted from LinkedIn is significantly more reliable than Twitter's due to the high degree of social scrutiny to which each profile is exposed BIBREF31 .
+---
+the word “dormir"" at the inferred home locations. This distribution appears with a peak around 10PM, which is very different from the overall distribution of geolocated tweets throughout the day considering any location (see Fig. FIGREF4 b).
+
+To obtain meaningful linguistic data we pre-processed the incoming tweet streams in several ways. As our central question here deals with language semantics of individuals, re-tweets do not bring any additional information to our study, thus we removed them by default. We also removed any expressions considered to be semantically meaningless like URLs, emoticons, mentions of other users (denoted by the @ symbol) and hashtags (denoted by the # symbol) to simplify later post-processing. In addition, as a last step of textual pre-processing, we downcased and stripped the punctuation from the text of every tweet.
+
+## Census data
+
+Our first method to associate SES to geolocated users builds on an open census income dataset at intra-urban level for
+---
+collection and combination methods. We provide here three ways to estimate the SES of Twitter users by using (a) open census data, (b) crawled and manually annotated data on professional skills and occupation, and (c) expert annotated data on home location Street View images. We provide here a collection of procedures that enable interested researchers to introduce predictive performance and scalability considerations when interested in developing language to SES inference pipelines. In the following we present in detail all of our data collection and combination methods.
+
+## Twitter corpus
+
+Our central dataset was collected from Twitter, an online news and social networking service. Through Twitter, users can post and interact by “tweeting"" messages with restricted length. Tweets may come with several types of metadata including information about the author's profile, the detected language as well as where and when the tweet was posted. Specifically, we recorded 90,369,215 tweets
+---
+written in French, posted by 1.3 Million users in the timezones GMT and GMT+1 over one year (between August 2014 to July 2015) BIBREF23 . These tweets were obtained via the Twitter Powertrack API provided by Datasift with an access rate of INLINEFORM0 . Using this dataset we built several other corpora:
+
+To find users with a representative home location we followed the method published in BIBREF24 , BIBREF25 . As a bottom line, we concentrated on INLINEFORM0 users who posted at least five geolocated tweets with valid GPS coordinates, with at least three of them within a valid census cell (for definition see later), and over a longer period than seven days. Applying these filters we obtained 1,000,064 locations from geolocated tweets. By focusing on the geolocated users, we kept those with limited mobility, i.e., with median distance between locations not greater than 30 km, with tweets posted at places and times which did not require travel faster than 130 INLINEFORM1 (maximum speed","They preprocess tweets by removing retweets, semantically meaningless expressions like URLs, emoticons, mentions of other users, and hashtags. They also downcase and strip punctuation from the text of every tweet.",,
+4,qasper,7efbd9adbc403de4be6b1fb1999dd5bed9d6262c,what are the proposed semantic features?,"categories: Semantic and Syntactic. Some of these features were motivated by various works on speech act classification, while others are novel features. Overall we selected 3313 binary features, composed of 1647 semantic and 1666 syntactic features.
+
+## Semantic Features
+
+Opinion Words: We used the ""Harvard General Inquirer"" lexicon BIBREF8 , which is a dataset used commonly in sentiment classification tasks, to identify 2442 strong, negative and positive opinion words (such as robust, terrible, untrustworthy, etc). The intuition here is that these opinion words tend to signal certain speech acts such as expressions and recommendations. One binary feature indicates whether any of these words appear in a tweet.
+
+Vulgar Words: Similar to opinion words, vulgar words can either signal great emotions or an informality mostly seen in expressions than any other kind of speech act (least seen in assertions). We used an online collection of vulgar words to collect a total of 349 vulgar words.
+---
+Statistical analysis we use Similarity matrices, word co-occurrence/ n-gram model, andTF/IDF matrix. For semantic analysis we use custom Glove based model, WordNet based Model and Facebook InferSent BIBREF4 based Model. For Multi-Document Summarization,after training on corpus, we assign weights among the different techniques .We store the sense vector for documents, along with weights, for future reference. For Single document summarization, firstly we calculate the sense vector for that document and calculate the nearest vector from the stored Vectors, we use the weights of the nearest vector. We will describe the flow for semantic and statistical models separately.
+
+## Prepossessing
+
+We discuss, in detail, the steps that are common for both statistical and semantic models.
+
+We use NLTK sentence tokenizer sent_tokenize(), based on PUNKT tokenizer, pre-trained on a corpus. It can differentiate between Mr. , Mrs. and other abbreviations etc. and the normal sentence boundaries. BIBREF14
+---
+sentence and compute similarity using the same, but instead, they performed average. This is attributed to the fact they assigned high similarity scores to not so semantically related sentences. We also observe that combinations with TF/IDF and Similarity Matrices(Jaccard/Cosine) offer nearly same results. The InferSent based Summarizer performed exceptionally well. We initially used pre-trained features to generate sentence vectors through InferSent.
+
+## Conclusion/Future Work
+
+We can see that using a mixture of Semantic and Statistical models offers an improvement over stand-alone models. Given better training data, results can be further improved. Using domain-specific labeled data can provide a further increase in performances of Glove and WordNet Models.
+
+Some easy additions that can be worked on are:
+
+Unnecessary parts of the sentence can be trimmed to improve summary further.
+
+Using better algorithm to capture sentence vector through Glove Model can improve results.
+
+Query
+---
+topic-specific classifiers' average performance was better than that of the type-specific classifiers ( INLINEFORM0 and INLINEFORM1 respectively) which was in turn marginally better than the performance of the Twitter-wide classifier ( INLINEFORM2 ). This confirms our earlier hypothesis that the more granular type and topic specific classifiers would be superior to a more general Twitter-wide classifier.
+
+Next, we wanted to measure the contributions of our semantic and syntactic features. To do so, we trained two versions of our Twitter-wide logistic regression classifier, one using only semantic features and the other using syntactic features. As shown in Table TABREF11 , the semantic and syntactic classifiers' performance was fairly similar, both being on average significantly worse than the combined classifier. The combined classifier outperformed the semantic and syntactic classifiers on all other categories, which strongly suggests that both feature categories contribute to the
+---
+and average word frequency, as well as semantic features including LSA (Latent Semantic Analysis) overlaps between verbs and between adjacent sentences. Semantic features which are associated with the gist representation of content are particularly interesting to see among the predictors since based on Fuzzy-trace theory BIBREF13, a well-known theory of decision making under risk, gist representation of content drives individual's decision to spread misinformation online. Also among the significant features, we observe the causal connectives, that are proven to be important in text comprehension, and two indices related to the text easability and readability, both suggesting that satire articles are more sophisticated, or less easy to read, than fake news articles.
+
+## Conclusion and Future Work
+
+We addressed the challenge of identifying nuances between fake news and satire. Inspired by the humor and social message aspects of satire articles, we tested two classification approaches","The proposed semantic features include opinion words, identified using the ""Harvard General Inquirer"" lexicon, which includes 2442 strong, negative and positive opinion words. Additionally, semantic features also involve causal connectives and indices related to text easability and readability.",,
+5,qasper,37e6ce5cfc9d311e760dad8967d5085446125408,what were roberta's results?,"RoBERTa has the same model structure as BERT, with 12 Transformer layers, 768 hidden units, and 12 self-attention heads.
+
+RoBERTa removes the NSP task in BERT and changes the masking strategy from static to dynamicBIBREF9. BERT performs masking once during data processing, resulting in a single static mask. However, RoBoERTa changes masking position in every epoch. Therefore, the pre-training model will gradually adapt to different masking strategies and learn different language representations.
+
+### Applying Pre-training Models
+
+After the pre-training process, pre-training models obtain abundant semantic knowledge from unlabeled pre-training corpus through unsupervised learning. Then, we use the fine-tuning approach to apply pre-training models in downstream tasks. As shown in Figure 1, we add the Fully Connection (FC) layer and the CRF layer after the output of pre-training models. The vectors output by pre-training models can be regarded as the representations of input sentences.
+---
+We did not assign any labels to them, as such post-process could be hurtful in the test set, although in the development it yielded the best result (fixing null).
+
+In Table TABREF27, the results of the one-vs-all approach regarding the true negative, false positives, false negatives and true positives for the different threshold 0, -0.25 and LCA are shown. Applying other threshold than 0 caused the number of true positives to increase without much hurting the number of true negatives. In fact, the number of false positives and false negatives became much more similar for -0.25 and LCA than for 0. This results in the score of recall and precision being also similar, in a way that the micro F-1 is increased. Also, the threshold -0.25 resulted that the number of false positive is greater than the number of false negatives, than for example -0.2. LCA produced similar results, but was more conservative having a lower false positive and higher true negative and false negative score.
+
+We also
+---
+of hidden units and improves the pre-training task with continual pre-training, 3 Transformer layers can not extract semantic knowledge well. The F1 value of ERNIE-2.0-tiny is even lower than the baseline model.
+
+Secondly, for pre-training models with the same model structure, RoBERTa obtained the result of SOTA. BERT and ERNIE retain the sentence pre-training tasks of NSP and DLM respectively, while RoBERTa removes the sentence-level pre-training task because Liu $et$ $al$. BIBREF9 hypothesizes the model can not learn long-range dependencies. The results confirm the above hypothesis. For the NER task, sentence-level pre-training tasks do not improve performance. In contrast, RoBERTa removes the NSP task and improves the performance of entity recognition. As described by Liu $et$ $al$. BIBREF9, the NSP and the MLP are designed to improve the performance on specific downstream tasks, such as the SQuAD 1.1, which requires reasoning about the relationships between pairs of sentences.
+---
+also performs the ""Dialogue Language Model (DLM)"" task to judge whether a multi-turn conversation is real or fake BIBREF8.
+
+### ERNIE2.0-tiny
+
+ERNIE2.0 is a continual pre-training framework. It could incrementally build and train a large variety of pre-training tasks through continual multi-task learning BIBREF19.
+
+ERNIE2.0-tiny compresses ERNIE 2.0 through the method of structure compression and model distillation. The number of Transformer layers is reduced from 12 to 3, and the number of hidden units is increased from 768 to 1024.
+
+ERNIE2.0-tiny's pre-training task is called continual pre-training. The process of continual pre-training including continually constructing unsupervised pre-training tasks with big data and updating the model via multi-task learning. These tasks include word-aware tasks, structure-aware tasks, and semantic-aware tasks.
+
+### RoBERTa
+
+RoBERTa is similar to BERT, except that it changes the masking strategy and removes the NSP taskBIBREF9.
+
+Like ERNIE,
+---
+fine-tuning, we add a fully connection layer and a CRF layer after the output of pre-training models. Results showed that using the pre-training models significantly improved the performance of recognition. Moreover, results provided a basis that the structure and pre-training tasks in RoBERTa model are more suitable for NER tasks.
+
+In future work, investigating the model structure of different downstream tasks might prove important.
+
+## Acknowledgment
+
+This research was funded by the major special project of Anhui Science and Technology Department (Grant: 18030801133) and Science and Technology Service Network Initiative (Grant: KFJ-STS-ZDTP-079).","The excerpts indicate that RoBERTa obtained the result of SOTA (state-of-the-art) for pre-training models with the same model structure. It also improved the performance of entity recognition by removing the NSP task. However, specific numerical results or detailed performance metrics are not provided in the excerpts.",,
+6,qasper,f3b4e52ba962a0004064132d123fd9b78d9e12e2,Which datasets do they evaluate on?,"Models Fine-tuned with Hybrid Data
+
+In the first set of experiments we explore the hybr approach, i.e. the TAs are executed on a mixture of authentic and synthetic data (combined before the execution of the TA). We present the results of the models trained with these sets in Table TABREF20 (for INR) and Table TABREF21 (for FDA). In the first column, we include as the baseline the fine-tuned models presented in Table TABREF18.
+
+The results in the tables show that increasing the size of the candidate pool is beneficial. We see that most scores are better (marked in bold) than the model fine-tuned with only authentic data. However, the performance is also dependent on the domain. When comparing BIO and NEWS subtables we see that the models adapted for the latter domain tend to achieve better performances as most of the scores are statistically significant improvements.
+
+When analyzing the selected dataset we find that the authentic sentences constitute slightly above half (between 51% and
+---
+BIBREF25, METEOR BIBREF26, and CHRF BIBREF27. These metrics provide an estimation of the translation quality when the output is compared to a human-translated reference. Note that in general, the higher the score, the better the translation quality is. The only exception is TER which is an error metric and so lower results indicate better quality.
+
+In addition, we indicate in bold those scores that show an improvement over the baseline (in Table TABREF18 we use BASE13 as the baseline) and add an asterisk if the improvements are statistically significant at p=0.01 (using Bootstrap Resampling BIBREF28, computed with multeval BIBREF29).
+
+In the table, we can see that using a small subset of data for training the 13th epoch can cause the performance of the model to improve. In the following experiments, we want to compare whether augmenting the candidate set with synthetic data can further boost these improvements. For this reason, we use INR and FDA FDA as baselines.
+
+### Results of
+---
+target-side of the training data using the BT model. By doing this we ensure both sets are comparable which allows us to perform a fair analysis of whether artificial sentences are more likely to be selected by a TA and which are more useful to fine-tune the models.
+
+Note also that there are 1M sentences that have been generated by translating the same target-side sentences used in training. This could cause the generated sentences to be exactly the same as authentic ones. However, this is not always the case as we report in Section SECREF25.
+
+## Results
+
+First of all, we present in Table TABREF18 the performance of the model trained with all data for 13 epochs (BASE13), as this is when the model converges. We also show the performance of the model when fine-tuning the 12th epoch with the subset of (authentic) data selected by INR (INR column) and FDA (FDA column).
+
+In order to evaluate the performance of the models, we present the following evaluation metrics: BLEU BIBREF24, TER
+---
+English Wikipedia (EW) and SEW. The dataset has 88,837/205/100 pairs for train/dev/test. (3) WikiLarge BIBREF15 , a larger corpus in which the training set is a mixture of three Wikipedia datasets in BIBREF10 , BIBREF11 , BIBREF23 , and the development and test sests are complex sentences taken from WikiSmall, each has 8 simplifications written by Amazon Mechanical Turk workers BIBREF12 . The dataset has 296,402/2,000/359 pairs for train/dev/test. Table TABREF7 provides statistics on the training sets.
+
+## Models and Training Details
+
+We implemented two attention-based Seq2seq models, namely: (1) LstmLstm: the encoder is implemented by two LSTM layers; (2) NseLstm: the encoder is implemented by NSE. The decoder in both cases is implemented by two LSTM layers. The computations for a single model are run on an NVIDIA Titan-X GPU. For all experiments, our models have 300-dimensional hidden states and 300-dimensional word embeddings. Parameters were initialized from a uniform distribution
+---
+units.
+
+## Experiments
+
+We use the datasets distributed by LDC for Catalan (CAT), Spanish (SPA), German (DEU), Czech (CZE) and English (ENG) BIBREF17 , BIBREF18 ; and datasets made available by BIBREF19 , BIBREF20 for Finnish (FIN) and Turkish (TUR) respectively . Datasets are provided with syntactic dependency annotations and semantic roles of verbal predicates. In addition, English supplies nominal predicates annotated with semantic roles and does not provide any morphological feature.
+
+Statistics for the training split for all languages are given in Table 2 . Here, #pred is number of predicates, and #role refers to number distinct semantic roles that occur more than 10 times. More detailed statistics about the datasets can be found in BIBREF27 , BIBREF19 , BIBREF20 .
+
+## Experimental Setup
+
+To fit the requirements of the SRL task and of our model, we performed the following:
+
+Multiword expressions (MWE) are represented as a single token, (e.g., Confederación_Francesa_del_Trabajo),","The datasets evaluated include those distributed by LDC for Catalan (CAT), Spanish (SPA), German (DEU), Czech (CZE), and English (ENG), as well as datasets made available for Finnish (FIN) and Turkish (TUR).",,
+7,qasper,a9cae57f494deb0245b40217d699e9a22db0ea6e,How many TV series are considered?,"series' reviews. Then with the help of Baidu Encyclopedia, TV series' specific information like roles' and actors' names are substituted by common tags within TV series domain. Our experimental results showed that such strategy combined with feature selection did improve the performance of classifications. Through this way, one may build classifiers on already collected TV series reviews, and then successfully classify those from new TV series. Our approach has broad implications on processing movie reviews as well. Since movie reviews and TV series reviews share many common characteristics, this approach can be easily applied to understand movie reviews and help movie producers to better process and classify consumers' movie review with higher accuracy.
+---
+actor/actress, analysis, and thumb up or down, didn't increase much with adding more words. Therefore, the top 1000 words with respect to these classes are fixed as the final feature words. While for the rest of classifiers, they achieved top testing performances at the size of about 4000. Based on these findings, we use different feature sizes in our final classifiers.
+
+## Generalization of Classifiers
+
+To prove the generalization of our classifiers, we use two of the TV series as training data and the rest as testing set. We compare them with classifiers trained without the replacement of generic tags like role_i or actor_j. So 3 sets of experiments are performed, and each are trained on top of Bayes, Logistic Regression and SVM. Average accuracies among them are reported as the performance measure for the sake of space limit. The results are shown in Table TABREF42 . “1”, “2” and “3” represent the TV series “The Journey of Flower”, “Nirvana in Fire” and “Good Time” respectively. In
+---
+into different predefined categories as INLINEFORM1 . Starting from scratch, we need to collect such review set INLINEFORM2 from an online review website and then manually label them into generic categories INLINEFORM3 . Based on the collected dataset, we can apply natural language processing techniques to get raw text features and further learn the classifiers. In the following subsections, we will go through and elaborate all the subtasks shown in Figure FIGREF5 .
+
+## Building Dataset
+
+What we are interested in are the reviews of the hottest or currently broadcasted TV series, so we select one of the most influential movie and TV series sharing websites in China, Douban. For every movie or TV series, you can find a corresponding section in it. For the sake of popularity, we choose “The Journey of Flower”, “Nirvana in Fire” and “Good Time” as parts of our movie review dataset, which are the hottest TV series from summer to fall 2015. Reviews of each episode have been collected for the
+---
+# A Surrogate-based Generic Classifier for Chinese TV Series Reviews
+
+## Abstract
+
+With the emerging of various online video platforms like Youtube, Youku and LeTV, online TV series' reviews become more and more important both for viewers and producers. Customers rely heavily on these reviews before selecting TV series, while producers use them to improve the quality. As a result, automatically classifying reviews according to different requirements evolves as a popular research topic and is essential in our daily life. In this paper, we focused on reviews of hot TV series in China and successfully trained generic classifiers based on eight predefined categories. The experimental results showed promising performance and effectiveness of its generalization to different TV series.
+
+## Introduction
+
+With Web 2.0's development, more and more commercial websites, such as Amazon, Youtube and Youku, encourage users to post product reviews on their platforms BIBREF0 , BIBREF1 . These reviews
+---
+each cell, the left value represents accuracy of classifier without replacement of generic tags and winners are bolded.
+
+From the above table, we can see with substitutions of generic tags in movie reviews, the top 5 classifiers have seen performance increase, which indicates the effectiveness of our method. However for the rest three classifiers, we didn't see an improvement and in some cases the performance seems decreased. This might be due to the fact that in the first five categories, roles' or actors' names are mentioned pretty frequently while the rest classes don't care much about these. But some specific names might be helpful in these categories' classification, so the performance has decreased in some degree.
+
+## Conclusion
+
+In this paper, a surrogate-based approach is proposed to make TV series review classification more generic among reviews from different TV series. Based on the topic modeling results, we define eight generic categories and manually label the collected TV","The document mentions three TV series: ""The Journey of Flower,"" ""Nirvana in Fire,"" and ""Good Time.""",,
+8,qasper,19ebfba9aa5a9596b09a0cfb084ff8ebf24a3b91,Which unsupervised representation-learning objectives do they introduce?,"# Learning Distributed Representations of Sentences from Unlabelled Data
+
+## Abstract
+
+Unsupervised methods for learning distributed representations of words are ubiquitous in today's NLP research, but far less is known about the best ways to learn distributed phrase or sentence representations from unlabelled data. This paper is a systematic comparison of models that learn such representations. We find that the optimal approach depends critically on the intended application. Deeper, more complex models are preferable for representations to be used in supervised systems, but shallow log-linear models work best for building representation spaces that can be decoded with simple spatial distance metrics. We also propose two new unsupervised representation-learning objectives designed to optimise the trade-off between training time, domain portability and performance.
+
+## Introduction
+
+Distributed representations - dense real-valued vectors that encode the semantics of linguistic units -
+---
+observed informally that the internal sentence representations of such models can reflect semantic intuitions BIBREF11 , it is not known which architectures or objectives yield the `best' or most useful representations. Resolving this question could ultimately have a significant impact on language processing systems. Indeed, it is phrases and sentences, rather than individual words, that encode the human-like general world knowledge (or `common sense') BIBREF12 that is a critical missing part of most current language understanding systems.
+
+We address this issue with a systematic comparison of cutting-edge methods for learning distributed representations of sentences. We constrain our comparison to methods that do not require labelled data gathered for the purpose of training models, since such methods are more cost-effective and applicable across languages and domains. We also propose two new phrase or sentence representation learning objectives - Sequential Denoising Autoencoders
+---
+an issue for the unsupervised evaluations; the notion of sentential 'relatedness' seems very subjective. It should be emphasised, however, that the tasks considered in this study are all frequently used for evaluation, and, to our knowledge, there are no existing benchmarks that overcome these limitations.
+
+## Conclusion
+
+Advances in deep learning algorithms, software and hardware mean that many architectures and objectives for learning distributed sentence representations from unlabelled data are now available to NLP researchers. We have presented the first (to our knowledge) systematic comparison of these methods. We showed notable variation in the performance of approaches across a range of evaluations. Among other conclusions, we found that the optimal approach depends critically on whether representations will be applied in supervised or unsupervised settings - in the latter case, fast, shallow BOW models can still achieve the best performance. Further, we proposed two new
+---
+objectives, FastSent and Sequential Denoising Autoencoders, which perform particularly well on specific tasks (MSRP and SICK sentence relatedness respectively). If the application is unknown, however, the best all round choice may be DictRep: learning a mapping of pre-trained word embeddings from the word-phrase signal in dictionary definitions. While we have focused on models using naturally-occurring training data, in future work we will also consider supervised architectures (including convolutional, recursive and character-level models), potentially training them on multiple supervised tasks as an alternative way to induce the 'general knowledge' needed to give language technology the elusive human touch.
+
+## Acknowledgments
+
+This work was supported by a Google Faculty Award to AK and FH and a Google European Doctoral Fellowship to FH. Thanks also to Marek Rei, Tamara Polajnar, Laural Rimell, Jamie Ryan Kiros and Piotr Bojanowski for helpful discussion and comments.
+---
+particularly valuable when the ultimate application is non-specific or unknown, and confirms that dictionary definitions (where available) can be a powerful resource for representation learning.
+
+## Discussion
+
+Many additional conclusions can be drawn from the results in Tables TABREF20 and TABREF21 .
+
+Different objectives yield different representations It may seem obvious, but the results confirm that different learning methods are preferable for different intended applications (and this variation appears greater than for word representations). For instance, it is perhaps unsurprising that SkipThought performs best on TREC because the labels in this dataset are determined by the language immediately following the represented question (i.e. the answer) BIBREF35 . Paraphrase detection, on the other hand, may be better served by a model that focused entirely on the content within a sentence, such as SDAEs. Similar variation can be observed in the unsupervised evaluations. For instance,",The two unsupervised representation-learning objectives introduced are FastSent and Sequential Denoising Autoencoders.,,
+9,qasper,f7ee48dd32c666ef83a4ae4aa06bcde85dd8ec4b,what was the baseline?,"performance comparisons from every model based on the validation set's BPC per epoch. In this experiment, GRURNN made faster progress than LSTMRNN, but eventually LSTMRNN converged into a better BPC based on the development set. Our proposed model GRURNTN made faster and quicker progress than LSTMRNTN and converged into a similar BPC in the last epoch. Both proposed models produced lower BPC than our baseline models from the first epoch to the last epoch.
+
+Table 1 shows PTB test set BPC among our baseline models, our proposed models and several published results. Our proposed model GRURNTN and LSTMRNTN outperformed both baseline models. GRURNTN reduced the BPC from 1.39 to 1.33 (0.06 absolute / 4.32% relative BPC) from the baseline GRURNN, and LSTMRNTN reduced the BPC from 1.37 to 1.34 (0.03 absolute / 2.22% relative BPC) from the baseline LSTMRNN. Overall, GRURNTN slightly outperformed LSTMRNTN, and both proposed models outperformed all of the baseline models on the character-level
+---
+LSTMRNTN.
+
+We constrained our baseline GRURNN to have a similar number of parameters as the GRURNTN model for a fair comparison. We also applied such constraints on our baseline LSTMRNN to LSTMRNTN model.
+
+For all the experiment scenarios, we used AdaGrad for our stochastic gradient optimization method with mini-batch training and a batch size of 15 sentences. We multiplied our learning rate with a decay factor of 0.5 when the cost from the development set for current epoch is greater than previous epoch. We also used a rescaling trick on the gradient BIBREF26 when the norm was larger than 5 to avoid the issue of exploding gradients. For initializing the parameters, we used the orthogonal weight initialization trick BIBREF27 on every model.
+
+## Character-level Language Modeling
+
+In this section, we report our experiment results on PTB character-level language modeling using our baseline models GRURNN and LSTMRNN as well as our proposed models GRURNTN and LSTMRNTN. Fig. 8 shows
+---
+strong baselines exhibit a drastic drop in response quality after domain variation such as GPT2-FT and PS w/o R. In contrast, the PS model successfully maintains high response quality in spite of domain variation. The model seems to benefit from leveraging retrieved results to bridge the gap between the two different domains. This can also be observed in the results of RST and RRe which also use the retrieved results and get a even higher performance when facing domain variation.
+
+### Case Study
+
+We present several examples of generated responses by the proposed PS approach. Table TABREF51 shows responses with different gender and emotion styles, and Table TABREF52 shows responses with different sentiments. Examples in Table TABREF51 show that the proposed approach is able to extract informative details such as “have nightmares” and “higher salary” that are relevant to the queries from the retrieved responses. By taking the desired style as input, the proposed model generates adequate
+---
+words edited by the user, normalized by the number of words in the final translation.
+
+BIBREF5: measures the number of mouse actions made by the user, normalized by the number of characters in the final translation.
+
+Additionally, to evaluate the quality of the modernization and the difficulty of each task, we made use of the following well-known metrics:
+
+BiLingual Evaluation Understudy (BLEU) BIBREF38: computes the geometric average of the modified n-gram precision, multiplied by a brevity factor that penalizes short sentences.
+
+Translation Error Rate (TER) BIBREF39: computes the number of word edit operations (insertion, substitution, deletion and swapping), normalized by the number of words in the final translation.
+
+We used sacreBLEU BIBREF40 for ensuring consistent BLEU scores. For determining whether two systems presented statistically significant differences, we applied approximate randomization tests BIBREF41, with $10,000$ repetitions and using a $p$-value of $0.05$.
+
+###
+---
+BIBREF35. At inference time, we used beam search with a beam size of 6. We applied joint byte pair encoding to all corpora BIBREF36, using $32,000$ merge operations.
+
+Statistical IMT systems were implemented following the procedure of word graph exploration and generation of a best suffix for a given prefix described by BIBREF5. Neural IMT systems were built using the interactive branch of NMT-Keras.
+
+### Corpora
+
+The first corpus used in our experimental session was the Dutch Bible BIBREF1. This corpus consists in a collection of different versions of the Dutch Bible: a version from 1637, another from 1657, another from 1888 and another from 2010. Except for the 2010 version, which is missing the last books, all versions contain the same texts. Moreover, since the authors mentioned that the translation from this last version is not very reliable and, considering that Dutch has not evolved significantly between 1637 and 1657, we decided to only use the 1637 version—considering this as",The baseline models mentioned are GRURNN and LSTMRNN.,,
+10,qasper,e42916924b69cab1df25d3b4e6072feaa0ba8084,What are the baselines this paper uses?,"different sources, the shared task also filtered out text containing surface forms of entities seen in the training set. The resulting dataset requires models to generalize to emerging contexts and entities instead of relying on familiar surface cues.
+
+### Implementation and Baselines
+
+All experiments for Baseline-, Cross-, and Att-BiLSTM-CNN used the same model parameters given in Section SECREF3. The training minimized per-token cross-entropy loss with the Nadam optimizer BIBREF24 with uniform learning rate 0.001, batch size 32, and 35% dropout. Each training lasted 400 epochs when using GloVe embedding (OntoNotes), and 1600 epochs when using Twitter embedding (WNUT). The development set of each dataset was used to select the best epoch to restore model weights for testing. Following previous work on NER, model performances were evaluated with strict mention F1 score. Training of each model on each dataset repeated 6 times to report the mean score and standard deviation.
+
+Besides
+---
+being Inside a multi-token mention than Baseline.
+
+Finally, the quantitative ablation analysis of chunking tags in this Section and the qualitative case-study attention visualizations in Section SECREF18 explains each other: $C^2$ and especially $C^3$ tended to focus on looking for immediate preceding mention tokens (the diagonal shifted left in Figure FIGREF24, FIGREF24), enabling them to signal for End and Inside; $C^4$ tended to focus on looking for immediate succeeding mention tokens (the diagonal shifted right in Figure FIGREF24), enabling it to signal for Begin and Inside. In fact, without context vectors, instead of BIE, Att would tag ""the White house"" as BSE and extract the same false mention of ""White"" as the OSO of Baseline.
+
+Lacking the ability to model cross-context patterns, Baseline inadvertently learned to retract to predict single-token entities (0.13 vs. -0.63, -0.41, -0.38) when an easy hint from a familiar surface form is not available. This indicates a major flaw in
+---
+self-attentive mechanism BIBREF5, BIBREF6.
+
+Section SECREF3 formulates the three Baseline, Cross, and Att-BiLSTM-CNN models. The section gives a concrete proof that patterns forming an XOR cannot be modeled by Baseline-BiLSTM-CNN used in all previous work. Cross-BiLSTM-CNN and Att-BiLSTM-CNN are shown to have additive and multiplicative cross-structures respectively to deal with the problem. Section SECREF4 evaluates the approaches on two challenging NER datasets spanning a wide range of domains with complex, noisy, and emerging entities. The cross-structures bring consistent improvements over the prevalently used Baseline-BiLSTM-CNN without additional gazetteers, POS taggers, language-modeling, or multi-task supervision. The improved core module surpasses comparable previous models on OntoNotes 5.0 and WNUT 2017 by 1.4% and 4.6% respectively. Experiments reveal that emerging, complex, confusing, and multi-token entity mentions benefitted much from the cross-structures, and the
+---
+464 (with Twitter).
+
+### Baseline-BiLSTM-CNN
+
+On top of an input feature sequence, BiLSTM is used to capture the future and the past for each time step. Following BIBREF1, 4 distinct LSTM cells – two in each direction – are stacked to capture higher level representations:
+
+where $\overrightarrow{LSTM}_i, \overleftarrow{LSTM}_i$ denote applying LSTM cell $i$ in forward, backward order, $\overrightarrow{H}, \overleftarrow{H}$ denote the resulting feature matrices of the stacked application, and $||$ denotes row-wise concatenation. In all the experiments, 100d LSTM cells are used, so $H \in R^{n\times d_h}$ and $d_h=200$.
+
+Finally, suppose there are $d_p$ token classes, the probability of each of which is given by the composition of affine and softmax transformations:
+
+where $H_t$ is the $t^{th}$ row of $H$, $W_p\in R^{d_h\times d_p}$, $b\in R^{d_p}$ are a trainable weight matrix and bias, and $s_{ti}$ and $s_{tj}$ are the $i$-th and $j$-th elements of $s_t$.
+
+Following BIBREF1, the 5
+---
+in-depth entity-chunking analysis finds that the prevalently used Baseline-BiLSTM-CNN is flawed for real-world NER.
+
+## Related Work
+
+Many have attempted tackling the NER task with LSTM-based sequence encoders BIBREF7, BIBREF0, BIBREF1, BIBREF8. Among these, the most sophisticated, state-of-the-art is the BiLSTM-CNN proposed by BIBREF1. They stack multiple layers of LSTM cells per direction and also use a CNN to compute character-level word vectors alongside pre-trained word vectors. This paper largely follows their work in constructing the Baseline-BiLSTM-CNN, including the selection of raw features, the CNN, and the multi-layer BiLSTM. A subtle difference is that they send the output of each direction through separate affine-softmax classifiers and then sum their probabilities, while this paper sum the scores from affine layers before computing softmax once. While not changing the modeling capacity regarded in this paper, the baseline model does perform better than their formulation.","The paper uses three baselines: Baseline-BiLSTM-CNN, Cross-BiLSTM-CNN, and Att-BiLSTM-CNN.",,
+11,qasper,0fe49431db5ffaa24372919daf24d8f84117bfda,What dataset do they use?,"dataset, which we call Multi-News, consists of news articles and human-written summaries of these articles from the site newser.com. Each summary is professionally written by editors and includes links to the original articles cited. We will release stable Wayback-archived links, and scripts to reproduce the dataset from these links. Our dataset is notably the first large-scale dataset for MDS on news articles. Our dataset also comes from a diverse set of news sources; over 1,500 sites appear as source documents 5 times or greater, as opposed to previous news datasets (DUC comes from 2 sources, CNNDM comes from CNN and Daily Mail respectively, and even the Newsroom dataset BIBREF6 covers only 38 news sources). A total of 20 editors contribute to 85% of the total summaries on newser.com. Thus we believe that this dataset allows for the summarization of diverse source documents and summaries.
+
+## Statistics and Analysis
+
+The number of collected Wayback links for summaries and their
+---
+summaries: DISPLAYFORM0
+
+These numbers are plotted using kernel density estimation in Figure FIGREF11 . As explained above, our summaries are larger on average, which corresponds to a lower compression rate. The variability along the x-axis (fragment coverage), suggests variability in the percentage of copied words, with the DUC data varying the most. In terms of y-axis (fragment density), our dataset shows variability in the average length of copied sequence, suggesting varying styles of word sequence arrangement. Our dataset exhibits extractive characteristics similar to the CNNDM dataset.
+
+## Other Datasets
+
+As discussed above, large scale datasets for multi-document news summarization are lacking. There have been several attempts to create MDS datasets in other domains. zopf18mds introduce a multi-lingual MDS dataset based on English and German Wikipedia articles as summaries to create a set of about 7,000 examples. liu18wikisum use Wikipedia as well, creating a dataset of over two
+---
+the research purpose only, and for a security reason, we are not allowed to share the data set. It was once originaly used for creating a conversational intelligence system(chatbot) to support customer inqueries about a particular service. The data set is a two-column comma separated value format data with one column of ""sentence"" and the other column of ""class"". It contains 2,212 unique sentences of user expressions asking questions and aswering to the questions the chatbot asked to the users(see Table.TABREF9). The sentences are all in English without having any missspelled words, and labeled with 19 distinct classes that are identified and designed by humans. Additional data set that only contains the sentences was made for the purpose of this study by taking out the ""class"" column from the original data set.
+
+From each sentence, we removed punctuations, special characters and English stopwords to keep only those meaningful words that serve the main purpose of the sentence, and to
+---
+presence of status homophily in the Twitter social network, we detect further sociolinguistic correlations between language, location, socioeconomic status, and time, which may inform novel methods to infer socioeconomic status for a broader set of people using common information available on Twitter.
+
+## Data Description
+
+One of the main achievements of our study was the construction of a combined dataset for the analysis of sociolinguistic variables as a function of socioeconomic status, geographic location, time, and the social network. As follows, we introduce the two aforementioned independent datasets and how they were combined. We also present a brief cross-correlation analysis to ground the validity of our combined dataset for the rest of the study. In what follows, it should also be noted that regression analysis was performed via linear regression as implemented in the Scikit Learn Toolkit while data preprocessing and network study were performed using respectively pandas
+---
+detecting document-to-document relationships and leave direct modeling of this relationship, as well as modeling longer input sequences, to future work. We hope that the dataset we introduce will promote such work. For our Hi-MAP model, we applied a 1-layer bidirectional LSTM network, with the hidden state dimension 256 in each direction. The sentence representation dimension is also 256. We set the INLINEFORM2 to calculate the MMR value in Equation SECREF21 .
+
+As our focus was on deep methods for MDS, we only tested several non-neural baselines. However, other classical methods deserve more attention, for which we refer the reader to Hong14 and leave the implementation of these methods on Multi-News for future work.
+
+## Analysis and Discussion
+
+In Table TABREF30 and Table TABREF31 we report ROUGE scores on DUC 2004 and Multi-News datasets respectively. We use DUC 2004, as results on this dataset are reported in lebanoff18mds, although this dataset is not the focus of this work. For","They use a dataset called Multi-News, which consists of news articles and human-written summaries from the site newser.com.",,
+12,qasper,26a321e242e58ea5f2ceaf37f26566dd0d0a0da1,What was previous single-system state of the art result on the CHiME-5 data?,"multi-array GSS. This compares very favorably with the recently published top-line in BIBREF12, where the single-system best result, i.e., the WER without system combination, was 45.1% and 47.3% on DEV and EVAL, respectively, using an augmented training data set of 4500hrs total.
+
+The rest of this paper is structured as follows. Section SECREF2 describes the CHiME-5 corpus, Section SECREF3 briefly presents the guided source separation enhancement method, Section SECREF4 shows the ASR experiments and the results, followed by a discussion in Section SECREF5. Finally, the paper is concluded in Section SECREF6.
+
+## CHiME-5 corpus description
+
+The CHiME-5 corpus comprises twenty dinner party recordings (sessions) lasting for approximately 2hrs each. A session contains the conversation among the four dinner party participants. Recordings were made in kitchen, dining and living room areas with each phase lasting for a minimum of 30mins. 16 dinner parties were used for training, 2 were used
+---
+performed an extensive experimental evaluation on the acoustically very challenging CHiME-5 dinner party data showing that: (i) cleaning up training data can lead to substantial word error rate reduction, and (ii) enhancement in training is advisable as long as enhancement in test is at least as strong as in training. This approach stands in contrast and delivers larger accuracy gains at a fraction of training data than the common data simulation strategy found in the literature. Using a CNN-TDNNF acoustic model topology along with GSS enhancement refined with time annotations from ASR, discriminative training and RNN LM rescoring, we achieved a new single-system state-of-the-art result on CHiME-5, which is 41.6% (43.2%) on the development (evaluation) set, which is a 8% relative improvement of the word error rate over a comparable system reported so far.
+
+## Acknowledgments
+
+Parts of computational resources required in this study were provided by the Paderborn Center for Parallel
+---
+acoustic model training for the CHiME-5 scenario. We have therefore experimented with enhancement algorithms of various strengths, from relatively simple beamforming over single-array GSS to a quite sophisticated multi-array GSS approach, and tested all combinations of training and test data enhancement methods. Furthermore, compared to the initial GSS approach in BIBREF13, we describe here some modifications, which led to improved performance. We also propose an improved neural acoustic modeling structure compared to the CHiME-5 baseline system described in BIBREF9. It consists of initial CNN layers followed by TDNN-F layers, instead of a homogeneous TDNN-F architecture.
+
+Using a single acoustic model trained with 308hrs of training data, which resulted after applying multi-array GSS data cleaning and a three-fold speed perturbation, we achieved a WER of 41.6% on the development (DEV) and 43.2% on the evaluation (EVAL) test set of CHiME-5, if the test data is also enhanced with
+---
+unprocessed training and test data (None-None), GSS6-GSS6 yields roughly 35% (24%) relative WER reduction on the DEV (EVAL) set, and 12% (11%) relative WER reduction when compared with the None-GSS6 scenario. Comparing the amount of training data used to train the acoustic models, we observe that it decreases drastically from no enhancement to the GSS6 enhancement.
+
+### State-of-the-art single-system for CHiME-5
+
+To facilitate comparison with the recently published top-line in BIBREF12 (H/UPB), we have conducted a more focused set of experiments whose results are depicted in Table TABREF14. As explained in Section SECREF16, we opted for BIBREF12 instead of BIBREF13 as baseline because the former system is stronger. The experiments include refining the GSS enhancement using time annotations from ASR output (GSS w/ ASR), performing discriminative training on top of the AMs trained with LF-MMI and performing RNN LM rescoring. All the above helped further improve ASR performance. We report
+---
+with temporal context, followed by another 10 without context. Since the performance decreased, we concluded that the best configuration for the GSS enhancement in CHiME-5 scenario is using full temporal context for the EM stage and dropping it for the beamforming stage. Consequently, we have chosen system BIBREF12 as baseline in this study since is using the stronger GSS configuration.
+
+### Analysis of speaker overlap effect on WER accuracy
+
+The results presented so far were overall accuracies on the test set of CHiME-5. However, since speaker overlap is a major issue for these data, it is of interest to investigate the methods' performance as a function of the amount of overlapped speech. Employing the original CHiME-5 annotations, the word distribution of overlapped speech was computed for DEV and EVAL sets (silence portions were not filtered out). The five-bin normalized histogram of the data is plotted in Fig. FIGREF19. Interestingly, the percentage of segments with low overlapped",The previous single-system state-of-the-art result on the CHiME-5 data was a word error rate (WER) of 45.1% on the development set and 47.3% on the evaluation set.,,
+13,qasper,2d92ae6b36567e7edb6afdd72f97b06ac144fbdf,What is the Ritter dataset?,"the correct identification of named entities. To address this issue we have presented and evaluated a novel approach using the Ritter dataset, showing consistent results over state-of-the-art models without using any external resource or encoded rule, achieving an average of 0.59 F1. The results slightly outperformed state-of-the-art models which do not rely on encoded rules (0.49 and 0.54 F1), suggesting the viability of using the produced metadata to also boost existing NER approaches. A further important contribution is the ability to handle single tokens and misspelled words successfully, which is of utmost importance in order to better understand short texts. Finally, the architecture of the approach and its indicators introduce potential to transparently support multilingual data, which is the subject of ongoing investigation.
+
+## Acknowledgments
+
+This research was supported in part by an EU H2020 grant provided for the HOBBIT project (GA no. 688227) and CAPES Foundation (BEX
+---
+INLINEFORM0 . BIBREF7
+
+Two labeled datasets were provided to the participants: a training set containing 10,822 tweets and a development set containing 4,845 tweets. These datasets were distributed as lists of tweet IDs, and the participants needed to download the tweets using the provided Python script. However, only about 60–70% of the tweets were accessible at the time of download (May 2017). The training set contained several hundreds of duplicate or near-duplicate messages, which we decided to remove. Near-duplicates were defined as tweets containing mostly the same text but differing in user mentions, punctuation, or other non-essential context. A separate test set of 9,961 tweets was provided without labels at the evaluation period. This set was distributed to the participants, in full, by email. Table TABREF1 shows the number of instances we used for training and testing our model.
+
+Task 1 was a rerun of the shared task organized in 2016. BIBREF7 The best result obtained in
+---
+TABREF15 . The character vocabularies are as scalable as the word vocabularies but the radical-level vocabularies are much smaller. The character vocabulary of the Rakuten dataset is even larger than its own word vocabulary. 94% of the Rakuten dataset are Chinese characters while the Ctrip dataset contains 74% Chinese characters. Chinese characters account for fewer percentage in Ctrip data, probably because the Ctrip data is not well stripped.
+
+## Baselines
+
+We compared the proposed model with the follows:
+
+The character-aware neural language model BIBREF1 : It is an RNN language model that takes character embeddings as the inputs, encodes them with CNNs and then input them to RNNs for prediction. It achieved the state-of-the-art as a language model on alphabetic languages. We let it predict the sentiment labels instead of words.
+
+Bi-directional RNN BIBREF6 with word embeddings: It is a classical bi-directional RNN classifier, basic but effective. We also employed LSTM for it, and
+---
+large source of images would be an issue, e.g. the Flickr dataset may not be comprehensive enough (i.e. tokens may not return results). This will be a subject of future work. Besides, an important step in the pre-processing is the classification of part-of-speech tags. In the Ritter dataset our current error propagation is 0.09 (107 tokens which should be classified as NOUN) using NLTK 3.0. Despite good performance (91% accuracy), we plan to benchmark this component. In terms of processing time, the bottleneck of the current implementation is the time required to extract features from images, as expected. Currently we achieve a performance of 3~5 seconds per sentence and plan to also optimize this component. The major advantages of this approach are: 1) the fact that there are no hand-crafted rules encoded; 2) the ability to handle misspelled words (because the search engine alleviates that and returns relevant or related information) and incomplete sentences; 3) the generic design of
+---
+# Named Entity Recognition in Twitter using Images and Text
+
+## Abstract
+
+Named Entity Recognition (NER) is an important subtask of information extraction that seeks to locate and recognise named entities. Despite recent achievements, we still face limitations with correctly detecting and classifying entities, prominently in short and noisy text, such as Twitter. An important negative aspect in most of NER approaches is the high dependency on hand-crafted features and domain-specific knowledge, necessary to achieve state-of-the-art results. Thus, devising models to deal with such linguistically complex contexts is still challenging. In this paper, we propose a novel multi-level architecture that does not rely on any specific linguistic resource or encoded rule. Unlike traditional approaches, we use features extracted from images and text to classify named entities. Experimental tests against state-of-the-art NER for Twitter on the Ritter dataset present competitive results (0.59","The Ritter dataset is used for Named Entity Recognition (NER) in Twitter, containing tweets that are utilized to evaluate NER approaches. It is mentioned in the context of addressing limitations in detecting and classifying entities in short and noisy text.",,
+14,qasper,f264612db9096caf938bd8ee4085848143b34f81,what elements of each profile did they use?,"in this area, we did not use any profile information in our matching models. The only information that was used in our models were the time and the linguistic content of posts by the users. This is in accordance with traditional stylometry techniques (since people could lie or misstate this information). Also, we wanted to show that there are implicit clues about the identity of users in the content (language) and context (time) of the users' interactions with social networks that can be used to link their accounts across different services.
+
+In addition to the technical contributions (such as our confusion model), we hope that this paper is able to shed light on the relative ease with which seemingly innocuous information can be used to track users across social networks, even when signing up on different services using completely different account and profile information. In the future, we hope to extend this work to other social network sites, and to incorporate more sophisticated
+---
+user profiles BIBREF9 , BIBREF10 , BIBREF11 , BIBREF12 , BIBREF13 , BIBREF14 , BIBREF15 . Our work, on the other hand, is blind to the profile information and only utilizes users' activity patterns (linguistic and temporal) to match their accounts across different social networks. Using profile information to match accounts is contrary to the best practices of stylometry since it assumes and relies on the honesty, consistency and willingness of the users to explicitly share identifiable information about themselves (such as location).
+
+## Data Collection and Datasets
+
+For the purposes of this paper, we focused on matching accounts between two of the largest social networks: Twitter and Facebook. In order to proceed with our study, we needed a sizeable (few thousand) number of English speaking users with accounts on both Twitter and Facebook. We also needed to know the precise matching between the Twitter and Facebook accounts for our ground truth.
+
+To that end, we crawled publicly
+---
+information that was used in our models were the time and the linguistic content of posts by the users. We intentionally did not use any other information, especially the potentially personally identifiable information that was explicitly provided by the user, such as the screen name, birthday or location. This is in accordance with traditional stylometry techniques, since people could misstate, omit, or lie about this information. Also, we wanted to show that there are implicit clues about the identities of users in the content (language) and context (time) of the users' interactions with social networks that can be used to link their accounts across different services.
+
+Other than the obvious technical goal, the purpose of this paper is to shed light on the relative ease with which seemingly innocuous information can be used to track users across social networks, even when signing up on different services using completely different account and profile information (such as name and
+---
+BIBREF3 . These businesses use the aggregate profiles for advertising, background checks or customer service related tasks. Moreover, profile matching across social networks, can assist the growing field of social media rumor detection BIBREF4 , BIBREF5 , BIBREF6 , BIBREF7 , since many malicious rumors are spread on different social media platforms by the same people, using different accounts and usernames.
+
+Motivated by traditional stylometry and the growing interest in matching user accounts across Internet services, we created models for Digital Stylometry, which fuses traditional stylometry techniques with big-data driven social informatics methods used commonly in analyzing social networks. Our models use linguistic and temporal activity patterns of users on different accounts to match accounts belonging to the same person. We evaluated our models on $11,224$ accounts belonging to $5,612$ distinct users on two of the largest social media networks, Twitter and Facebook. The only
+---
+as much as they wanted to make their decision (since all these accounts were public, there were no privacy concerns).
+
+Table 5 shows the performance of each of the three human judges, our model and the random baseline. Since the task is so much simpler than pairing $11,224$ accounts, our combined confusion model had a much greater accuracy than reported in the last section. With an accuracy of $0.86$ , our model vastly outperformed even the best human judge, at $0.69$ . Overall, our model beat the average human performance by $0.26$ ( $0.86$ to $0.60$ respectively) which is a $43\%$ relative (and $26\%$ absolute) improvement.
+
+## Discussion and Conclusions
+
+Motivated by the growing interest in matching user account across different social media and networking sites, in this paper we presented models for Digital Stylometry, which is a method for matching users through stylometry inspired techniques. We used temporal and linguistic patterns of users to do the matching.
+
+We experimented","The models used the time and linguistic content of posts by the users. They intentionally did not use any other information, especially potentially personally identifiable information such as screen name, birthday, or location.",,
+15,qasper,08b77c52676167af72581079adf1ca2b994ce251,What are other competitive methods?,"rule-based method, two style transfer methods, MAST BIBREF24 and AdvST BIBREF25, as well as their state-of-the-art method, abbreviate as S-SOTA.
+
+### Comparison on Document-level Text Manipulation
+
+Document-level text manipulation experimental results are given in Table 2. The first block shows two slot filling methods, which can reach the maximum BLEU (100) after masking out record tokens. It is because that both methods only replace records without modifying other parts of the reference text. Moreover, Copy-SF achieves reasonably good performance on multiple metrics, setting a strong baseline for content fidelity and content selection. For two data-to-text generation methods CCDT and HEDT, the latter one is consistently better than the former, which verifies the proposed hierarchical record encoder is more powerful. However, their Style BLEU scores are particularly low, which demonstrates that direct supervised learning is incapable of controlling the text expression. In comparison,
+---
+model's ability on content selection, we adopt another IE-based evaluation metric, named Content selection, (CS), which is used for data-to-text generation BIBREF10. It is measured in terms of precision and recall by comparing records in generated text $z$ with records in the auxiliary reference $y_{aux}$.
+
+We compare with the following baseline methods on the document-level text manipulation.
+
+(1) Rule-based Slot Filling Method (Rule-SF) is a straightforward way for text manipulation. Firstly, It masks the record information $x^{\prime }$ in the $y^{\prime }$ and build a mapping between $x$ and $x^{\prime }$ through their data types. Afterwards, select the suitable records from $x$ to fill in the reference y with masked slots. The method is also used in sentence-level task BIBREF1.
+
+(2) Copy-based Slot Filling Method (Copy-SF) is a data-driven slot filling method. It is derived from BIBREF21, which first generates a template text with data slots to be filled and then leverages a
+---
+been selected are penalized is proportional to the number of occurrences in $L$. The score of a sentence is computed as in (DISPLAY_FORM6):
+
+where $length(s)$ indicates the number of words in the sentence $s$. According to the equation, the more occurrences of $ngr$ in $L$, the smaller the contribution is to the scoring of the sentence $s$.
+
+### Models Adapted with Hybrid Data
+
+In order to fine-tune models with hybrid data, we propose three methods of creating these sets: hybr, batch and online. These methods can be classified depending on whether the combination is performed before or after the execution of the TA.
+
+#### Combine Before Selection.
+
+This approach consists of selecting from a hybrid set (hybr). This involves concatenating both the authentic candidate $S_{auth}$ and artificial $S_{synth}$ sentences as a first step and then executing the TAs with the new candidate set $S_{auth+synth}$.
+
+#### Combine After Selection.
+
+Another approach is to force the presence of both
+---
+delayed copy mechanism to fill in the slots with proper data records.
+
+(3) Conditional Copy based Data-To-Text (CCDT) is a classical neural model for data-to-text generation BIBREF10. (4) Hierarchical Encoder for Data-To-Text (HEDT) is also a data-to-text method, which adopts the same hierarchical encoder in our model.
+
+(5) Text Manipulation with Table Encoder (TMTE) extends sentence-level text editing method BIBREF1 by equipping a more powerful hierarchical table encoder.
+
+(6) Co-attention-based Method (Coatt): a variation of our model by replacing interactive attention with another co-attention model BIBREF22.
+
+(7) Ours w/o Interactive Attention (-InterAtt) is our model without interactive attention.
+
+(8) Ours w/o Back-translation (-BackT) is also a variation of our model by omitting back-translation loss.
+
+In addition, for sentence-level task, we adopt the same baseline methods as the paper BIBREF1, including an attention-based Seq2Seq method with copy mechanism BIBREF23, a
+---
+our proposed models achieve better Style BLEU and Content Selection F%. The superior performance of our full model compared to the variant ours-w/o-InterAtt, TMTE and Coatt demonstrates the usefulness of the interactive attention mechanism.
+
+### Human Evaluation
+
+In this section, we hired three graduates who passed intermediate English test (College English Test Band 6) and were familiar with NBA games to perform human evaluation. Following BIBREF1, BIBREF26, we presented to annotators five generated summaries, one from our model and four others from comparison methods, such as Rule-SF, Copy-SF, HEDT, TMTE. These students were asked to rank the five summaries by considering “Content Fidelity”, “Style Preservation” and “Fluency” separately. The rank of each aspect ranged from 1 to 5 with the higher score the better and the ranking scores are averaged as the final score. For each study, we evaluated on 50 test instances. From Table 3, we can see that the Content Fidelity and Style","The competitive methods mentioned include Rule-based Slot Filling Method (Rule-SF), Copy-based Slot Filling Method (Copy-SF), Conditional Copy based Data-To-Text (CCDT), Hierarchical Encoder for Data-To-Text (HEDT), Text Manipulation with Table Encoder (TMTE), and Co-attention-based Method (Coatt).",,
+16,mlqa,db9d5a780a12d2048ae35d6d13988464ee625f26,Ai là người đạt huy chương vàng Olympics 1984 hạng mục quyền anh siêu hạng nặng? ,"sung Hiệp hội Quyền anh thế giới (WBA) title Smith để vành đai hiện có của mình. [37] 'Tyson mania' trong các phương tiện truyền thông đã trở nên tràn lan. [38] Ông đã đánh bại Pinklon Thomas tháng năm với một loại trực tiếp ở vòng thứ sáu. [39] Ngày 01 tháng 8, ông mất Liên đoàn Quyền anh quốc tế (IBF) title từ Tony Tucker trong một mười hai quyết định vòng nhất trí [40] Ông đã trở thành hạng nặng đầu tiên sở hữu cả ba vành đai chủ yếu -. WBA, WBC và IBF - tại cùng lúc. Cuộc chiến khác, trong tháng 10 năm đó, đã kết thúc với chiến thắng cho Tyson hơn 1984 Olympic siêu huy chương vàng hạng nặng Tyrell Biggs bởi loại trực tiếp ở vòng thứ bảy. [41]
+
+Ngày 27 tháng sáu 1988, Tyson phải đối mặt với Michael Spinks. Spinks, người đã chụp được những chức vô địch hạng nặng từ Larry Holmes qua một quyết định 15-vòng trong năm 1985, đã không bị mất danh hiệu của mình trong vòng nhưng không được công nhận là nhà vô địch của các tổ chức quyền anh lớn. Holmes trước đó đã từ bỏ tất cả, nhưng danh
+---
+một chương trình huấn luyện do Bennett đặt ra, tập trung vào việc làm nổi cơ và tăng sức mạnh cho chân. Sống tại East End of London đã giúp Schwarzenegger cải thiện khả năng tiếng Anh. Gian khổ đã được đền đáp và, vào năm 1967, Schwarzenegger lần đầu tiên giành giải, trở thành Mr. Universe trẻ nhất mọi thời đại ở tuổi 20. Ông sẽ tiếp tục giành giải này thêm bốn lần nữa. Sau đó Schwarzenegger quay trở về München, tập luyện bốn tới sáu giờ hàng ngày, đăng ký theo học trường kinh doanh và làm việc tại một câu lạc bộ sức khoẻ (phòng tập của Rolf Putzinger nơi ông làm việc và tập luyện giai đoạn 1966-1968), quay trở lại London năm 1968 và giành thêm một giải Mr. Universe nữa. Ông thường nói với Roger C. Field, một người bạn ở Munich thời đó, ""Tôi sẽ trở thành diễn viên vĩ đại nhất!""
+
+Schwarzenegger sang Mỹ tháng 9 năm 1968 ở tuổi 21, chỉ nói được một chút tiếng Anh. ""Theo tự nhiên, khi tôi tới đất nước này, trọng âm của tôi rất kém, và trọng âm của tôi cũng rất mạnh, đó là một vật cản khi
+---
+tận tháng 8 năm 1978, khi Moray (có biết mối quan hệ của ông với Shriver) và ra tối hậu thư cho ông.Schwarzenegger đã nói mơ ước lớn của ông từ khi mới lên 10 là sang Mỹ. Ông đã tự hỏi về việc mình đang làm ""trong nông trại"" ở Áo, và tin rằng thể hình là ""tấm vé sang Mỹ"" của mình: ""Tôi tin chắc rằng tôi có thể sang Mỹ nếu tôi đoạt giải Mr. Universe."" LA Weekly đã viết vào năm 2002 rằng Schwarzenegger là người nhập cư nổi tiếng nhất ở Mỹ, người ""đã vượt qua giọng nói trọng âm mạnh của Áo và đã vượt qua một quá khứ thể hình lừng lẫy để trở thành ngôi sao điện ảnh lớn nhất thế giới hồi thập niên 1990.""
+
+Schwarzenegger được coi làBản mẫu:By whom một trong những nhân vật quan trọng nhất trong lịch sử thể hình, và di sản của ông đã được ghi lại trong cuốn Arnold Classic. Schwarzenegger vẫn là một gương mặt đầy ảnh hưởng của môn thể thao thể hình rất lâu sau khi đã nghỉ, một phần bởi ông sở hữu nhiều tạp chí thể dục và tập luyện. Ông đã đứng chủ tọa nhiều cuộc thi và trình diễn.
+
+Trong nhiều
+---
+phòng ông. Bob Mulholland also claimed Arnold was 5'10"" and that he wore risers in his boots. Cuộc tranh cãi về chiều cao của Schwarzenegger đã khiến xuất hiện hẳn một website chuyên về vấn đề này, và trang về ông là một trong những trang được truy cập nhiều nhất trên CelebHeights.com, một website tranh luận về chiều cao của những người nổi tiếng.Năm 2005, Peter Pilz, thuộc Đảng Xanh Áo, đã yêu cầu nghị viện xem xét lại quy chế công dân Áo của Schwarzenegger. Yêu cầu này dựa trên Điều 33 Luật Công dân Áo nói rằng: Một công dân, đang đảm nhiệm chức vụ tại một quốc gia nước ngoài, sẽ bị tước quyền công dân, nếu người này làm tổn hại nghiêm trọng danh tiếng hay các quyền lợi của Cộng hòa Áo. Pilz tuyên bố rằng những hành động của Schwarzenegger ủng hộ hình phạt tử hình (đã bị cấm tại Áo theo Nghị định thư 13 của Hội đồng châu Âu về Nhân quyền) thực sự đã làm tổn hại danh tiếng nước Áo. Schwarzenegger đã giải thích hành động của mình bằng cách dẫn ra sự thực rằng ông chỉ làm nhiệm vụ của
+---
+tuổi. Rooney cuối cùng làm tất cả các nhiệm vụ huấn luyện cho Tyson.Anh trai của Tyson là một phụ tá bác sĩ ở trung tâm chấn thương của Los Angeles County-Đại học Trung tâm y tế miền Nam California. [26] Ông đã luôn ủng hộ sự nghiệp của anh trai và thường được nhìn thấy ở đấm bốc Tyson phù hợp ở Las Vegas, Nevada. Khi được hỏi về mối quan hệ của họ, Mike đã được trích dẫn nói rằng, ""Anh trai tôi và tôi gặp nhau thường xuyên và chúng tôi mến nhau""; và, ""Anh trai tôi luôn luôn là một cái gì đó và tôi đã không có gì cả."" [27]
+
+Ông đã chiến đấu Henry Tillman hai lần như một người nghiệp dư, thua cả hai từng cơn bởi quyết định. Tillman đã giành chiến thắng vàng nặng tại Thế vận hội mùa hè 1984 tại Los Angeles. [28]
+
+Kỳ vọng của Tyson là rất cao, và ông bắt tay vào một chiến dịch đầy tham vọng để chống lại tất cả các mã lớn hàng đầu thế giới. Tyson bảo vệ danh hiệu của mình chống lại James Smith trên 07 Tháng ba 1987, tại Las Vegas, Nevada. Ông đã giành được bằng quyết định thống nhất và bổ",Tyrell Biggs là người đạt huy chương vàng Olympics 1984 hạng mục quyền anh siêu hạng nặng.,,
+17,mlqa,2aa52b2dd9e086b998c4a3a0fe13245448e726e0,Giọng Nightwish ra sao?,"cầu vào mùa xuân 1999. Tháng 5 năm 1999, Nightwish thu âm single ""Sleeping Sun (Four Ballads of the Eclipse)"", bán được 15,000 trong vòng 1 tháng chỉ riêng ở Đức. Theo sau thành công toàn thế giới đầu tiên, Nightwish được chọn là ban nhạc mở màn cho tour lưu diễn châu Âu của Rage. Cả Oceanborn và hai đĩa đơn ""Sacrament of Wilderness"" cùng ""Walking in the Air"" đều giành được đĩa vàng ở Phần Lan vào tháng 8 năm 1999.Vào đầu năm 2000, trong quá trình sản xuất album thứ ba, Nightwish được chấp nhận tham gia cuộc thi Eurovision Song Contest vòng loại Phần Lan với bài hát ""Sleepwalker"". Mặc dù chiến thắng trong cuộc bỏ phiếu công khai, Nightwish cuối cùng đứng ở vị trí thứ hai, khi ban giám khảo lựa chọn ca sĩ dòng nhạc phúc âm địa phương Nina Åström để đại diện cho Phần Lan tham dự cuộc thi.Ngày 19 tháng 5 năm 2000, Nightwish phát hành album thứ ba Wishmaster và lập tức nhảy vọt lên vị trí thứ 1, kéo dài suốt ba tuần liền. Ý kiến phê bình cho album khá trái chiều, khi AllMusic trích dẫn
+---
+Ngày 7 tháng 10 năm 1998, Nightwish ra mắt album phòng thu thứ hai, Oceanborn, phạm vi trong Phần Lan. Vận dụng nhiều kỹ thuật và tiến bộ hơn Angels Fall First, trong Oceanborn, Nightwish đã bỏ đi ít nhiều các yếu tố không gian và dân gian trong album đầu tay, ngoại trừ ""Moondance"". Bên cạnh giọng nữ của Turunen, album còn có sự xuất hiện giọng growl (gầm gừ) do Tapio Wilska (ex-Finntroll) đảm nhận, kể từ khi Tuomas không muốn hát nữa. Wilska cũng từng là thành viên của Nattvindens Gråt.Oceanborn được đón nhận khả quan hơn so với CD trước. AllMusic nhận xét rằng album ""như biểu thị một nỗ lực tuyệt vời"", với các bài hát ""vô cùng mạnh mẽ"". Oceanborn nhanh chóng leo lên hạng 5 trên bảng xếp hạng Phần Lan. Đĩa đơn đầu tiên trong album này, ""Sacrament of Wilderness"", nhảy vọt lên vị trí số 1 và tại vị nhiều tuần liền. Album ban đầu chỉ phát hành giới hạn ở Phần Lan, nhưng vì sự thành công ngoài dự kiến của ""Sacrament of Wilderness"", hãng đĩa Spinefarm quyết định phát hành Oceanborn toàn
+---
+Dark Tower.Mặc dù lời bài hát của Nightwish thường chứa đựng những ý nghĩa đen tối mang tính nặng nề, họ cũng có một số ca khúc ít u ám hơn, bao gồm bonus track Nightquest, nói về sự kết nối các thành viên ban nhạc như những nghệ sĩ (ba thành viên ban đầu bao gồm cả Nevalainen), và ""sứ mệnh"" của Nightwish.
+
+Tuomas Holopainen, người viết hầu hết lời và nhạc cho các bài hát của Nightwish, nói rằng các nguồn cảm hứng cho bài hát của Nightwish hầu hết được bắt nguồn từ những bản nhạc phim. Những ca khúc như ""Beauty of the Beast"" (trong Century Child), ""Ghost Love Score"" (trong Once) và ""The Poet and the Pendulum"" (trong Dark Passion Play) là những ví dụ của ảnh hưởng này. Những bài hát khác, chẳng hạn như ""Bye Bye Beautiful"" (trong Dark Passion Play), và ""Wish I Had an Angel"" (trong Once) mang những yếu tố của industrial metal, và một vài bài khác, như ""The Islander"" và ""Last of the Wilds"" (trong Dark Passion Play), ""Creek Mary's Blood"" (trong Once), và album Angels Fall First mang những
+---
+được lấy cảm hứng từ bộ tiểu thuyết nổi tiếng của Stephen King, The Dark Tower.Nightwish cũng được ghi nhận như là nguồn cảm hứng cho các ban nhạc khác. Simone Simons, ca sĩ chính của ban nhạc symphonic/gothic metal Hà Lan Epica, nói rằng cô bắt đầu hát từ khi nghe album năm 1998 của Nightwish, Oceanborn. Cựu ca sĩ của ban nhạc symphonic metal Visions of Atlantis, Nicole Bogner, cũng thừa nhận rằng Nightwish đã truyền rất nhiều cảm hứng cho album đầu tay của họ. Sander Gommans của After Forever nói rằng Nightwish ""chắc chắn sẽ luôn ảnh hưởng đến chúng tôi trong việc tạo ra những bài hát mới"". Ca sĩ chính của ban nhạc power metal Sonata Arctica, Tony Kakko thì giải thích rằng Nightwish có ảnh hưởng rất lớn tới anh.
+
+Nightwish biểu diễn thể loại symphonic metal với một giọng opera nữ cao vút. Âm nhạc của ban nhạc được mô tả là ""nặng nề một cách khoa trương, đậm chất giao hưởng và điện ảnh, với keyboard và đàn tạo ra một bầu không khí gothic"".Âm nhạc của ban nhạc còn được biết tới với sự
+---
+album như một sự lặp lại, và ""như một album đầy đủ, nó có thể là một chút khó chịu, thậm chí bực bội"". Tuy nhiên, tạp chí Đức Rock Hard nhận xét Wishmaster là ""Album của tháng"", dù phải cạnh tranh với album được chờ đợi từ lâu của Iron Maiden và Bon Jovi. Sau Wishmaster, Nightwish khởi động tour diễn vòng quanh thế giới đầu tiên của mình, với các buổi diễn ở Nam Mỹ, México, Canada, và tour diễn rầm rộ đầu tiên ở châu Âu cùng với Sinergy và Eternal Tears of Sorrow. Mùa hè cùng năm Nightwish trở về châu Âu và xuất hiện trong hai lễ hội âm nhạc Wacken Open Air và Biebop Metal Fest.
+
+Ban đầu, Holopainen chủ yếu viết về những chủ đề thần thoại và viễn tưởng, và thường sử dụng các tư liệu liên quan tới ""siêu hình và thiên nhiên"". Ví dụ, bài ""Elvenpath"" chủ yếu nói về những hình ảnh tưởng tượng với các tài liệu tham khảo từ những câu chuyện cổ như của Tolkien. Qua nhiều năm, lời bài hát bắt đầu mang tính cá nhân nhiều hơn. Trong Wishmaster, ca khúc chủ đề vẫn còn là một ""sự tưởng nhớ tới","Âm nhạc của Nightwish được mô tả là ""nặng nề một cách khoa trương, đậm chất giao hưởng và điện ảnh, với keyboard và đàn tạo ra một bầu không khí gothic"". Giọng hát của họ bao gồm một giọng opera nữ cao vút.",,
+18,mlqa,9757456acbee409314e74abd61d224faa85ce396,Ai trực tiếp sở hữu nông sản?,"vườn, gần các ngôi nhà và trên khu đất cao hơn, và phải được tưới nước bằng tay. Rau bao gồm tỏi tây, tỏi, dưa hấu, bí, đậu, rau diếp, và các cây trồng khác, ngoài ra còn có nho đã được chế biến thành rượu.
+
+Người Ai Cập tin rằng một mối quan hệ cân bằng giữa con người và động vật là một yếu tố thiết yếu của trật tự vũ trụ, do đó con người, động vật và thực vật được cho là thành viên của một tổng thể chung duy nhất . Gia súc là những vật nuôi quan trọng nhất, việc quản lý thuế đánh vào vật nuôi trong những cuộc tổng điều tra thường xuyên, và kích thước của một đàn phản ánh uy tín và tầm quan trọng của điền trang hoặc ngôi đền mà sở hữu chúng. Ngoài ra cho gia súc, người Ai Cập cổ còn nuôi cừu, dê và lợn. Gia cầm như vịt, ngan, ngỗng, chim bồ câu đã bị bắt do mắc bẫy và được nuôi ở các trang trại, nơi chúng đã bị ép ăn với bột để vỗ béo. Ngoài ra sông Nile còn là một nguồn cung cấp cá phong phú. Ong cũng được thuần hóa ít nhất là từ thời Cổ Vương quốc, và chúng đã cung cấp cả mật ong và
+---
+thóc và Kho bạc được quản lý bởi những đốc công, họ giữ trọng trách phân phối thóc lúa và hàng hóa.Phần lớn nền kinh tế được tổ chức một cách tập trung và nằm dưới sự kiểm soát chặt chẽ. Mặc dù những người Ai Cập cổ đại không sử dụng tiền đúc cho đến thời kỳ hậu nguyên, họ đã sử dụng một loại hệ thống trao đổi hàng hóa, sử dụng các bao tải thóc để làm tiêu chuẩn và deben, trọng lượng khoảng 91 gram (3 oz) bằng đồng hoặc bạc để tạo nên một đơn vị đo lường chung. Người lao động được trả bằng thóc và một người lao động bình thường có thể kiếm được 5 ½ bao tải (200 kg hoặc 400 lb) thóc mỗi tháng, trong khi một quản đốc có thể kiếm được 7½ bao tải (250 kg hoặc 550 lb). Giá cả được cố định trên toàn quốc và được ghi vào sổ sách để tạo điều kiện cho việc kinh doanh; ví dụ như một chiếc áo có giá năm deben đồng, trong khi một con bò có giá 140 deben. Thóc lúa có thể được trao đổi với các mặt hàng khác, theo một bảng giá cố định. Vào thế kỷ thứ V TCN, tiền đúc đã được du nhập vào Ai Cập từ nước
+---
+rút, mùa gieo trồng kéo dài từ Tháng Mười tới tháng hai. Nông dân cày và trồng hạt giống trên các cánh đồng, được tưới bằng mương, kênh rạch. Ai Cập vốn có lượng mưa hàng năm ít, do đó, nông dân đã dựa vào sông Nile để tưới nước cho cây trồng của họ Từ tháng ba tới tháng năm, nông dân sử dụng liềm để thu hoạch cây trồng của họ, mà sau đó đã đập với một cái đập lúa một để tách riêng rơm khỏi hạt thóc lúa. Sàng lọc loại bỏ trấu khỏi thóc, các hạt thóc lúa sau đó được nghiền thành bột, ủ làm bia, hoặc được lưu trữ để sử dụng sau này.Người Ai Cập cổ đại trồng lúa mì và lúa mạch, và một số loại ngũ cốc khác, tất cả đều được sử dụng để làm cho hai loại thực phẩm chính là bánh mì và bia Các cây lanh bị nhổ bật gốc trước khi chúng bắt đầu ra hoa, vốn được trồng để lấy sợi. Những sợi này được tách dọc theo chiều dài của nó và xe thành sợi, được sử dụng để dệt vải lanh và may quần áo. Cây cói mọc trên các bờ của sông Nile đã được sử dụng để làm giấy. Rau và hoa quả được trồng ở những mảnh đất
+---
+ngoài. Ban đầu các đồng xu được sử dụng như những miếng đúc tiêu chuẩn từ kim loại quý hơn là một loại tiền tệ thật sự, nhưng trong các thế kỷ kế tiếp, những thương nhân quốc tế đã tín nhiệm loại tiền này.
+
+Xã hội Ai Cập đã có sự phân chia giai cấp ở mức độ cao, và địa vị xã hội đã được phân biệt rõ ràng. Nông dân chiếm phần đông trong xã hội, nhưng nông sản lại thuộc sở hữu trực tiếp của nhà nước, đền thờ, hay các gia đình quý tộc mà sở hữu đất đai. Nông dân cũng phải chịu thuế lao động và bị buộc phải tham gia lao động trong các dự án thủy lợi, các công trình xây dựng theo một hệ thống sưu dịch. Nghệ sĩ và thợ thủ công lại có địa vị cao hơn nông dân, nhưng họ cũng nằm dưới sự kiểm soát của nhà nước, làm việc tại các phân xưởng gắn với những ngôi đền và được trả lương trực tiếp từ quốc khố. Các viên ký lục và quan lại hình thành nên tầng lớp thượng lưu ở Ai Cập cổ đại, được gọi là ""tầng lớp váy trắng"", một sự ám chỉ đến việc sử dụng quần áo bằng vải lanh màu trắng như là một dấu hiệu
+---
+Quyền sở hữu tài sản riêng, và mua bán tài sản, thường được xem như mộ hình thức tự do có liên quan mật thiết với những loại tự do ở trên mặc dầu sự xác nhận quyền này đang bị tranh cãiTrên thực tế, các nền dân chủ đều có giới hạn tự do nhất định nào đó. Có nhiều giới hạn pháp lý như bản quyền và các luật chống phỉ báng. Cũng có thể có giới hạn trong việc phát biểu chống dân chủ để cố gắng làm xói mòn nhân quyền, và để đề cao hay bào chữa cho chủ nghĩa khủng bố. Trong thời Chiến tranh Lạnh, ở Mỹ nhiều hơn là Châu Âu, những hạn chế đó được áp dụng cho những người cộng sản. Hiện nay, chúng được áp dụng cho những tổ chức bị cho là ủng hộ chủ nghĩa khủng bố hay kích động hận thù nhóm. Các thí dụ điển hình gồm pháp chế chống khủng bố, đóng cửa đài phát thanh vệ tinh của Hezbollah và luật chống phát biểu hận thù. Các nhà chỉ trích cho rằng những giới hạn này đi quá xa và có thể không có những thủ tục xét xử thỏa đáng và công bằng.
+
+Một số quốc gia như Đức và New Zealand, giải quyết mâu thuẫn","Nông sản thuộc sở hữu trực tiếp của nhà nước, đền thờ, hay các gia đình quý tộc mà sở hữu đất đai.",,
+19,mlqa,077a69ab0675b94ef8b01d93bfa6386822776f02,DiCaprio bao nhiêu tuổi khi đóng phim của Cameron,"Cameron cảm thấy rằng một vài diễn viên đã quá lớn tuổi cho vai diễn chàng trai 20 tuổi. ""Tom Cruise tỏ ra thích thú với [vai diễn] nhân vật này, tuy vậy mức giá mời siêu sao này chưa bao giờ được bàn đến một cách nghiêm túc."" Cameron cân nhắc Jared Leto cho vai diễn nhưng anh từ chối tới thử vai. DiCaprio, lúc bấy giờ mới 22 tuổi, lọt vào tầm ngắm của Cameron qua đạo diễn tuyển vai Mali Finn. Ban đầu, anh không muốn tham gia vai diễn này, và từ chối đọc kịch bản phân cảnh lãng mạn đầu tiên của mình trên trường quay (xem bên dưới). Cameron nói, ""Anh ta đọc nó một lần, rồi bắt đầu làm loạn lên một cách ngu ngốc, và tôi không bao giờ có thể làm anh ta tập trung vào nó được nữa. Nhưng rồi trong nửa giây, một tia sáng loé lên từ thiên đường và đã làm bừng sáng khu rừng tối."" Cameron hết sức tin tưởng vào khả năng diễn xuất của DiCaprio, và nói với anh, ""Nhìn này, tôi không định biến anh chàng này thành một con người bí ẩn hay kích động. Tôi cũng không định cho anh ta [cơ bắp] co giật hay
+---
+Leonardo DiCaprio trong vai Jack Dawson: Cameron nói rằng ông cần một dàn diễn viên (khi quay phim) có thể cảm thấy dường như chính họ đang thực sự đứng trên con tàu Titanic, làm sống lại được những hình ảnh sinh động nhất; và đồng thời ""có thể nắm lấy nguồn sinh lực ấy và truyền nó cho Jack, [...] một nghệ sĩ với trái tim vút bay"". Jack được tái hiện là một chàng trai nghèo, vô gia cư đến từ Chippewa Falls, Wisconsin, một người đã từng đặt chân tới nhiều nơi trên thế giới, chủ yếu là Paris. Anh thắng hai vé lên tàu RMS Titanic trong một ván bài poker và ở khoang hạng ba cùng với một người bạn, Fabrizio. Anh bị Rose cuốn hút ngay từ cái nhìn đầu tiên và gặp cô khi cô tìm cách nhảy xuống biển từ phía đuôi tàu. Nhờ thuyết phục được cô quay trở lại mà anh có cơ hội được làm quen với các vị khách hạng nhất trong một đêm. Khi tuyển diễn viên cho vai này, nhiều diễn viên nổi tiếng, trong đó có Matthew McConaughey, Chris O'Donnell, Billy Crudup và Stephen Dorff, đã được tính đến, nhưng
+---
+bị phá huỷ khi quay cảnh tàu chìm."" Các phòng, hệ thống thảm, các chi tiết thiết kế và màu sắc, từng đồ nội thất, trang trí, ghế ngồi, giấy dán tường, dao dĩa và bát ăn với biểu tượng của hãng White Star Line, trần nhà hoàn chỉnh và trang phục là một vài trong số những thiết kế trung thực với nguyên mẫu. Cameron ngoài ra còn mời hai nhà sử học chuyên nghiên cứu về Titanic, Don Lynch và Ken Marschall, đến xác thực các chi tiết lịch sử trong bộ phim.
+
+Cameron muốn đẩy xa giới hạn của hiệu ứng hình ảnh hơn nữa với bộ phim của mình, và thuê công ty Digital Domain tiếp tục phát triển các công nghệ kỹ thuật số mà vị đạo diễn này đã đi tiên phong khi thực hiện các phim The Abyss và Kẻ huỷ diệt 2: Ngày phán xét. Nhiều bộ phim trước đây về con tàu RMS Titanic tái hiện mặt nước bằng phương pháp quay chậm, khiến cho các cảnh quay trông không chân thực lắm. Ông đề nghị họ quay bằng một mô hình thu nhỏ của con tàu dài 45 foot (14 m) như thể ""chúng ta đang làm một đoạn phim quảng cáo cho hãng White
+---
+một bài hát thành công trong bộ phim của ông sẽ là một nhân tố tích cực góp phần khẳng định sự hoàn thiện của tác phẩm.""
+
+20th Century Fox và Paramount Pictures đồng hỗ trợ tài chính cho Titanic, trong đó Paramount phụ trách phát hành ở Bắc Mỹ và Fox phụ trách phát hành toàn cầu. Họ hy vọng Cameron hoàn thành bộ phim để phát hành vào ngày 2 tháng 7 năm 1997. Bộ phim được dự định ra mắt vào ngày này ""để tận dụng thời kỳ doanh thu phòng vé dồi dào vào mùa hè, khi đó những bom tấn thường sinh lời nhiều hơn"". Đến tháng tư, Cameron nói rằng những hiệu ứng hình ảnh của phim quá phức tạp và do đó việc phát hành phim vào mùa hè sẽ khó thực hiện được. Do chậm trễ trong sản xuất, Paramount quyết định lùi ngày phát hành sang 19 tháng 12 năm 1997. ""Một số lời đồn thổi quá mức cho rằng bản thân bộ phim đã là một thảm họa."" Một buổi chiếu thử ở Minneapolis ngày 14 tháng 7 ""nhận được những phản hồi tích cực"" và ""những lời lan truyền trên mạng Internet sẽ là nhân tố thuận lợi khiến mọi người truyền
+---
+Hitchner của tờ The Wall Street Journal miêu tả là ""đầy sức gợi"", Horner chọn ca sĩ người Na Uy Sissel Kyrkjebø, được biết đến với tên gọi ""Sissel"". Horner biết tới Sissel qua album Innerst I Sjelen của cô, và ông đặc biệt thích cách cô thể hiện ca khúc ""Eg veit i himmerik ei borg"" (""Tôi biết ở nơi thiên đường có một toà lâu đài ""). Ông đã thử giọng hai mươi nhăm đến ba mươi ca sĩ trước khi chọn Sissel để mang đến những cảm xúc đặc biệt cho bộ phim.Horner ngoài ra còn viết bài hát ""My Heart Will Go On"" cùng Will Jennings một cách bí mật bởi Cameron nói ông không muốn có ca khúc có lời nào trong phim. Céline Dion đồng ý thu âm một bản thu thử với sự thuyết phục của chồng, René Angélil. Horner đợi tới khi Cameron có tâm trạng thích hợp rồi mới cho ông nghe ca khúc. Sau khi thưởng thức vài lần, Cameron đồng ý chọn bài hát này, mặc dù lo ngại ông có thể sẽ bị chỉ trích vì đã cố ""tìm cách kiếm lời ở cuối phim"". Cameron cũng muốn trấn an các giám đốc hãng phim đang lo lắng và ""nhận thấy rằng",DiCaprio lúc bấy giờ mới 22 tuổi khi tham gia phim của Cameron.,,
+20,mlqa,6d3a25dfbe83f4c26563e21a0cd8202f28711d43,Loại thiết lập bán lẻ nào đang trở nên thịnh hành trong cộng đồng du lịch quốc tế?,"nào đều thuộc sở hữu của một công ty duy nhất như Dufry. Ngoài ra, giá cả thường có thể được thúc đẩy bởi chi phí thuận tiện cho người mua, ví dụ, doanh số trên chuyến bay của các hãng hàng không. Nhiều hãng hàng không, chẳng hạn như Emirates, El Al, Singapore Airlines, Middle East Airlines, Ukraine International Airlines, Delta, và Avianca, cung cấp nhiệm vụ- bán hàng miễn thuế trên các chuyến bay của họ.
+
+Du khách trên các tuyến đường dài có ít nhất một điểm dừng quá cảnh giữa sân bay khởi hành và sân bay đích nên cẩn thận để mua rượu hoặc nước hoa miễn thuế tại cảng quá cảnh cuối cùng, vì nếu không họ có thể bị tịch thu bởi an ninh khi họ lên máy bay cảng quá cảnh, vì chúng sẽ vượt quá giới hạn hiện tại đối với chất lỏng trong hành lý xách tay. Điều này không áp dụng cho hành khách chuyển trong EU và Singapore trong cùng một ngày, miễn là mặt hàng chất lỏng được niêm phong trong một túi an ninh bằng nhựa với biên lai hiển thị trong túi. Cửa hàng miễn thuế hiện đang trở nên phổ biến
+---
+Những cửa hàng này đã bị bãi bỏ đối với khách du lịch trong EU vào năm 1999, nhưng được giữ lại cho những khách du lịch có điểm đến cuối cùng là bên ngoài EU. Họ cũng bán cho khách du lịch nội khối EU nhưng với thuế thích hợp. Một số lãnh thổ quốc gia thành viên đặc biệt như land, Livigno và Quần đảo Canary, nằm trong EU nhưng bên ngoài liên minh thuế EU, và do đó vẫn tiếp tục bán hàng miễn thuế cho tất cả khách du lịch.
+
+Cửa hàng miễn thuế đầu tiên trên thế giới được thành lập tại Sân bay Shannon ở Ireland bởi Brendan O'Regan vào năm 1947 và vẫn mở cho đến ngày nay. Được thiết kế để cung cấp dịch vụ cho hành khách của hãng hàng không xuyên Đại Tây Dương thường đi giữa châu Âu và Bắc Mỹ, các chuyến bay đã dừng lại để tiếp nhiên liệu cho các chuyến đi và đi của họ, đó là một thành công ngay lập tức và đã được sao chép trên toàn thế giới. Mua sắm miễn thuế đang ở giai đoạn sơ khai khi hai doanh nhân người Mỹ, Charles Feeney và Robert Warren Miller, đã tạo ra những gì bây giờ là Người mua
+---
+hàng miễn thuế (DFS) vào ngày 7 tháng 11 năm 1960. DFS bắt đầu hoạt động tại Hồng Kông và lan sang châu Âu và các nơi khác trên toàn cầu. Đảm bảo nhượng bộ độc quyền cho việc bán hàng miễn thuế ở Hawaii vào đầu những năm 1960 đã tạo ra một bước đột phá kinh doanh cho DFS, và công ty được định vị tập trung vào khách du lịch Nhật Bản. DFS tiếp tục đổi mới, mở rộng thành các cửa hàng miễn thuế ngoài sân bay và các cửa hàng lớn ở trung tâm thành phố Galleria và phát triển để trở thành nhà bán lẻ du lịch lớn nhất thế giới. Năm 1996, LVMH Moët Hennessy Louis Vuitton mua lại quyền lợi của Feeney và hai cổ đông khác và ngày nay cùng sở hữu DFS với Miller.
+
+Việc không có thuế hoặc các loại thuế khác đối với hàng hóa được bán không đảm bảo rằng chúng là những món hời. Chi phí của hàng hóa giống hệt nhau từ các nguồn miễn thuế khác nhau có thể rất khác nhau. Họ thường phụ thuộc vào sự hiện diện hay vắng mặt của cạnh tranh gần đó, ví dụ, các cửa hàng sân bay, đặc biệt nếu tất cả tại bất kỳ sân bay
+---
+hơn. Hầu hết Nam và Trung Mỹ và Caribbean đều có những cửa hàng như Đông Nam Á và Châu Đại Dương. Thụy Sĩ và Canada đang tìm cách giới thiệu chúng vào năm 2010. Phương pháp bán lẻ này loại bỏ bất kỳ vấn đề an ninh nào đối với việc vận chuyển chất lỏng, vì chúng không được thực hiện trên máy bay.Một số hãng hàng không không cho phép bán một số vật sắc nhọn trong chuyến bay do rủi ro an ninh. Các vật thể khác có bộ phận sắc nhọn, như máy bay mô hình, có thể được mua trên máy bay nhưng được nhận tại địa chỉ nhà của hành khách vì lý do tương tự.
+
+Một đặc điểm chung của hầu hết các hệ thống thuế là thuế không được tăng đối với hàng hóa được xuất khẩu. Để làm như vậy có thể đặt hàng hóa bất lợi cho những người từ các quốc gia khác, ví dụ nếu thuế suất trong lãnh thổ bán hàng cao hơn thuế suất trong lãnh thổ tiêu thụ. Hệ thống thuế cho phép hàng hóa được xuất khẩu mà không có thuế (được lưu trữ trước khi xuất trong kho ngoại quan), hoặc thuế có thể được yêu cầu trả lại khi chúng được xuất
+---
+khẩu (xem VAT).
+
+Miễn thuế như vậy cũng áp dụng cho hàng hóa được cung cấp để sử dụng trên tàu và máy bay, bởi vì chúng được tiêu thụ bên ngoài quốc gia. Các doanh nghiệp cung cấp hàng hóa đó có thể miễn thuế và miễn thuế.
+
+Hàng hóa bán cho hành khách trên tàu hoặc máy bay được miễn thuế. Hành khách có thể tiêu thụ chúng trên máy bay hoặc nhập khẩu miễn thuế vào quốc gia họ đang đi, miễn là họ ở trong khoản trợ cấp miễn thuế của khách du lịch. Hầu hết các chế độ thuế cũng cho phép khách du lịch vào một quốc gia mang theo một lượng hàng hóa nhất định cho sử dụng cá nhân mà không phải trả thuế cho họ, cái gọi là ""trợ cấp miễn thuế""; bởi vì việc thu thập một lượng nhỏ thuế liên quan là không chính đáng về mặt kinh tế và sẽ gây bất tiện cho hành khách.
+
+Một cửa hàng miễn thuế hoạt động theo cùng một hệ thống. Hàng hóa phải được xuất khẩu nguyên vẹn (chúng không thể được tiêu thụ ở nước bán) và chúng được nhập khẩu vào quốc gia đích theo quy tắc thuế riêng của quốc gia đó. Ở một số quốc",Cửa hàng miễn thuế đang trở nên phổ biến trong cộng đồng du lịch quốc tế.,,
+21,mlqa,a06855faa177d0d6a84721878d4f87fb7dceab29,Ai mời anh ấy đến Dragonstone thay mặt cho nữ hoàng nhà Targaryen?,"lực của anh ta bị ảnh hưởng bởi Sansa, người không muốn anh mắc lại những sai lầm chết người Ned và Robb đã gây ra. Jon nhận được một thông điệp từ Cersei Lannister bắt anh ta phải trung thành với bà ta, nhưng anh bỏ qua. Trong tập ""Stormborn"", anh nhận được một lời mời tới Dragonstone từ Tyrion theo lệnh của Daenerys Targaryen. Sau đó, anh cũng nhận được một lá thư từ Sam rằng ở vùng đất bên dưới tòa thành cổ Targaryen có tích trữ một lượng lớn đá rồng có thể dùng để giết Bóng Trắng, vậy là Jon quyết định gặp Daenerys, để Sansa ở lại nắm quyền. Tại Dragonstone, anh từ chối việc về dưới trướng của Daenerys trong tập ""The Queen's Justice"", thay vào đó anh nhờ cô giúp đỡ để chiến đấu chống lại Bóng Trắng. Cô ta không đồng ý, nhưng vẫn cho phép Jon khai thác đá rồng. Tới tập ""Eastwatch"", Daenerys ngạc nhiên khi thấy con rồng Drogon của mình tiếp cận Jon và cho phép vị Vua của Phương Bắc chạm vào nó. Tất cả mọi người sau đó đã tìm cách để thuyết phục Cersei rằng kẻ thù thực sự của tất cả
+---
+là đội quân chết, Jon đã dẫn một đoàn thành viên tới phía Bắc Bức tường để bắt sống một tên Bóng Trắng và mang đến Vương đô. Họ đã làm được điều này trong tập ""Beyond the Wall"", nhưng rồi bị bao vây bởi một đội quân của Vua Bóng đêm. Daenerys bất ngờ xuất hiện với ba con rồng của mình, tuy nhiên Vua Bóng đêm đã biết trước và hắn ta đã ném một mũi lao kết liễu một con rồng, khiến Daenerys bất ngờ và phải đưa những người trong đoàn trốn thoát mà không có Jon. Jon sau đó đã được cứu sống nhờ sự xuất hiện của người chú Benjen, ông sau đó đã ở lại liều chết để Jon quay trở về Bức tường. Daenerys sau khi nhìn thấy tất cả đã thề sẽ cùng chiến đấu chống lại Bóng Trắng cùng Jon, và anh cũng đồng ý thề trung thành và coi cô là Nữ hoàng. Trong tập ""The Dragon and the Wolf"", cả hai đã thỏa thuận được một đề nghị ngừng chiến với Cersei, bà ta cũng đồng ý sẽ điều quân để giúp họ chống lại lực lượng của Vua Bóng đêm. Bran sau đó đã biết được sự thật Jon tên thật là Aegon Targaryen, anh là con trai
+---
+Jon Snow là một nhân vật hư cấu trong bộ tiểu thuyết kỳ ảo A Song of Ice and Fire của tác giả người Mỹ George R. R. Martin và trong bộ phim truyền hình Game of Thrones, được thủ vai bởi diễn viên Kit Harington. Anh xuất hiện dưới vai trò là nhân vật trung tâm, số lượng chương truyện được kể dưới góc nhìn của Jon Snow nhiều thứ nhì trong xuyên 5 tập tiểu thuyết. Anh được coi là ""hình tượng nhân vật xuất sắc nhất"" của tác giả và được tạp chí The New York Times bình chọn là nhân vật nổi tiếng nhất bộ tiểu thuyết. Jon cũng là nhân vật chính trong bộ phim truyền hình nổi tiếng được làm theo tác phẩm, trong đó, câu truyện kể về anh trong tập cuối cùng của mùa thứ 5 (2015) đã nhận được phản ứng rất mạnh mẽ từ người xem. Những câu hỏi và giả thiết về cha mẹ của anh cũng đã trở thành một trong những chủ đề phổ biến nhất của fan bộ tiểu thuyết cũng như series phim truyền hình Game of Thrones.
+
+Trong khi đang cố gắng tăng cường lực lượng cho phương Bắc ở tập ""Dragonstone"", Jon thất vọng khi quyền
+---
+chính thức và và là người nối dõi của Rhaegar Targaryen và Lyanna Stark. Trong lúc đó, Jon và Daenerys đã không cưỡng lại sự hấp dẫn của đối phương và cùng nhau làm tình, không biết được sự thật rằng họ có chung một dòng máu.
+---
+Susan Sarandon yêu cầu viết lại kịch bản; Portman đọc kịch bản mới, và tham gia dự án. Bộ phim ra mắt vào cuối năm 1999, và cô đã nhận được một đề cử Quả cầu vàng cho nữ diễn viên phụ xuất sắc nhất cho vai Ann August. Nhà phê bình Mary Elizabeth Williams của Salon Portman gọi cô là ""đáng kinh ngạc"" và nói rằng ""cô không giống bất kì nữ diễn viên nào ở tuổi của cô, cô ấy không quá ủy mị cũng không quá can đảm "". Vào cuối những năm 90, Portman được vai Padme Amidala trong bộ ba Star Wars. Phần đầu tiên, Star Wars I: The Phantom Menace, phát hành vào đầu năm 1999. Sau đó cô đồng ý để đóng vai chính, một bà mẹ trẻ trong Where the Heart Is.
+
+Sau khi quay phim Where the Heart Is, Portman vào ký túc xá của Đại học Harvard để theo đuổi văn bằng cử nhân về tâm lý học.Cô nói trong một cuộc phỏng vấn năm 1999 rằng, ngoại trừ tham gia đóng 3 phần Star Wars, cô sẽ không đóng phim trong bốn năm tới để tập trung vào việc học tập. Trong thời gian nghỉ hè, từ tháng sáu-tháng chín năm 2000, Portman quay",Tyrion đã mời Jon đến Dragonstone theo lệnh của Daenerys Targaryen.,,
+22,mlqa,c076d4b0a1967805a45e7ab1e247e3a0739d4850,Vụ nổ hơi nước cách lỗ thông hơi bao xa?,"Weyerhaeuser thấy một 12 foot-high (4 m) tường nước lầy lội và mảnh vụn. Gần nơi hợp lưu của các nhánh phía bắc và phía nam của Toutle tại Silver Lake, một kỷ lục giai đoạn lũ của 23,5 foot (7,2 m) đã được ghi lại.Một dòng chảy bùn lớn nhưng chậm chuyển động với một sự kiên định giống như vữa được huy động vào đầu giờ chiều tại đầu của ngã ba phía bắc sông Toutle. Bởi 2: 30 & nbsp; p.m. dòng chảy bùn lớn đã phá hủy Trại Baker, và trong những giờ sau bảy cây cầu đã được mang đi. Một phần của dòng được sao lưu cho 2,5 dặm (4,0 km) ngay sau khi vào sông Cowlitz, nhưng phần lớn vẫn tiếp tục hạ lưu. Sau khi di chuyển thêm 17 dặm (27 km), một vật liệu được ước tính 3.900.000 yard khối (3.000.000 m3) đã được tiêm vào Sông Columbia, làm giảm độ sâu của sông bằng 25 foot (8 m) cho khoảng cách Bản mẫu:Chuyển đổi. Độ sâu sông 13 foot (4,0 m) đã tạm thời đóng kênh bận rộn ra biển freighters, tốn Portland, Oregon ước tính năm triệu đô la Mỹ USD. Cuối cùng hơn 65 triệu yard khối (50 triệu mét khối)
+---
+của trầm tích đã được đổ xuống dọc theo các sông Cowlitz và Columbia thấp hơn.
+
+Vụ tro đã tạo ra một số vấn đề lớn tạm thời với việc vận chuyển, xử lý nước thải và xử lý nước. Tầm nhìn giảm đáng kể trong thời gian tro bụi, đóng nhiều đường cao tốc và đường. Xa lộ Liên tiểu bang 90 từ Seattle đến Spokane đã bị đóng cửa trong một tuần rưỡi.Du lịch hàng không đã bị gián đoạn trong khoảng một vài ngày và hai tuần, vì một số sân bay ở miền đông Washington đóng cửa do sự tích tụ tro và khả năng hiển thị kém. Hơn một nghìn chuyến bay thương mại đã bị hủy sau khi đóng cửa sân bay.Tro bụi mịn, hạt mịn gây ra các vấn đề nghiêm trọng cho động cơ đốt trong và các thiết bị cơ khí và điện khác. Các hệ thống dầu ô nhiễm tro và bộ lọc không khí bị tắc, và trầy xước các bề mặt di chuyển. Tro mịn gây ra ngắn mạch s trong máy biến áp điện, do đó gây ra mất điện s.
+---
+Vào lúc 12:36 chiều ngày 27 tháng 3, phun tro bụi (phreatic eruption - vụ nổ hơi gây ra bởi magma đột nhiên làm nóng nước ngầm) bị đẩy ra và phá vỡ đá từ trong đỉnh miệng núi lửa cũ, đào một miệng núi lửa mới rộng 250 foot (75 m) và phun một cột tro 7.000 foot (2,1 km) vào không khí. Đến ngày này một 16,000 foot (4,877 m) hệ thống đứt gãy hướng đông cũng đã phát triển trên toàn khu vực đỉnh. Tiếp theo là nhiều trận động đất và một loạt các vụ nổ hơi nước và phun tro 10.000 đến 11.000 foot (3.000 đến 3.400 m) phía trên lỗ thông hơi của chúng. Phần lớn tro này rơi vào giữa 3 và 12 dặm (5 và 19 km) từ lỗ thông hơi, nhưng một số đã được mang 150 dặm (240 km) từ nam đến Bend, Oregon, hoặc 285 dặm (460 km) đông đến Spokane, Washington.
+
+Sự tuôn ra tiếp theo của vật liệu pyroclastic từ vi phạm còn lại bởi sạt lở đất bao gồm chủ yếu là các mảnh vụn magma mới hơn là các mảnh đá núi lửa có từ trước. Các khoản tiền gửi kết quả hình thành một mô hình giống như fan hâm mộ của chồng chéo tờ, lưỡi và
+---
+90 dặm Anh một giờ () trong khi vẫn còn cao trên núi lửa nhưng dần dần giảm xuống khoảng 3 dặm Anh một giờ () trên các phần phẳng hơn và rộng hơn của các con sông. Các dòng bùn từ các sườn phía nam và phía đông có sự thống nhất của bê tông ướt khi chúng chạy xuống sông Muddy, Pine Creek và Smith Creek đến nơi hợp lưu của chúng tại [Sông Lewis (Washington) | Sông Lewis]]. Cây cầu được lấy ra ở cửa Pine Creek và người đứng đầu Hồ chứa Swift, tăng 2,6 foot (0,79 m) vào buổi trưa để chứa gần 18.000.000 yard khối (14.000.000 m3) thêm nước, bùn và mảnh vụn.Sông băng và tuyết tan chảy với tephra trên sườn núi phía đông bắc của núi lửa để tạo ra những lahar lớn hơn nhiều. Những bãi bùn này đi xuống các nhánh phía bắc và phía nam của sông Toutle và tham gia tại nơi hợp lưu của các nhánh Toutle và Sông Cowlitz gần Castle Rock, Washington, lúc 1: 00 & nbsp; chiều. Chín mươi phút sau vụ phun trào, dòng chảy đầu tiên đã chuyển 27 dặm (43 km) ngược dòng, nơi các nhà quan sát tại Trại Baker
+---
+Những vùng có dòng chảy dung nham dài hơn 300 kilômét (190 mi) đã được quan sát trên Io tại Amirani và Masubi. Một vùng có dòng chảy dung nham không còn hoạt động có tên là Lei-Kung Fluctus bao phủ một diện tích rộng 125.000 kilômét vuông (48.000 sq mi), một khu vực hơi lớn hơn Nicaragua một chút. Độ dày của vùng có dòng chảy không được xác định bởi các thông tin từ tàu Galileo, nhưng những vụ phun trào đơn lẻ trên bề mặt của nó có thể dày khoảng 1 m (3 ft). Trong nhiều trường hợp, dung nham được phun chảy ra trên bề mặt tại những địa điểm cách lỗ phun của núi lửa hàng chục đến hàng trăm cây số, với vùng nằm giữa lỗ phun núi lửa và địa điểm có dung nhan tràn ra có phát xạ nhiệt thấp. Quan sát này chứng tỏ rằng dòng dung nham được chảy qua các ống dung nham nối từ lỗ phun của núi lửa đến những địa điểm dung nham tràn ra trên bề mặt.Mặc dù phun trào kiểu chảy thường có tốc độ phun trào ổn định, những vụ bùng phát phun trào lớn cũng đã được quan sát ở nhiều địa điểm có phun trào kiểu này.","Phần lớn tro này rơi vào giữa 3 và 12 dặm (5 và 19 km) từ lỗ thông hơi, nhưng một số đã được mang 150 dặm (240 km) từ nam đến Bend, Oregon, hoặc 285 dặm (460 km) đông đến Spokane, Washington.",,
+23,mlqa,530e6af8f18b4a8abacf17bdb8b27cfb995e81ba,Cuộc xuất quân cuối cùng của hạm đội bị hủy bỏ vào năm nào?,"chuyến đi mùa Hè hàng năm đến Na Uy bắt đầu. Trong chuyến đi thời bình cuối cùng của Hạm đội Đế chế, hạm đội tiến hành các cuộc thực hành ngoài khơi Skagen trước khi tiến vào các vũng biển Na Uy vào ngày 25 tháng 7. Ngày hôm sau hạm đội bắt đầu quay trở về Đức, do hậu quả của Tối hậu thư tháng 7 mà Đế quốc Áo-Hung đưa ra đối với Serbia. Vào ngày 27 tháng 7, toàn hạm đội tập trung ngoài khơi mũi Skadenes trước khi quay về cảng, nơi chúng ở trong tình trạng sẵn sàng cao độ. Chiến tranh giữa Áo-Hung và Serbia nổ ra vào ngày 28 tháng 7, và chỉ trong vòng một tuần lễ, mọi cường quốc tại châu Âu đều đã tham gia cuộc xung đột. Đến ngày 29 tháng 7, Thüringen cùng phần còn lại của Hải đội 1 đã quay trở về Wilhelmshaven.
+
+Thüringen và phần còn lại của hạm đội ở lại cảng cho đến ngày 4 tháng 8, khi Hải đội 1 quay trở lại khu vực Baltic cho một lượt huấn luyện cơ động khác. Từ đây, hải đội được điều về một lực lượng với dự định quét sạch lực lượng hải quân Nga trong vịnh Riga vào tháng 8. Lực
+---
+tháng 8, Hải đội Chiến trận 1 quay trở về Wilhelmshaven.Ngày 23-24 tháng 10, Hạm đội Biển khơi xuất quân cho chiến dịch cuối cùng dưới quyền chỉ huy của Đô đốc von Pohl, cho dù nó kết thúc mà không bắt gặp lực lượng nào của Anh. Đến tháng 1 năm 1916, bệnh tình ung thư gan hành hạ ông đến mức von Pohl không thể thực hiện nghĩa vụ của mình, và ông được thay thế bởi Phó Đô đốc Reinhard Scheer. Scheer đề xuất một chính sách tấn công tích cực hơn đưa đến một cuộc đối đầu với Hạm đội Grand Anh Quốc; ông nhận được sự chuyẩn y của Kaiser trong tháng 2. Chiến dịch đầu tiên của Đô đốc Scheer là một cuộc càn quét vào Bắc Hải trong các ngày 5-7 tháng 3, tiếp nối bởi hai đợt khác vào các ngày 21-22 tháng 3 và 25-26 tháng 3. Trong hoạt động tiếp theo của Scheer, Thüringen đã hỗ trợ cho cuộc Bắn phá Yarmouth và Lowestoft vào ngày 24 tháng 4 năm 1916 do các tàu chiến-tuần dương Đức tiến hành. Lực lượng này rời Jade Estuary lúc 10 giờ 55 phút, và phần còn lại của Hạm đội Biển khơi nối gót lúc 13 giờ 40
+---
+hòa bình đang diễn ra. Sáng ngày 21 tháng 6 năm 1919, hạm đội Anh rời Scapa Flow tiến hành cơ động huấn luyện, và lợi dụng sự vắng mặt đó Reuter ra lệnh cho thủy thủ đoàn đánh đắm mười thiết giáp hạm và năm tàu chiến-tuần dương đang bị chiếm giữ tại Scapa Flow. Số phận của tám thiết giáp hạm Đức còn lại được định đoạt bởi Hiệp ước Versailles: chúng được giải giới và chuyển giao cho các cường quốc Đồng Minh thắng trận như sự thay thế cho các con tàu đã bị đánh đắm tại Scapa Flow.
+---
+mọi ý định muốn can thiệp của Anh. Vào ngày 28 tháng 10, bốn chiếc tàu chiến đã đi đến Putzig Wiek, rồi từ đây đi đến Arensburg vào ngày 29 tháng 10. Đến ngày 2 tháng 11, chiến dịch hoàn tất, và Thüringen và các tàu chị em lên đường quay trở lại Bắc Hải. Một cuộc xuất quân cuối cùng của hạm đội bị hủy bỏ diễn ra vào ngày 23-24 tháng 4 năm 1918. Thüringen, Ostfriesland và Nassau hình thành nên một đơn vị đặc biệt cho Chiến dịch Schlußstein, một ý định chiếm đóng St. Petersburg. Ba chiếc tàu chiến đi đến vịnh Baltic vào ngày 10 tháng 8, nhưng chiến dịch bị trì hoãn và cuối cùng bị hủy bỏ. Đơn vị đặc biệt được giải tán vào ngày 21 tháng 8, và các con tàu quay trở về Wilhelmshaven vào ngày 23 tháng 8.
+
+Sau khi Đức đầu hàng vào tháng 11 năm 1918, hầu hết Hạm đội Biển khơi, dưới quyền chỉ huy của Chuẩn Đô đốc Ludwig von Reuter, bị lưu giữ tại căn cứ hải quân của Anh ở Scapa Flow. Thüringen và ba chiếc tàu chị em, cùng với bốn chiếc lớp Nassau, được phép ở lại Đức trong khi việc thương lượng
+---
+lượng tấn công bao gồm tám thiết giáp hạm của Hải đội 1, các tàu chiến-tuần dương Von der Tann, Moltke và Seydlitz, nhiều tàu tuần dương hạng nhẹ, 32 tàu khu trục và 13 tàu quét mìn. Kế hoạch dự định quét sạch các bãi mìn của Nga ở các luồng ra vào vịnh nhằm loại bỏ sự hiện diện lực lượng Hải quân Nga, vốn bao gồm thiết giáp hạm tiền-dreadnought Slava. Sau đó người Đức sẽ rải bãi mìn của chính họ ngăn cản các tàu chiến Nga quay trở lại vịnh. Thüringen và phần lớn tàu chiến chủ lực của Hạm đội Biển khơi ở lại bên ngoài vịnh trong suốt chiến dịch. Các thiết giáp hạm dreadnought Nassau và Posen được cho tách ra vào ngày 16 tháng 8 để hộ tống các tàu quét mìn và để tiêu diệt Slava, cho dù chúng thất bại không thể đánh chìm chiếc thiết giáp hạm cũ của Nga. Sau ba ngày, các bãi mìn Nga được dọn sạch, và chi hạm đội tiến vào vịnh vào ngày 19 tháng 8; nhưng những báo cáo về hoạt động của tàu ngầm Đồng Minh trong khu vực đã buộc lực lượng Đức phải rút lui khỏi vịnh vào ngày hôm sau. Đến 26",Cuộc xuất quân cuối cùng của hạm đội bị hủy bỏ diễn ra vào ngày 23-24 tháng 4 năm 1918.,,
+24,mlqa,4805c1a27893211bd1a2db16192a5de2fa63f870,Loài vật nào đôi khi được sử dụng để đại diện cho cách mà Churchill coi thường Đức quốc xã?,"là một nữ giới.
+
+Britannia là hiện thân quốc gia của Anh Quốc, bắt nguồn từ Britain thuộc La Mã. Britannia được tượng trưng hóa là một phụ nữ trẻ tuổi có tóc màu nâu hoặc vàng, đội một mũ sắt Corinth và mặc áo choàng trắng. Bà giữ một đinh ba của Poseidon và một khiên, có thể hiện Quốc kỳ Liên minh. Đôi khi bà được mô tả là cưỡi trên lưng một con sư tử. Do đỉnh cao của Đế quốc Anh vào cuối thế kỷ XIX, Britannia thường được gắn liền với sự chi phối hàng hải của Anh Quốc, như trong bài ca ái quốc ""Rule, Britannia!"". Cho đến năm 2008, biểu tượng sư tử được mô tả sau Britannia trên đồng 50 xu và trên mặt sau của đồng 10 xu. Nó cũng được sử dụng như là một tượng trưng trên hiệu kỳ phi lễ nghi của Lục quân Anh Quốc. Chó Bull đôi khi được sử dụng như là một tương trưng của Anh Quốc và được liên hệ với sự thách thức của Winston Churchill với Đức Quốc xã.
+---
+với Đức vào năm 1939. Đến năm 1940, Winston Churchill trở thành thủ tướng và đứng đầu một chính phủ liên minh. Bất chấp thất bại của các đồng minh tại châu Âu trong năm đầu chiến tranh, Vương quốc Liên hiệp Anh và Bắc Ireland tiếp tục đơn độc chiến đấu chống Đức. Sau khi Đức chiến bại, Vương quốc Liên hiệp Anh và Bắc Ireland trở thành một trong ba cường quốc tụ họp nhằm dự tính về thế giới hậu chiến; trở thành một trong năm thành viên thường trực của Hội đồng Bảo an Liên Hiệp Quốc. Tuy nhiên, Thế Chiến khiến Vương quốc Liên hiệp Anh và Bắc Ireland suy yếu nghiêm trọng và phụ thuộc về tài chính vào viện trợ Marshall và các khoản vay từ Hoa Kỳ.
+
+Vương quốc Liên hiệp Anh và Bắc Ireland là một quốc gia đơn nhất theo thể chế quân chủ lập hiến. Nữ vương Elizabeth II là nguyên thủ quốc gia của Vương quốc Liên hiệp Anh và Bắc Ireland, và cũng là quân chủ của 15 quốc gia Thịnh vượng chung độc lập khác. Quân chủ có ""quyền được tham vấn, quyền khích lệ, và quyền cảnh cáo"". Vương quốc Liên hiệp
+---
+Anh và Bắc Ireland và hỗ trợ các nỗ lực duy trì hòa bình quốc tế. Quân đội Vương quốc Liên hiệp Anh và Bắc Ireland là một thành viên tích cực và thường xuyên trong NATO, cũng như các Hiệp định Phòng thủ Ngũ quốc, RIMPAC và các hoạt động liên hiệp toàn cầu khác. Vương quốc Liên hiệp Anh và Bắc Ireland duy trì các doanh trại và căn cứ hải ngoại tại đảo Ascension, Belize, Brunei, Canada, Síp, Diego Garcia, quần đảo Falkland, Đức, Gibraltar, Kenya và Qatar.Quân đội Vương quốc Liên hiệp Anh và Bắc Ireland đóng một vị thế trọng yếu trong việc biến Đế quốc Anh thành một thế lực thống trị thế giới vào thế kỷ XVIII, XIX và đầu thế kỷ XX. Trong suốt lịch sử của mình, quân đội Anh Quốc hành động trong một số đại chiến như Chiến tranh Bảy năm, Các cuộc chiến tranh của Napoléon, Chiến tranh Krym, Chiến tranh thế giới thứ nhất và Chiến tranh thế giới thứ hai—cũng như nhiều xung đột thuộc địa. Anh Quốc trở nên nổi bật sau thắng lợi từ những xung đột này, và thường có tư cách ảnh hưởng mang tính quyết
+---
+Ireland) thi đấu trong Giải vô địch Cricket thế giới, Anh từng vài lần vào đến trận chung kết. Có một giải đấu chuyên nghiệp, trong đó các câu lạc bộ đại diện cho 17 hạt của Anh và một hạt của Wales tham gia tranh tài.Quần vợt hiện đại bắt nguồn từ Birmingham, Anh trong thập niên 1860, sau đó truyền bá ra toàn cầu. Giải Vô địch Wimbledon diễn ra lần đầu tiên vào năm 1877 và là giải đấu lâu năm nhất thế giới, hiện nay sự kiện diễn ra vào cuối tháng 6 và đầu tháng 7.
+
+Quốc kỳ Vương quốc Liên hiệp Anh và Bắc Ireland là Quốc kỳ Liên minh, nó được tạo ra vào năm 1606 do xếp chồng quốc kỳ Anh lên quốc kỳ Scotland và được cập nhật vào năm 1801 khi thêm vào Hiệu kỳ Thánh Patrick. Wales không được đại diện trong Quốc kỳ Liên minh do quốc gia này bị Anh thôn tính trước khi thành lập Vương quốc Liên hiệp. Khả năng tái thiết kế Quốc kỳ Liên hiệp nhằm có đại diện cho Wales không hoàn toàn bị loại trừ. Quốc ca của Anh Quốc là ""God Save the King"", với ""King"" thay bằng ""Queen"" trong lời nếu quân chủ
+---
+nhanh chóng, gây nên các áp lực nghiêm trọng về xã hội và kinh tế. Sau năm 1875, thế độc quyền công nghiệp của Vương quốc Liên hiệp Anh và Ireland bị Đức và Hoa Kỳ thách thức. Nhằm tìm kiếm các thị trường và nguồn cung nguyên liệu thô mới, Đảng Bảo thủ dưới quyền Benjamin Disraeli khởi đầu một thời kỳ khoách trương đế quốc tại Ai Cập, Nam Phi và những nơi khác. Canada, Úc và New Zealand trở thành các quốc gia tự quản.Vương quốc Liên hiệp Anh và Ireland cùng với Pháp, Nga và (sau 1917) Hoa Kỳ chiến đấu với Đức và đồng minh của nước này trong Chiến tranh thế giới thứ nhất (1914–18). Các lực lượng vũ trang Vương quốc Liên hiệp Anh và Ireland chiến đấu trên hầu hết Đế quốc Anh và một số khu vực của châu Âu, đặc biệt là Mặt trận phía Tây. Sau Chiến tranh, Vương quốc Liên hiệp Anh và Ireland tiếp nhận ủy thác của Hội Quốc Liên đối với một số cựu thuộc địa của Đức và Ottoman. Đế quốc Anh đạt đến quy mô cực đại, bao trùm một phần năm bề mặt lãnh thổ và một phần tư dân số thế giới. Tuy nhiên,",Chó Bull đôi khi được sử dụng như là một tương trưng của Anh Quốc và được liên hệ với sự thách thức của Winston Churchill với Đức Quốc xã.,,
+25,mlqa,15c89051caaa090728755129f7769849427beba4,Cái gì bị phá hủy? ,"một người Kitô tị nạn từ Syria tên là Kallinikos xứ Heliopolis, để đánh bại một cách quyết định các lực lượng hải quân của Umayyad trong Biển Marmara, Kết quả là đã phá bỏ được cuộc bao vây trong năm 678. Hạm đội của người Hồi giáo lúc quay trở về bị thiệt hại hơn nữa do một cơn bão, trong khi bộ binh bị mất nhiều người bởi các đội quân của các themạta tấn công họ trên con đường họ rút lui.Đê tiêu diệt hạm đội của người Ả Rập, người Đông La Mã có một vũ khí cực kỳ khủng khiếp, đó là ""lửa Hy Lạp"", loại lửa này có đặc điểm là cháy được trên mặt nước. Cơ chế hoạt động của loại vũ khí ""lửa Hy Lạp"", các loại hóa chất nguyên liệu, đến ngày nay người ta cong chưa thể biết đích xác là những hóa chất gì, được trộn trong một bình và được đun nóng bằng lửa. Chiến đấu các hóa chất này được phun sang tàu địch bằng một chiếc bơm được làm bằng da và gỗ, luồng hóa chất này chạy qua một chiếc ống đồng và phóng ra ngoài có một người đứng ngoài châm đóm vào luồng hóa chất làm nó bốc cháy trước khi bắn
+---
+(chromatin), các vòng trao đổi chất tự duy trì, tắt gen bằng can thiệp RNA và tương thích ba chiều các protein (như prion) là những lĩnh vực mà các hệ thống di truyền ngoài gen đã được khám phá ở mức độ sinh vật. Các nhà sinh vật học phát triển đề xuất rằng những tương tác phức tạp trong mạng lưới di truyền và liên kết giữa các tế bào có thể dẫn đến những biến dị có thể ẩn chứa vài cơ chế trong sự tạo liên kết thần kinh trong quá trình phát triển và sự hội tụ tiến hóa bất chấp những biến đổi trung gian. Khả năng di truyền cũng xuất hiện ở những quy mô lớn hơn nữa. Chẳng hạn, sự kế tục về sinh thái qua các quá trình biến cải môi trường của sinh vật được xác định thông qua những hoạt động thường xuyên và lặp lại của các sinh vật trong môi trường của chúng. Điều này tạo nên một di sản các tác động làm thay đổi và phản hồi trong quy luật chọn lọc của các thế hệ kế tiếp. Các thế hệ con cháu thừa hưởng gen cộng với các đặc trưng môi trường tạo ra bởi các hoạt động sinh thái của tổ tiên
+---
+cấu trúc cầu thang như tại các ngôi mộ của Den và Adjib. Ông chỉ tìm thấy một đoạn đường dốc, rộng bốn mét và dẫn thẳng vào căn buồng chôn cất chính. Đoạn đường dốc này xuất phát ở bên ngoài và nằm về phía đông của ngôi mộ, nó kéo dài khoảng mười mét trước khi dẫn vào ngôi mộ và có độ dốc đáy là 12°. Petrie còn bị bối rối bởi vì chỉ tìm thấy được một số lượng ít ỏi các con dấu bằng đất sét. Chỉ có 17 con dấu đã được tìm thấy. Khi mà Petrie tiến hành khai quật đoạn đường dốc, ông ta nhận thấy rằng đoạn đường dốc này đã được rải đầy dầu thơm, mà vẫn còn tỏa ra một mùi hương. Bên cạnh đoạn dốc, ông ta còn khai quật được một vài chiếc giỏ gỗ và những chiếc bình bằng đất nung. Chúng có niên đại vào thời kỳ Ramesses. Các nhà nghiên cứu cho rằng ngôi mộ của Semerkhet đã được mở ra và khôi phục vào thời kỳ Ramesses bởi vì các tư tế và các vị vua thời kỳ này coi ngôi mộ của vua Djer như là nơi an táng linh thiêng phần đầu của thần Osiris. Những đồ vật được phát hiện bên trong buồng chôn cất
+---
+bán kính gió tối đa, vĩ độ, và cường độ tiềm năng tối đa.Kích thước đóng một vai trò quan trọng trong sự điều chỉnh mức độ thiệt hại gây ra bởi một cơn bão. Nếu tất cả những yếu tố khác là như nhau, một cơn bão lớn hơn sẽ tác động đến một khu vực rộng lớn hơn trong một khoảng thời gian dài hơn. Bên cạnh đó, trường gió rộng gần bề mặt có thể tạo ra nước biển dâng cao hơn do sự kết hợp của chiều dài sóng lớn hơn, thời gian dài hơn và sự tăng cường thiết lập các cơn sóng. Ví dụ như cơn bão Sandy tấn công miền Đông nước Mỹ trong năm 2012 là một trong những cơn bão gây thiệt hại lớn nhất trong lịch sử nước Mỹ do kích thước rất lớn của nó.
+
+Các nhà khoa học ước tính một xoáy thuận nhiệt đới tỏa ra năng lượng nhiệt từ 50 đến 200 exajoule (1018 J) một ngày, tương đương với khoảng 1 PW (1015 watt). Mức năng lượng tỏa ra này tương đương 70 lần mức tiêu thụ năng lượng của toàn bộ con người trên Trái Đất và 200 lần công suất phát điện trên toàn cầu, hay tương đương với việc một quả bom nguyên tử
+---
+một gen trong cặp có thể tìm lấy một chức năng mới trong khi bản sao còn lại tiếp tục thực hiện chức năng gốc. Những loại đột biến khác thậm chí có thể tạo ra những gen hoàn toàn mới từ những DNA chưa được mã hóa từ trước.
+
+Trong một sinh vật vô tính, các gen được truyền lại cho nhau, hay ""liên kết"" với nhau, và chúng không thể trộn với gen của những sinh vật khác trong quá trình sinh sản. Trái lại, sự giao phối giữa các sinh vật hữu tính tạo ra sự trộn lẫn các nhiễm sắc thể của bố mẹ qua một sự phân li độc lập. Trong một quá trình liên quan gọi là tái tổ hợp tương đồng, các sinh vật hữu tính trao đổi DNA giữa hai nhiễm sắc thể tương ứng. Tái tổ hợp và phân li không thay đổi tần số alen, nhưng thay vào đó thay đổi những alen nào liên kết với alen khác, sinh ra con cháu với những tổ hợp alen mới. Giao phối thường tăng cường biến dị di truyền và có thể tăng tốc độ tiến hóa.
+
+Sự lan truyền gen quy mô lớn cũng xảy ra giữa các tổ tiên của các tế bào nhân chuẩn và vi khuẩn, trong sự hình",Cuộc bao vây trong năm 678 bị phá bỏ.,,
+26,mlqa,5a6f7cc2794fd332ab3f063ae581918b99ed4e20,Loài này tiêu thụ bao nhiêu loại thức ăn?,"quác quác bao gồm một kiểu tiếng kêu quác quác kéo dài và một tiếng giống như tiếng ""kèn"", thường được sử dụng trong khi bay và có nhiều nghĩa tùy theo hoàn cảnh được sử dụng.
+
+Giống như hầu hết tất cả các loài trong chi Amazona, vẹt Iguaca là một loài ăn thực vật. Chế độ ăn uống của nó bao gồm hoa, quả, lá, vỏ cây và mật hoa kiếm được từ các tán cây trong rừng. Chúng đã được ghi nhận là loài tiêu thụ được hơn 60 loại thức ăn khác nhau, mặc dù chế độ ăn của chúng trong quá khứ đa dạng hơn nhiều do phạm vi sinh sống rộng lớn. Trong số các loại thức ăn có vỏ quả của các cây Prestoea montana, Dacryodes excelsa, Matayba domingensis; quả của cây Marcgravia sintenisii, Miconia sintenisii, Clusia gundlachii, và Rheedia portoricensis; hoa của Alchornea latifolia và Piptocarpha tetrantha; lá và cành của Clusia grisebachiana, Magnolia splendens, Micropholis garciniaefolia, và Piptocarpha tetrantha; vỏ của Marcgravia sintenisii, Clusia grisebachiana, và Psychotria berteriana;. và chồi non của
+---
+loài Inga vera. Vẹt Iguaca thường chọn các trái cây có vị trí ngay trước mắt chúng, ngoại trừ một số trường hợp. Khi ăn, loài này sử dụng một chân để giữ thức ăn. Chúng ăn khá chậm rãi, mất khoảng từ 8-60 giây để dừng lại ăn các loại thức ăn.
+
+Vẹt Iguaca đạt tới độ thuần thục sinh dục ở khoảng 4 năm tuổi trong tự nhiên và 3 năm trong tình trạng nuôi nhốt. Loài này thường sinh sản một năm một lần, từ tháng 1 tới tháng 7 (trong mùa khô). Giao phối giữa các cặp dường như liên quan chặt chẽ đến việc chuyển giao thức ăn, điều này có thể phục vụ như là một thứ để tiến tới việc giao phối. Chúng có một mô hình giao phối tương tự như các loài vẹt khác trên khắp Châu Mỹ, với chim trống kẹp chặt một chân vào nơi đậu còn chân kia thì đặt thụ động trên lưng chim mái. Trong thời gian đẻ trứng, các cặp chim bố mẹ dành nhiều thời gian hơn trong tổ của chúng, với việc chim bố cung cấp thức ăn cho chim mẹ bằng mớm mồi. Chim mái đẻ 2-4 trứng và chỉ mình nó ấp trong khoảng thời gian từ 24 đến 28 ngày,
+---
+trong khi chim trống sẽ tìm kiếm thức ăn xung quanh tổ. Chim mái hiếm khi ra khỏi tổ kiếm ăn, trừ trường hợp có các loài săn mồi đe dọa hay chim trống không thể kiếm ăn được Con non được cả chim bố lẫn chim mẹ nuôi dưỡng cho tới khi rời tổ, thường là sau khoảng 60-65 ngày kể từ khi nở. Tuy nhiên, chim non vẫn phụ thuộc vào chim bố mẹ và di chuyển cùng chúng cho tới mùa sinh sản tiếp theo.Như các loài khác trong chi Amazona, vẹt Iguaca là loài thích sống thành bầy trong các hoạt động hàng ngày, nhưng là loài chiếm giữ lãnh thổ trong vùng xung quanh tổ. Lãnh thổ xung quanh tổ thường là khoảng 50 mét (164 feet) Chúng cực kỳ thận trọng, thường di chuyển một cách chậm rãi khi rời khỏi tổ để tránh sự chú ý của kẻ thù. Mặc dù việc bảo vệ lãnh thổ chủ yếu dựa vào việc phát ra các âm thanh lớn nhưng, cũng có nhiều trường hợp chúng chiến đấu bằng chiếc mỏ và móng vuốt của mình. Cặp đôi sẽ bảo vệ khu vực làm tổ của mình trước các cặp chim khác có ý định muốn xâm nhập, đôi khi là tập trung vào
+---
+việc bảo vệ vị trí thay vì đẻ trứng. Chúng làm tổ trong các khu vực không có những con vẹt khác sinh sống, chủ yếu là giữ im lặng trừ khi có những con vẹt khác tiến vào khu vực đó. Một số cặp có thể thể hiện tính chiếm hữu lãnh thổ vừa phải ngay cả khi chúng không có ý định làm tổ, với xu hướng này bắt đầu trong nửa sau của mùa sinh sản. Một giả thuyết cho rằng điều này xảy ra ở các đôi chim non chưa đạt được sự thuần thục đầy đủ, có vai trò như là bài thực hành về chiếm hữu lãnh thổ.
+---
+nông nghiệp, nông dân địa phương hoặc giết hại hoặc săn bắn chúng khi có thể. Nông nghiệp mở rộng, môi trường sống giảm nhanh chóng là các nguyên nhân chính khiến số lượng loài vẹt này giảm.
+
+Vẹt Iguaca là loài hoạt động vào ban ngày, thường là nửa giờ sau khi mặt trời mọc. Chúng là một loài kín tiếng và sử dụng bộ lông màu xanh như là thứ ngụy trang khi bên trong tổ. Ngược lại, chúng có thể vô cùng ồn ào khi ra ngoài. Khi bay, bộ lông sặc sỡ của vẹt Iguaca tạo ra sự tương phản với những khu rừng. Cơ chế bay của loài này tương tự như các loài khác trong chi Amazona, đó là những cú vỗ cánh thấp hơn trục cơ thể, không giống như hầu hết các loài chim khác với đôi cánh vỗ cao phía trên so với trục cơ thể khi bay. Vẹt Iguaca là loài có thể bay với tốc độ tối đa khoảng 30 km/h (19 mph), và khá nhanh nhẹn khi lẩn tránh kẻ thù trong không trung. Chúng cũng là loài tìm kiếm thức ăn theo cặp và thể hiện xu hướng sống với nhau lâu. Có hai kiểu tiếng kêu khi bay, một là khi cất cánh với tiếng kêu",Vẹt Iguaca đã được ghi nhận là loài tiêu thụ được hơn 60 loại thức ăn khác nhau.,,
+27,mlqa,3b0ca7cbad72ad1efb9b40ceb9fef9e0658f5045,Alice's Wonderland được làm ra khi nào?,"Đầu năm 1923, Walt Disney làm phim ngắn có tựa đề Alice's Wonderland, có sự tham gia của diễn viên nhí Virginia Davis tương tác với các nhân vật hoạt hình. Sau lần hãng phim trước đó của ông phá sản vào năm 1923, Laugh-O-Gram Films, Disney chuyển Hollywood hợp tác với anh trai, Roy O. Disney. Nhà phát hành phim Margaret J. Winkler của Hãng M.J. Winkler đã liên lạc với ông để lên kế hoạch phân bổ toàn bộ loạt phim Alice Comedies để mua với giá $1,500 mỗi cuôn phim của Disney như một đối tác sản xuất. Walt và Roy O.Disney đã thành lập Hãng phim hoạt hình của anh em nhà Disney vào cùng năm. Và tiếp theo đó đã có nhiều bộ phim ra đời.Tháng 1 năm 1926, cùng với việc hoàn thành xưởng phim Disney trên đường Hyperion, ""Hãng phim hoạt hình của anh em nhà Disney"" đã được đổi tên thành Walt Disney Studio.Sau khi kết thúc của chùm phim Alice, Walt Disney đã phát triển một series hoạt hình mới với nhân vật chính đầu tiên của ông, Oswald chú thỏ may mắn. Bộ phim được phát hành bởi Winkler Pictures
+---
+hành động sống như Song of the South (1946) và So Dear to My Heart (1948) vẫn được xen lẫn với một số đoạn hoạt hình. Còn series phim tài liệu True-Life Adventures, bao gồm các phim như Seal Island (1948) và The Vanishing Prairie (1954) trở nên phổ biến và giành được nhiều giải thưởng điện ảnh.
+
+Việc phát hành bộ phim Cô bé Lọ Lem vào năm 1950 đã chứng minh rằng phim hoạt hình cũng có thể thành công trên thị trường. Các bản phát hành hoạt hình lớn khác của Disney cùng thời điểm này là Alice ở xứ sở thần tiên (1951), Peter Pan (1953) (cả hai đều được sản xuất trước chiến tranh) và bộ phim dài hành động sống trọn vẹn (tức là không sử dụng thêm bất kì nhân vật hoạt hình nào) đầu tiên của Disney, Treasure Island (1950). Tiếp sau Treasure Island, Disney tiếp tục sản xuất các bộ phim hành động sống tương tự khác gồm The Story of Robin Hood and His Merrie Men (1952), The Sword and the Rose (1953), và Hai vạn dặm dưới đáy biển (1954).
+
+Tại Hội chợ Quốc tế New York năm 1964, Walt Disney đã
+---
+chuẩn bị một kế hoạch nhằm thu hút các nhà đầu tư cho dự án xây dựng công viên giải trí Disney thứ hai. Tháng 11 năm 1959, dự án ""Disney World"" được công bố với các kế hoạch về công viên giải trí, khách sạn và thậm chí là một thành phố kiểu mẫu tọa lạc trên một vùng đất rộng hàng ngàn mẫu Anh được mua bên ngoài thành phố Orlando, Florida.
+
+Disney tiếp tục tập trung vào những tài năng nhí của mình trên truyền hình trong suốt thập niên 1950. Chương trình buổi chiều hàng tuần của hãng, Câu lạc bộ chuột Mickey, một đội hình gồm những ""Mouseketeers"" nhỏ (những chú chuột ngự lâm), đã được công chiếu thành công vào năm 1955. Cũng làm được điều tương tự là miniseries Davy Crockett do Fess Parker đảm nhiệm vai chính được phát sóng trên chương trình Disneyland và series phim Zorro (TV series 1957) lên sóng trên kênh ABC kéo dài trong 2 mùa. Mặc dù thành công như vậy, Walt Disney Productions cũng chỉ đầu tư ít ỏi vào truyền hình những năm 1960, ngoại trừ những loạt tuyển tập kéo dài mà sau này
+---
+được biết đến với tên gọi The Wonderful World of DisneyCác xưởng phim của Disney cũng rất bận rộn vào thời điểm này, trung bình năm hoặc sáu bộ phim ra mắt mỗi năm. Trong khi việc sản xuất các tập phim ngắn bị chậm lại đáng kể trong suốt thập niên 50 và 60, xưởng phim đã cho phát hành hàng loạt các bộ phim hoạt hình nổi tiếng như Tiểu thư và chàng lang thang (1955), Người đẹp ngủ trong rừng (1959) và Một trăm linh một chú chó đốm (1961), tác phẩm hoạt hình đầu tiên sử dụng quy trình xerography, một công nghệ mới cho phép chuyển các nét vẽ lên những tấm phim nhựa. Công nghệ này hiện nay được sử dụng hầu hết trong máy photocopy và máy in LED hoặc LASER. Trong khi đó, các bộ phim hành động sống của Disney được dàn trải ở nhiều thể loại, bao gồm phim lịch sử giả tưởng (Johnny Tremain, 1957), phim hài hiện đại (The Shaggy Dog, 1959) và phim chuyển thể từ các cuốn sách cho trẻ em (Pollyanna, 1960).
+
+Walt Disney Productions tiếp tục phát hành phim gia đình xuyên suốt những năm 1970, chẳng hạn
+---
+nhận phát hành các sản phẩm của Disney từ tháng 7 năm 1937 sau khi United Artists đã nỗ lực giành lấy bản quyền truyền hình các bộ phim ngắn của Disney trong tương lai.
+
+Sử dụng lợi nhuận từ Nàng Bạch tuyết và bảy chú lùn, Disney đã bỏ vốn xây dựng một xưởng phim phức hợp mới rộng 51 mẫu Anh (tương đương 210,000 mét vuông) đặt tại Burbank, California. Xưởng phim Walt Disney, ngày nay là trụ sở chính của hãng Disney, chính thức mở cửa hoạt động kinh doanh vào cuối năm 1939. Ngày 2 tháng 4 năm 1940, Walt Disney Productions đã cho phát hành cổ phiếu lần đầu ra công chúngXưởng phim tiếp tục sản xuất các bộ phim hoạt hình ngắn và dài như Pinocchio (1940), Fantasia (1940), Dumbo (1941), Bambi (1942), Saludos Amigos (1942)... Sau khi chiến tranh thế giới thứ II bùng nổ, lợi nhuận từ các phòng vé sụt giảm. Khi Hoa Kỳ chính thức tham chiến sau vụ tấn công tại Trân Châu cảng, nhiều họa sĩ của Disney đã được gọi nhập ngũ vào Quân đội. Bên cạnh đó, chính phủ Mỹ và Canada đã ủy thác cho xưởng phim",Alice's Wonderland được làm ra vào đầu năm 1923.,,
+28,mlqa,6788d67352fde0f9662c4da0a97c1b50d57820f4,Điều gì chi phối họ ở thế kỷ 16? ,"Trong thời đại đồ sắt, Chính quốc Pháp là nơi cư trú của người Gaulois thuộc nhóm Celt. La Mã (Roma) sáp nhập khu vực vào năm 51 TCN, tình trạng này kéo dài cho đến năm 486, khi người Frank thuộc nhóm Germain chinh phục khu vực rồi thành lập Vương quốc Pháp. Pháp nổi lên thành một đại cường tại châu Âu vào hậu kỳ Trung Cổ, giành thắng lợi trong Chiến tranh Trăm Năm (1337-1453) giúp củng cố quốc gia và tập trung hoá chính trị. Trong phong trào Phục Hưng, văn hoá Pháp phát triển, và lập nên một đế quốc thực dân toàn cầu, trở thành đế quốc lớn thứ hai thế giới vào thế kỷ XX. Trong thế kỷ XVI, Pháp bị chi phối bởi các cuộc nội chiến tôn giáo giữa thế lực Công giáo La Mã và Tin Lành (Huguenot). Pháp trở thành thế lực chi phối văn hoá, chính trị và quân sự tại châu Âu dưới thời Louis XIV. Đến cuối thế kỷ XVIII, Cách mạng Pháp lật đổ chế độ quân chủ chuyên chế, lập nên một trong các nền cộng hoà sớm nhất trong lịch sử hiện đại, Tuyên ngôn Nhân quyền và Dân quyền là nền tảng của cuộc cách mạng
+---
+bắt đầu mở chiến dịch quyên góp 30.000 đô la cho một hệ thống chiếu sáng bên ngoài để thắp sáng bức tượng về đêm. Ông tuyên bố có trên 80.000 người đóng góp nhưng không đạt đến số tiền mong muốn. Phần chi phí còn thiếu được một người giàu có lặng lẽ đóng góp — đây là sự thật không được công bố mãi cho đến năm 1936. Một dây cáp ngầm được đặt dưới biển để truyền điện từ đất liền sang và đèn pha được đặt dọc theo những bức tường của Đồn Wood. Gutzon Borglum, người sau này tạc tượng Núi Rushmore, đã thiết kế lại ngọn đuốc. Ông thay thế phần lớn khối đồng ban đầu bằng thủy tinh màu. Ngày 2 tháng 12 năm 1916, Tổng thống Woodrow Wilson bấm nút máy điện tín để bật đèn lên thắp sáng bức tượng một cách thành công.Sau khi Hoa Kỳ tham gia vào Chiến tranh thế giới thứ nhất năm 1917, những hình ảnh về bức tượng đã được sử dụng nhiều trong các tấm áp phích cổ động nhập ngũ và cổ động cho Trái phiếu Tự do, hối thúc công dân Hoa Kỳ ủng hộ tài chính cho chiến tranh. Việc này khiến công chúng cảm kích vì
+---
+góc phía Đông hòn đảo, đồng thời xây một nền bậc thang bằng đá granit để làm một lối mới cho công chúng đến bức tượng từ phía sau lưng. WPA cũng tiến hành công việc trùng tu bên trong bức tượng, tạm thời tháo các tia khỏi vầng hào quang của tượng để thay thế phần nâng đỡ đã bị rỉ sét của chúng. Những bậc thang bằng gang rỉ sét trong bệ tượng được thay thế bằng những bậc thang mới làm bằng bê tông cốt thép; phần phía trên của những chiếc cầu thang bên trong tượng cũng được thay thế. Lớp bọc bằng đồng được gắn vào bệ tượng để chống nước mưa thấm vào gây thêm hư hại. Bức tượng bị đóng cửa từ tháng 5 cho đến tháng 12 năm 1938.Trong thời Chiến tranh thế giới thứ hai, bức tượng vẫn mở cửa cho du khách nhưng không được thắp sáng về đêm vì lệnh tắt đèn ban đêm ở bên ngoài thời chiến (phi công đối phương có thể dễ dàng tìm thấy mục tiêu tấn công). Tượng được thắp sáng ngắn ngủi vào ngày 31 tháng 12 năm 1943 và vào ngày D-Day, 6 tháng 6 năm 1944, khi các ngọn đèn của tượng chớp
+---
+và biểu thị ý thức hệ của Pháp cho đến ngày nay.
+
+Người nguyên thuỷ ban đầu trải qua đời sống săn bắn-hái lượm du cư. Pháp có một lượng lớn các hang được trang trí có niên đại từ thời đại đồ đá cũ muộn, trong đó Lascaux là một trong các di tích nổi tiếng và được bảo quản tốt nhất (khoảng 18.000 TCN). Đến khi kết thúc kỷ băng hà cuối (10.000 TCN), khí hậu trở nên ôn hoà hơn; từ khoảng 7.000 TCN, khu vực bước vào thời đại đồ đá mới và cư dân tại đây bắt đầu định cư.
+
+Khái niệm Gaule xuất hiện trong thời kỳ này; nó tương ứng với các lãnh thổ người Celt định cư trải giữa sông Rhin, Đại Tây Dương, dãy Pyrénées và Địa Trung Hải. Biên giới của Pháp ngày này gần đúng với Gaule cổ, là nơi cư trú của người Gaulois thuộc nhóm Celt. Gaule sau đó là một quốc gia thịnh vượng, phần cực nam chịu ảnh hưởng mạnh của văn hoá và kinh tế Hy Lạp-La Mã.
+
+GPRF đặt nền móng cho một trật tự hiến pháp mới với kết quả là Đệ Tứ Cộng hòa Pháp, thời gian này trải qua tăng trưởng kinh tế ngoạn mục. Pháp là một trong
+---
+kết luận rằng lớp rỉ xanh đó đã bảo vệ vỏ tượng. Bức tượng chỉ được sơn phần bên trong. Công binh Lục quân cũng gắn thêm một thang máy để đưa du khách từ tầng nền lên đến đỉnh của bệ tượng.
+
+Ngày 30 tháng 7 năm 1916, trong thời Chiến tranh thế giới thứ nhất, những kẻ phá hoại người Đức đã gây một vụ nổ trên bán đảo Black Tom nằm bên Thành phố Jersey, tiểu bang New Jersey trong khu vực mà ngày nay là một phần của Công viên Tiểu bang Nữ thần Tự do gần Đảo Bedloe. Những toa xe chở đầy chất nổ và những vật liệu nổ khác đang được chuẩn bị gởi đến Anh và Pháp phục vụ chiến tranh bị kích nổ. Bảy người bị thiệt mạng trong vụ việc này. Bức tượng bị thiệt hại nhẹ, phần lớn là ở chỗ cánh tay phải cầm đuốc và phải đóng cửa khoảng 10 ngày. Tổn phí sửa chữa bức tượng và những tòa nhà trên đảo là khoảng 100.000 đô la. Lối hẹp đi lên ngọn đuốc bị chặn lại vì lý do an toàn cho công chúng và nó vẫn còn đóng cửa từ đó đến ngày nay.Cùng năm đó, Ralph Pulitzer, thừa kế người cha làm chủ bút nhật báo World,",Pháp bị chi phối bởi các cuộc nội chiến tôn giáo giữa thế lực Công giáo La Mã và Tin Lành (Huguenot).,,
+29,mlqa,d03a13f96852a686f7c1baf25f38ae4db5aff715,Loài khủng long ăn cỏ nhỏ nhất dài bao nhiêu? ,"Amphicoelias fragillimus, được biết duy nhất từ một đốt sống nay đã thất lạc năm 1878. Suy ra từ hình minh họa đốt sống này, con vật này có thể dài 58 mét (190 ft) và nặng hơn 120000 kg (260000 lb). Khủng long ăn thịt lớn nhất là Spinosaurus, chiều dài đạt đến 16-18 mét (52 to 60 ft), và nặng 8150 kg (18000 lb). Vài loài ăn thịt lớn khác là Giganotosaurus, Carcharodontosaurus và Tyrannosaurus.Trong các loài khủng long phi chim (Avialae), loài nhỏ nhất chỉ có kích thước bằng bồ câu. Không ngạc nhiên, chúng là những theropoda họ hàng gần nhất với chim. Ví dụ, Anchiornis huxleyi, có bộ xương hoàn chỉnh dài 35 cm(1.1 ft). A. huxleyi là loài khủng long phi chim nhỏ nhất được mô tả từ cá thể trưởng thành, với cân nặng 110 gram. Khủng long ăn cỏ nhỏ nhất là Microceratus và Wannanosaurus, dài khoảng 60 cm (2,0 ft).
+
+Lý thuyết va chạm tiểu hành tinh, nhận được sự chú ý rộng vào năm 1980 bởi Walter Alvarez cùng với cha là Luis Walter Alvarez và đồng nghiệp, cho rằng một tiểu hành tinh đã va vào
+---
+ornithodiran nguyên thủy giống khủng long như Marasuchus và Lagerpeton thuộc địa tầng có tuổi Tam Điệp trung ở Argentina chứng minh cho quan điểm này; phân tích những hóa thạch được phục dựng lại cho thấy rằng những động vật này thực sự là các loài săn mồi nhỏ có hai chân. Khủng long có thể xuất hiện sớm cách nay khoảng 243 triệu năm từ các mảnh còn sót lại củ chi Nyasasaurus trong thời kỳ trên, những mảnh này quá nát để có thể nói rằng chính là khủng long hoặc có quan hệ họ hàng rất gần với khủng long.Khi khủng long lần đầu tiên xuất hiện, chúng chưa phải là loài động vật có xương sống chiếm ưu thế. Các lục địa lúc đó bị chiếm lĩnh bởi nhiều loài thằn lằn chúa và Cung thú như aetosauria, cynodontia, ornithosuchidae, rauisuchia, và rhynchosauria. Hầu hết các loài này đã tuyệt chủng trong kỷ Tam Điệp thuộc một trong 2 làn sóng tuyệt chủng. Lần đầu tiên, vào khoảng ranh giới giữa các tầng động vật Carnian và Norian (khoảng 215 triệu năm trước), nhánh gốc của archosauromorpha, bao gồm
+---
+protorosaurs tuyệt chủng. Tiếp theo đó là giai đoạn tuyệt chủng Trias-Jura (khoảng 200 triệu năm trước), chứng kiến sự kết thúc của hầu hết các nhóm thằn lằn chúa thời kỳ đầu như aetosauria, ornithosuchidae, phytosauria, và rauisuchia. Sự mất mát này để lại một hệ động vật trên cạn gồm crocodylomorpha, khủng long, thú, pterosauria, và rùa. Dòng dõi mới của khủng long ban đầu đa dạng hóa qua các tầng động vật Carnian và Norian trong kỷ Trias bằng cách chiếm các hốc sinh thái của các nhóm đã tuyệt chủng.
+
+Có nhiều loài khủng long lớn hơn, nhưng hiểu biết về chúng hoàn toàn nhờ các mẫu hóa thạch rời rạc. Hầu hết được thu thập từ 1970 hay sau đó, bao gồm cả Argentinosaurus, có thể nặng từ 80000 tới 100000 kg (90 tới 110 tấn ngắn); vài cá thể Diplodocus hallorum (trước đây Seismosaurus) dài tới 33,5 mét (110 ft) và Supersaurus dài 33 mét (108 ft); và cao nhất là Sauroposeidon cao 18 mét (59 ft), chạm vào cửa sổ toàn nhà sáu tầng. Loài nặng nhất và dài nhất trong số chúng có thể là
+---
+lằn truyền thống. Họ đã hồi sinh dòng Ornithoscelida để bao gồm hông chim và chân thú. Bản thân nhánh Dinosauria đã được định nghĩa lại là tổ tiên chung cuối cùng của Triceratops horridus, Passer localus, Diplodocus carnegii và tất cả các hậu duệ của chúng, để đảm bảo rằng các loài khủng long và các họ hàng của chúng vẫn được đưa vào nhóm khủng long.
+
+Khủng long phân nhánh từ tổ tiên của chúng thằn lằn chúa cách ngày nay khoảng 230 triệu năm trước, trong khoảng thời gian củ Thế Tam Điệp giữa đến muộn, gần 20 triệu năm sau sự kiện tuyệt chủng Permi–Trias quét sạch khoảng 95% tất cả các dạng sống trên Trái Đất. Định tuổi phóng xạ của các thành hệ chứa hóa thạch từ chi khủng long Eoraptor 231.4 triệu năm tuổi, trùng khớp với thời điểm sự kiên trên. Các nhà cổ sinh vật học nghĩ rằng Eoraptor chia sẻ nhiều đặc điểm với tổ tiên chung của tất cả các loài khủng long; nếu đây là sự thật thì đặc điểm các loài khủng long ban đầu đều là các loài săn mồi nhỏ có hai chân. Việc phát hiện ra các
+---
+Theo danh pháp phát sinh loài, khủng long thường được định nghĩa là nhóm bao gồm tổ tiên chung gần đây nhất (MRCA) của Triceratops (khủng long ba sừng) và chim, cùng với tất cả các hậu duệ của chúng. Cũng có ý kiến ​​cho rằng Dinosauria nên có định nghĩa liên quan đến MRCA của Megalosaurus và Iguanodon, bởi vì đây là hai trong số ba chi phân loài được Richard Owen trích dẫn khi ông nhận ra nhánh Dinosauria. Cả hai định nghĩa đều dẫn đến cùng một nhóm động vật được định nghĩa là khủng long: ""Dinosauria = Ornithischia (hông chim) + Saurischia (hông thằn lằn)"", bao gồm khủng long bọc giáp, khủng long phiến sừng, khủng long mặt sừng (động vật ăn cỏ có sừng và diềm cổ), khủng long chân chim (động vật ăn cỏ hai hoặc bốn chân), khủng long chân thú (chủ yếu là động vật ăn thịt hai chân và chim) và khủng long dạng chân thằn lằn (chủ yếu là động vật ăn cỏ bốn chân lớn có cổ và đuôi dài).Chim hiện được công nhận là dòng dõi duy nhất còn tồn tại của khủng long chân thú. Trong phân loại truyền","Loài khủng long ăn cỏ nhỏ nhất là Microceratus và Wannanosaurus, dài khoảng 60 cm (2,0 ft).",,
+30,mlqa,d11c2bd1a8569e72f285d45fa114b4a80bca0c33,Họ bao gồm những người nào đã chiến đấu chống lại Mary?,"mắt nghi ngờ bởi nhiều người, ví dụ như người cô họ Elizabeth. Scotland đang nổ ra một cuộc tranh chấp giữa các tôn giáo, Công giáo Chính Thống và Kháng Cách, trong đó người anh khác mẹ của Mary, Bá tước Moray, là người lãnh đạo phe Kháng Cách. Giám mục Tin Lành John Knox tuyên truyền chống lại Mary, lên án bà vì đã tham dự lễ mét, khiêu vũ và ăn mặc trang phục Công giáo. Bà triệu tập ông ta đến gặp mình khiển trách nhưng không được, và sau đó buộc tội ông ta là phản quốc, nhưng Knox được trắng án và phóng thích.Nỗi thất vọng lớn đến với người Công giáo khi Mary bổ nhiệm các thành viên Kháng Cách vào triều, và giữ lại anh trai bà, Lãnh chúa Moray làm cố vấn. hội đồng cơ mặt gồm 16 người, được bổ nhiệm ngày 6 tháng 9 năm 1561, mà chiếm ưu thế là những nhà lãnh đạo theo Kháng Cách; vốn thắng thế ở Scotland từ cuộc khủng hoảng cải cách 1559 - 1560: Bá tước Argyll, Glencairn, và Moray. Chỉ có bốn người trong Hội đồng theo Công giáo: Bá tước Atholl, Erroll, Montrose, và Huntly, là người
+---
+đối đầu với họ, và ngày 30 Moray tiến vào Edinburgh, nhưng sớm phải rút quân do thất bại trong nỗ lực giành lấy tòa lâu đài. Mary trở về Edinburgh vào tháng sau để tuyển thêm quân. Trong cái chiến dịch gọi là Chaseabout Raid, Mary cùng những người chống đối và Moray hành quân khắp Scotland mà không đối đầu trực tiếp với nhau. Lực lượng của Mary được tăng lên sau khi tha tội và phục chức cho con traiLord Huntly, và sự trở về của James Hepburn, Bá tước thứ tư của Bothwell, sau chuyến lưu vong ở Pháp. Không thể tập hợp đủ lực lượng, vào tháng 10 Moray rời khỏi Scotland sang tị nạn ở Anh. Mary mở rộng Hội đồng Cơ mật, phong thêm các thành viên Công giáo (Giám mục của Ross John Lesley và Thị trưởng Edinburgh Simon Preston xứ Craigmillar) và thành viên Kháng Cách (Lãnh chúa mới của Huntly, Giám mục Galloway Alexander Gordon, John Maxwell xứ Terregles và Sir James Balfour).Sau khoảng một thời gian, Darnley trở nên kiêu ngạo. Không hài lòng với vị trí phu quân của Nữ vương, ông đòi được lên
+---
+ngôi vua nếu như Mary chết trước mình. Mary từ chối yêu cầu này, và xung đột nổ ra giữa họ dù Mary mang thai vào tháng 10 năm 1565. Ông ta ganh ghét người bạn thân và là thư ký (theo Công giáo) của Nữ vương, David Rizzio, người được cho là cha thực sự của đứa bé. Tháng 3 năm 1566, Darnley bí mật tham gia vào một âm mưu của các lãnh chúa Kháng Cách, bao gồm những người từng chống lại Nữ vương trong vụ Chaseabout Raid..
+
+Con trai của Mary với Darnley, James, chào đời ngày 19 tháng 6 năm 1566 ở Lâu đài Edinburgh, nhưng cái chết Rizzio vẫn là nguyên nhân dẫn đến sự đổ vỡ của hôn nhân. Tháng 10 năm 1566, khi ở Jedburgh thuộc Scottish Borders, Mary cưỡi ngựa đến thăm Bá tước Bothwell trong khoảng ít nhất 4 tiếng đồng hồ tại Lâu đài Hermitage, nơi ông ta đang nằm bệnh vì vết thương trong trận chiến ở biên cương. Việc này được những người chống đối Mary coi như là bằng chứng họ đã là tình nhân của nhau, mặc dù không một ai nghi ngờ ngay vào thời điểm đó và Mary được ủy viên Hội đồng đi theo
+---
+quan địa phương đón bà và đứa tới Lâu đài Carlisle.Elizabeth đã tính chuyện giúp Mary giành lại ngai vàng. Elizabeth sau đó thận trọng suy nghĩ lại, phái người điều tra về hành vi của các lãnh chúa và liệu Mary có tham gia giết chồng hay không. Giữa tháng 7 năm 1568, chính quyền Anh chuyển Mary tới Lâu đài Bolton, một nơi hơi xa biên giới Scotland nhưng cũng không quá gần London. Một hội nghị điều tra được tổ chức tại York và sau đó là Westminster giữa tháng 10 năm 1568 và tháng 1 năm 1569. Tại Scotland, những người ủng hộ bà đã tiến hành chiến tranh dân sự chống lại Nhiếp chính Moray và người kế nhiệm ông ta.
+
+Là Nữ vương đã được xức dầu, Mary Stuart từ chối công nhận quyền hạn của bất kì tòa án nào và từ chối tham gia cuộc điều tra nhằm vào bà tại York (thay vào đó bà gửi đại diện), và Elizabeth cấm bà xuất hiện trong phiên tòa. Như là một bằng chứng chống lại Mary, Moray trình lên cái gọi là bức thư trong quan tài— với 8 mật tự công khai từ Mary gửi đến Bothwell, hai thỏa thuận hôn
+---
+gia là quartered cho cả Francois và Mary. Tuyên bố của Mary đối với ngai vàng Anh khởi đầu cho sự đối đầu lâu năm giữa bà với Elizabeth I.Khi Henri II chết vào ngày 10 tháng 7 năm 1559 do vết thương trong một cuộc đua ngựa, thái tử 15 tuổi Francois trở thành Quốc vương của Pháp, và Mary, 16 tuổi, trở thành Vương hậu. Hai người cậu của Mary, Công tước Guise và Hồng y Lorraine, đang nắm quyền lực rất lớn trong triều đình Pháp, uy quyền của họ được các sử gia gọi là la tyrannie Guisienne.
+
+Vua Francois II qua đời ngày 5 tháng 12 năm 1560, vì chứng nhiễm trùng tai giữa dẫn đến áp xe trong não. Mary tỏ ra đau buồn. Mẹ chồng của bà, Catherine de' Medici, trở thành Nhiếp chính cho người em chồng vừa lên 10, Charles IX, người kế nhiệm ngôi vua Pháp.Mary trở về Scotland 9 tháng sau cái chết của chồng, cập bến Leith ngày 9 tháng 8 năm 1561. Đã sống ở Pháp từ lúc 5 tuổi, Mary có ít kinh nghiệm về tình hình chính trị nguy hiểm và phức tạp ở Scotland. Là một người Công giáo mộ đạo, bà nhận được ánh","Các lãnh chúa Kháng Cách đã chiến đấu chống lại Mary bao gồm Moray, Knox, và những người tham gia âm mưu chống lại bà như Darnley. Tài liệu không nêu rõ danh sách đầy đủ các cá nhân cụ thể khác.",,

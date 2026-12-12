@@ -1,0 +1,119 @@
+{
+  "baseline": "fixed-1000",
+  "n_paired_questions": 400,
+  "verdicts": {
+    "structure-300": {
+      "f1_mean": 0.2273,
+      "diff_mean": 0.0406,
+      "ci95": [
+        0.0241,
+        0.0577
+      ],
+      "qualified": true,
+      "by_dataset": {
+        "qasper": {
+          "diff_mean": 0.0251,
+          "ci95": [
+            0.0018,
+            0.0485
+          ]
+        },
+        "mlqa": {
+          "diff_mean": 0.0561,
+          "ci95": [
+            0.0318,
+            0.0815
+          ]
+        }
+      }
+    },
+    "structure-500": {
+      "f1_mean": 0.2152,
+      "diff_mean": 0.0285,
+      "ci95": [
+        0.0106,
+        0.0467
+      ],
+      "qualified": true,
+      "by_dataset": {
+        "qasper": {
+          "diff_mean": 0.0308,
+          "ci95": [
+            0.0051,
+            0.0575
+          ]
+        },
+        "mlqa": {
+          "diff_mean": 0.0262,
+          "ci95": [
+            0.0004,
+            0.0526
+          ]
+        }
+      }
+    },
+    "structure-1000": {
+      "f1_mean": 0.2037,
+      "diff_mean": 0.017,
+      "ci95": [
+        -0.0005,
+        0.0351
+      ],
+      "qualified": false,
+      "by_dataset": {
+        "qasper": {
+          "diff_mean": 0.035,
+          "ci95": [
+            0.0079,
+            0.0628
+          ]
+        },
+        "mlqa": {
+          "diff_mean": -0.001,
+          "ci95": [
+            -0.0238,
+            0.0215
+          ]
+        }
+      }
+    }
+  },
+  "qualified": [
+    "structure-300",
+    "structure-500"
+  ],
+  "default": "structure-500",
+  "reason": "nhiều ứng viên đạt; hòa thống kê thì chọn đoạn lớn hơn",
+  "gate": {
+    "current": {
+      "arm": "fixed-1000+chunk0.67",
+      "negative_rejection": 0.6709,
+      "false_refusal": 0.3425,
+      "f1_mean": 0.1791
+    },
+    "fixed-1000+gate0.73": {
+      "negative_rejection": 0.6203,
+      "false_refusal": 0.305,
+      "f1_mean": 0.1867,
+      "f1_diff": 0.0076,
+      "f1_ci95": [
+        -0.0001,
+        0.0168
+      ],
+      "rule_2_negative_rejection": false,
+      "rule_4_f1_not_worse": true
+    },
+    "fixed-1000+gate0.67": {
+      "negative_rejection": 0.6582,
+      "false_refusal": 0.3375,
+      "f1_mean": 0.1831,
+      "f1_diff": 0.004,
+      "f1_ci95": [
+        -0.003,
+        0.0123
+      ],
+      "rule_2_negative_rejection": true,
+      "rule_4_f1_not_worse": true
+    }
+  }
+}
