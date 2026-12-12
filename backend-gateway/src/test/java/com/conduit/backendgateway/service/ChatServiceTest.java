@@ -595,6 +595,37 @@ class ChatServiceTest {
         assertThat(emitter.events).anyMatch(e -> e.contains("Insufficient credit"));
     }
 
+    @Test
+    void sayingOkRightAfterTheOfferSearchesTheWebForTheOriginalQuestion() {
+        agentWithDocumentsAndOnlyAnUnrelatedPassage(true);
+        com.conduit.backendgateway.domain.CreditWallet wallet = new com.conduit.backendgateway.domain.CreditWallet();
+        wallet.setBalance(50_000L);
+        when(creditService.getWalletOrThrow(USER)).thenReturn(wallet);
+        Message refusal = new Message();
+        refusal.setSuggestions(new com.conduit.backendgateway.domain.rag.MessageSuggestions("Gia vang?", List.of()));
+        when(messageRepository.findFirstByConversationIdAndRoleOrderByCreatedAtDesc(
+                        any(), eq(com.conduit.backendgateway.domain.enums.MessageRole.assistant)))
+                .thenReturn(java.util.Optional.of(refusal));
+        when(proxyChatClient.completeWithWebSearch(any()))
+                .thenReturn(new ChatCompletionResult("132 trieu.", "claude-haiku", 100, 10, 900, List.of(), 1));
+
+        chatService.sendMessage(CONVERSATION, USER, "OK!", false, emitter);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<com.conduit.backendgateway.adapter.ChatTurn>> turns = ArgumentCaptor.forClass(List.class);
+        verify(proxyChatClient).completeWithWebSearch(turns.capture());
+        assertThat(turns.getValue().get(turns.getValue().size() - 1).content()).isEqualTo("Tìm trên web: Gia vang?");
+        verify(proxyChatClient, org.mockito.Mockito.never()).complete(any(), any());
+    }
+
+    @Test
+    void onlyAShortYesCountsAsConsentToSearch() {
+        assertThat(List.of("ok", "Ok.", "Có!", "ừ", "tìm trên mạng đi", "  Tìm đi  "))
+                .allMatch(WebSearchConsent::matches);
+        assertThat(List.of("ok vậy học phí bao nhiêu?", "không", "có học bổng không?", ""))
+                .noneMatch(WebSearchConsent::matches);
+    }
+
     private static final class RecordingEmitter extends SseEmitter {
         final List<String> events = new ArrayList<>();
 

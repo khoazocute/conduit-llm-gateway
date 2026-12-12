@@ -36,6 +36,7 @@ import com.conduit.backendgateway.repository.UsageLogRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -152,7 +153,7 @@ public class ChatService {
         // left in limbo and the connection hangs/breaks with no clean error.
         try {
             if (webSearch) {
-                doWebSearch(conversationId, userId, content, emitter);
+                doWebSearch(conversationId, userId, content, null, emitter);
             } else {
                 doSendMessage(conversationId, userId, content, emitter);
             }
@@ -163,6 +164,13 @@ public class ChatService {
 
     private void doSendMessage(UUID conversationId, UUID userId, String content, SseEmitter emitter) {
         Conversation conversation = conversationService.getOwned(conversationId, userId); // ABAC check
+
+        // H5: "ok" / "tim di" ngay sau cau tu choi co de nghi tim web = bam nut tim web.
+        String offered = offeredWebSearch(conversation, content);
+        if (offered != null) {
+            doWebSearch(conversationId, userId, content, offered, emitter);
+            return;
+        }
 
         Message userMessage = new Message();
         userMessage.setConversationId(conversationId);
@@ -548,8 +556,27 @@ public class ChatService {
         return text == null ? "" : text.length() <= max ? text : text.substring(0, max);
     }
 
+    // H5: cau hoi dang cho dong y tim web, hoac null. Chi tinh cau tra loi NGAY truoc do.
+    private String offeredWebSearch(Conversation conversation, String content) {
+        if (!WebSearchConsent.matches(content)) {
+            return null;
+        }
+        MessageSuggestions last = messageRepository
+                .findFirstByConversationIdAndRoleOrderByCreatedAtDesc(conversation.getId(), MessageRole.assistant)
+                .map(Message::getSuggestions)
+                .orElse(null);
+        if (last == null || last.webSearchQuery() == null) {
+            return null;
+        }
+        // Creator co the vua tat module: khi do "ok" la tin nhan thuong.
+        RagConfig config = agentRepository.findById(conversation.getAgentId()).map(Agent::getRagConfig).orElse(null);
+        return RagPipeline.webSearchEnabled(config) ? last.webSearchQuery() : null;
+    }
+
     // H5: luot "Tim tren web". KHONG chay pipeline RAG: model tu tim web, nguon la cac trang duoc trich dan.
-    private void doWebSearch(UUID conversationId, UUID userId, String content, SseEmitter emitter) {
+    // question khac null = nguoi dung chi go "ok": luu dung cau ho go, nhung gui model cau hoi can tim.
+    private void doWebSearch(
+            UUID conversationId, UUID userId, String content, String question, SseEmitter emitter) {
         Conversation conversation = conversationService.getOwned(conversationId, userId); // ABAC check
         Agent agent = agentRepository.findById(conversation.getAgentId()).orElse(null);
         if (!RagPipeline.webSearchEnabled(agent == null ? null : agent.getRagConfig())) {
@@ -573,8 +600,11 @@ public class ChatService {
         String instructions = agent.getInstructions();
         String systemPrompt = instructions == null || instructions.isBlank() ? ReferenceContext.WEB_SEARCH_NOTE
                 : instructions + "\n\n" + ReferenceContext.WEB_SEARCH_NOTE;
-        List<ChatTurn> turns =
-                ChatTurn.withSystemPrompt(systemPrompt, memoryService.promptHistory(conversationId));
+        List<ChatTurn> turns = new ArrayList<>(
+                ChatTurn.withSystemPrompt(systemPrompt, memoryService.promptHistory(conversationId)));
+        if (question != null) {
+            turns.set(turns.size() - 1, new ChatTurn("user", "Tìm trên web: " + question));
+        }
         RoutingProxy activeProxy = RoutingProxy.valueOf(chatProxyProperties.getActiveProxy());
 
         long start = System.currentTimeMillis();

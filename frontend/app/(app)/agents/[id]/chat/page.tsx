@@ -61,6 +61,7 @@ function Suggestions({
   const chip = { textAlign: "left", whiteSpace: "normal", borderRadius: 999 } as const;
   return (
     <div className="stack-sm" style={{ alignSelf: "flex-start", alignItems: "flex-start", maxWidth: "80%" }}>
+      {web && <span className="faint">Bạn muốn mình tìm trên web không? Bấm nút dưới đây hoặc trả lời &quot;ok&quot;.</span>}
       {web && (
         <button type="button" className="btn btn-sm" style={chip} onClick={() => onPick(`Tìm trên web: ${web}`, true)}>
           🔍 Tìm trên web: {web}

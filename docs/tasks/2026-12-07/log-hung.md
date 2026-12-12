@@ -165,3 +165,8 @@ Kiểm: Java 275/275, ai-service 193/193, `e2e_test.sh` 123/123, `e2e_workflow_t
 - Lỗi bộ nhớ bị gắn "Ngoài tài liệu" (review K1-K5) đã xử lý: bỏ nhãn, câu trả lời từ bộ nhớ có `grounded=null`.
 - Trang chat (K5) đã sửa: bỏ badge "Ngoài tài liệu", thêm chip gợi ý và link nguồn web.
 - Hợp đồng đổi: `POST .../messages` nhận `web_search`; `Message` có `suggestions`; `RagSource` có `origin: "web"`, `url`, và `chunk_index` có thể null.
+
+### Bổ sung 12/12
+- **Gõ "ok" để tìm web:** ngay sau câu từ chối có đề nghị tìm web, câu đồng ý ngắn ("ok", "có", "tìm đi"...) được coi như bấm nút (`WebSearchConsent`, so khớp nguyên câu, không gọi LLM). Java 277/277, `tsc` và `eslint` sạch. Chưa thử lại trên trình duyệt và `e2e_test.sh`.
+- **Đổi sang Gemini cho lượt tìm web (Hùng chốt hướng, chưa làm được):** key hiện ở free tier; gọi thường chạy, nhưng tìm web trả 429 trên cả 5 model Gemini đã thử. Cần bật billing cho project của key rồi mới đo được token. Cấu hình vẫn để Claude Haiku.
+- `gemini-flash-latest` hiện trỏ tới `gemini-3.8-flash` và có token suy nghĩ tính vào đầu ra; khi đổi phải kiểm lại giá `gemini-flash` trong `model_pricing`.
