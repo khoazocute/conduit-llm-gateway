@@ -48,6 +48,11 @@ public interface AiServiceClient {
         throw new UnsupportedOperationException("extractMemories is not supported by this client");
     }
 
+    // H5: cau hoi goi y sau cau tu choi (1 luot gpt-4o-mini). excerpts = cac doan gan nhat cua tai lieu agent.
+    default SuggestedQuestions suggestQuestions(String question, java.util.List<String> excerpts) {
+        throw new UnsupportedOperationException("suggestQuestions is not supported by this client");
+    }
+
     // K1: tom tat cuon chieu (1 luot gpt-4o-mini). previousSummary null = chua co tom tat.
     default ConversationSummary summarize(
             String previousSummary, java.util.List<com.conduit.backendgateway.adapter.ChatTurn> messages) {

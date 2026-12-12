@@ -36,6 +36,10 @@ server:
     context-path: /api
 
 app:
+  # H5: tim tren web (kieu NotebookLM). Tu goi API tim kiem roi dua doan trich ngan cho model chat thuong.
+  web-search:
+    api-key: ${TAVILY_API_KEY:}
+    min-balance: ${WEB_SEARCH_MIN_BALANCE:5000}
   # TASK-57a (RAG): kho file S3-compatible (CLAUDE.md muc 3). Dev: SeaweedFS trong docker-compose,
   # tai khoan dev khai o storage/seaweedfs-s3.json. Deploy: dat bien moi truong tro sang S3 that.
   storage:
@@ -65,7 +69,13 @@ app:
     # lieu, loai 99,8% cau lac chu de khac ngon ngu va 99,1% cung ngon ngu. Doi chunking mac dinh thi doi nguong:
     # structure-300 0,60 / structure-500 0,63 / structure-1000 0,65. 0 = khong loc.
     relevance:
-      max-distance: ${RAG_RELEVANCE_MAX_DISTANCE:0.67}
+      # P0 (12/12): mac dinh la CONG top-1 o 0,73 (nguong chi quyet dinh tu choi; qua cong thi giu du top-k).
+      # Tap test: MLQA (chi dung tai lieu) Evidence Recall@5 0,72 -> 0,88, tu choi oan 14% -> 4,5%; loai cau lac chu
+      # de 98,8% khac ngon ngu, 97,5% cung ngon ngu. CHUA do dau-cuoi (Negative Rejection, F1).
+      # 0,73 chi cho fixed co lon; doan ngan hon hoac cat theo cau truc dung moc chat hon (RagPipeline).
+      # Ve hanh vi cu: RAG_RELEVANCE_GATE_ONLY=false, RAG_RELEVANCE_MAX_DISTANCE=0.67.
+      gate-only: ${RAG_RELEVANCE_GATE_ONLY:true}
+      max-distance: ${RAG_RELEVANCE_MAX_DISTANCE:0.73}
   jwt:
     secret: ${JWT_SECRET:dev-only-change-me-please-32-bytes-minimum-secret-key}
     access-token-expiration-minutes: ${JWT_ACCESS_TOKEN_EXPIRATION_MINUTES:20}

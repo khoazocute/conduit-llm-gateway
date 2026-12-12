@@ -144,6 +144,17 @@ public class HttpAiServiceClient implements AiServiceClient {
     }
 
     @Override
+    public SuggestedQuestions suggestQuestions(String question, java.util.List<String> excerpts) {
+        return restClient.post()
+                .uri("/suggest-questions")
+                .header("X-Internal-Token", token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("question", question, "excerpts", excerpts))
+                .retrieve()
+                .body(SuggestedQuestions.class);
+    }
+
+    @Override
     public ConversationSummary summarize(
             String previousSummary, java.util.List<com.conduit.backendgateway.adapter.ChatTurn> messages) {
         Map<String, Object> body = new java.util.HashMap<>();

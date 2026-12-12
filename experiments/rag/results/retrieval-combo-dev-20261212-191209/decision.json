@@ -1,0 +1,94 @@
+{
+  "winner": "structure-500+dense",
+  "qualified": [
+    "fixed-1000+rrf",
+    "structure-500+dense",
+    "structure-500+rrf",
+    "structure-1000+dense",
+    "structure-1000+rrf"
+  ],
+  "verdicts": {
+    "fixed-1000+dense": {
+      "mean_recall": 0.7241,
+      "worse_in": [],
+      "qualified": false
+    },
+    "fixed-1000+bm25": {
+      "mean_recall": 0.6929,
+      "worse_in": [
+        "qasper/pool",
+        "qasper/own",
+        "conditionalqa/pool"
+      ],
+      "qualified": false
+    },
+    "fixed-1000+rrf": {
+      "mean_recall": 0.7609,
+      "worse_in": [],
+      "qualified": true
+    },
+    "structure-300+dense": {
+      "mean_recall": 0.7384,
+      "worse_in": [
+        "qasper/pool",
+        "qasper/own"
+      ],
+      "qualified": false
+    },
+    "structure-300+bm25": {
+      "mean_recall": 0.6584,
+      "worse_in": [
+        "qasper/pool",
+        "qasper/own",
+        "conditionalqa/pool"
+      ],
+      "qualified": false
+    },
+    "structure-300+rrf": {
+      "mean_recall": 0.7236,
+      "worse_in": [
+        "qasper/pool",
+        "qasper/own",
+        "conditionalqa/pool"
+      ],
+      "qualified": false
+    },
+    "structure-500+dense": {
+      "mean_recall": 0.7938,
+      "worse_in": [],
+      "qualified": true
+    },
+    "structure-500+bm25": {
+      "mean_recall": 0.7188,
+      "worse_in": [
+        "qasper/pool",
+        "qasper/own",
+        "conditionalqa/pool"
+      ],
+      "qualified": false
+    },
+    "structure-500+rrf": {
+      "mean_recall": 0.7796,
+      "worse_in": [],
+      "qualified": true
+    },
+    "structure-1000+dense": {
+      "mean_recall": 0.7799,
+      "worse_in": [],
+      "qualified": true
+    },
+    "structure-1000+bm25": {
+      "mean_recall": 0.7235,
+      "worse_in": [
+        "qasper/own",
+        "conditionalqa/pool"
+      ],
+      "qualified": false
+    },
+    "structure-1000+rrf": {
+      "mean_recall": 0.787,
+      "worse_in": [],
+      "qualified": true
+    }
+  }
+}

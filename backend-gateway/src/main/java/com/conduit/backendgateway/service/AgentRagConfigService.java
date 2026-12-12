@@ -187,6 +187,10 @@ public class AgentRagConfigService {
                 // Chi bat mac dinh khi co retrieve dang bat (luat "filter_relevance needs retrieve").
                 on = on && steps.stream().anyMatch(s -> s.step().equals("retrieve") && s.enabled());
             }
+            if (name.equals("web_search")) {
+                // Chi de nghi tim web khi co buoc ket luan "tai lieu khong co thong tin".
+                on = on && steps.stream().anyMatch(s -> s.step().equals("filter_relevance") && s.enabled());
+            }
             steps.add(at, new RagConfig.PipelineStep(name, on, Map.of()));
         }
     }
@@ -250,6 +254,10 @@ public class AgentRagConfigService {
         if (on.get("filter_relevance") && !retrieve) {
             throw new InvalidRagConfigException("pipeline step filter_relevance needs retrieve to be enabled");
         }
+        if (on.get("web_search") && !on.get("filter_relevance")) {
+            throw new InvalidRagConfigException("pipeline step web_search needs filter_relevance to be enabled");
+        }
+        mustPrecede(on, pos, "filter_relevance", "web_search");
         if (on.get("build_context") && !retrieve && !recall) {
             throw new InvalidRagConfigException(
                     "pipeline step build_context needs retrieve or recall_memory to be enabled");

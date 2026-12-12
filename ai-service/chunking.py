@@ -287,6 +287,18 @@ def _percentile(values: list[float], p: float) -> float:
     return xs[lo] + (xs[hi] - xs[lo]) * (k - lo)
 
 
+def min_semantic_chunks(text: str, params: dict | None = None) -> int:
+    """Cận DƯỚI số đoạn mà `chunk_semantic` sẽ tạo, tính KHÔNG cần embedding: mỗi đoạn dài tối đa `max_size`
+    ký tự nên cần ít nhất tổng độ dài các câu / max_size đoạn. Dùng để từ chối file chắc chắn vượt giới hạn
+    trước khi tốn phí. Tham số không hợp lệ -> 0 (để `chunk()` báo lỗi như thường)."""
+    max_size = (params or {}).get("max_size", 1000)
+    if isinstance(max_size, bool) or not isinstance(max_size, (int, float)) or not 0 < max_size <= MAX_CHUNK_CHARS:
+        return 0
+    max_size = int(max_size)
+    spans = _sentence_spans(normalize(text), max_size)
+    return math.ceil(sum(e - s for s, e in spans) / max_size)
+
+
 def chunk_semantic(
     text: str,
     embed_fn: EmbedFn,

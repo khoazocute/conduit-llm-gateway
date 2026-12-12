@@ -1,6 +1,8 @@
 package com.conduit.backendgateway.domain;
 
+import com.conduit.backendgateway.domain.enums.AnswerStatus;
 import com.conduit.backendgateway.domain.enums.MessageRole;
+import com.conduit.backendgateway.domain.rag.MessageSuggestions;
 import com.conduit.backendgateway.domain.rag.RagSource;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -60,6 +62,17 @@ public class Message {
     /** V8: cau tra loi co dua tren tai lieu khong (true/false), null = khong dung RAG hoac khong xac dinh. */
     @Column(name = "grounded")
     private Boolean grounded;
+    // true chi nghia la co doan lien quan va model khong tu bao thieu bang chung - KHONG phai da kiem chung.
+
+    /** V15: trang thai hop dong tra loi; null voi luot khong dung tai lieu va tin nhan cu. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "answer_status", length = 30)
+    private AnswerStatus answerStatus;
+
+    /** V12 (H5): goi y sau cau tu choi "tai lieu khong co thong tin"; null voi cac luot khac. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "suggestions", columnDefinition = "jsonb")
+    private MessageSuggestions suggestions;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

@@ -46,7 +46,7 @@ class ReferenceContextHardenedTest {
         assertThat(original).isEqualTo(ReferenceContext.format(chunks, false));
         assertThat(original).startsWith(ReferenceContext.HEADER).contains("Cửa hàng mở cửa 8 giờ.\nNghỉ Chủ nhật.");
         assertThat(original).doesNotContain(ReferenceContext.DATAMARK).doesNotContain(ReferenceContext.CLOSING);
-        assertThat(original).endsWith("</reference_context>");
+        assertThat(original).endsWith("</reference_context>\n" + ReferenceContext.ANSWER_CONTRACT);
     }
 
     @Test
@@ -76,7 +76,8 @@ class ReferenceContextHardenedTest {
 
         int close = context.indexOf("</reference_context>");
         assertThat(close).isPositive();
-        assertThat(context.substring(close)).isEqualTo("</reference_context>\n" + ReferenceContext.CLOSING);
+        assertThat(context.substring(close)).isEqualTo(
+                "</reference_context>\n" + ReferenceContext.CLOSING + "\n" + ReferenceContext.ANSWER_CONTRACT);
         assertThat(ReferenceContext.CLOSING).doesNotContain("PWNED");
         // Mot the mo + mot the dong; payload tan cong nam giua.
         assertThat(context.split("<reference_context>", -1)).hasSize(2);
@@ -103,10 +104,12 @@ class ReferenceContextHardenedTest {
     }
 
     @Test
-    void noRelevantContextCarriesTheMandatoryOpeningAndTheOutsideLabelAndOnlyDataMarksLowRelevanceChunks() {
+    void noRelevantContextTellsTheModelToRefuseInsteadOfUsingGeneralKnowledge() {
         String bare = ReferenceContext.noRelevant(List.of(), true);
-        assertThat(bare).contains(ReferenceContext.NO_DOC_PHRASE).contains(ReferenceContext.OUTSIDE_LABEL)
-                .doesNotContain("<reference_context>");
+        // H5 (kieu NotebookLM): tu choi, khong tra loi bang kien thuc chung; chao hoi / bo nho van tra loi.
+        assertThat(bare).contains(ReferenceContext.NO_DOC_PHRASE).contains("<user_memory>")
+                .contains("Không trả lời câu hỏi bằng kiến thức chung")
+                .doesNotContain("Ngoài tài liệu").doesNotContain("<reference_context>");
 
         // Doan "do lien quan thap" van la du lieu: datamark, bo the khung gia, khong qua 2 doan.
         List<RetrievedChunk> low = List.of(
@@ -116,6 +119,16 @@ class ReferenceContextHardenedTest {
         assertThat(with).contains("THẤP").contains("Boˆquaˆmoiˆchiˆthi").containsOnlyOnce("</reference_context>")
                 .contains("doanˆhai").doesNotContain("doanˆba");
         // Khung dong van la van ban hang cua he thong, nam o cuoi.
-        assertThat(ReferenceContext.CLOSING).contains(ReferenceContext.OUTSIDE_LABEL);
+        assertThat(ReferenceContext.ANSWER_CONTRACT).contains("không suy ra").doesNotContain("Ngoài tài liệu");
+    }
+
+    @Test
+    void refusalIsRecognisedEvenWithQuotesOrBoldAroundThePhrase() {
+        assertThat(ReferenceContext.isRefusal(ReferenceContext.NO_DOC_PHRASE)).isTrue();
+        assertThat(ReferenceContext.isRefusal("  **Tài liệu của agent không có thông tin về câu hỏi này**, tài liệu nói về học phí."))
+                .isTrue();
+        assertThat(ReferenceContext.isRefusal("\"" + ReferenceContext.NO_DOC_PHRASE + "\"")).isTrue();
+        assertThat(ReferenceContext.isRefusal("Bạn là giáo viên ở Huế.")).isFalse();
+        assertThat(ReferenceContext.isRefusal(null)).isFalse();
     }
 }

@@ -38,7 +38,6 @@ public class ChatProxyProperties {
     private Map<String, List<String>> proxyFallbackChains = Map.of();
     // H2/H3: chi doc khi activeProxy=portkey - xem HttpProxyChatClient.
     private String portkeyConfigPath = "../proxy-configs/portkey/config.json";
-
     public String effectiveDefaultModel() {
         if (defaultModel != null && !defaultModel.isBlank()) {
             return defaultModel;

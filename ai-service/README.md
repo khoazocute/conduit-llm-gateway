@@ -54,7 +54,8 @@ Kiểm cổng 8000 trước: dự án khác cũng có `/health` trả `ok`, dễ
 | `LITELLM_MASTER_KEY` | `sk-1234` | |
 | `EMBEDDING_MODEL` | `text-embedding-3-small` | 1536 chiều, khớp `kb_chunks.embedding` |
 | `CHUNK_SIZE` / `CHUNK_OVERLAP` | `1000` / `0` | Ký tự; chỉ dùng khi không gửi `method`/`params` |
-| `MAX_CHUNKS` | `200` | File sinh nhiều đoạn hơn → 422, không gọi embedding |
+| `MAX_TEXT_CHARS` | `1600000` | Ký tự trích được; vượt → 422 trước khi chia đoạn hay embedding |
+| `MAX_CHUNKS` | `1000` | File sinh nhiều đoạn hơn → 422 (cả file, không cắt bớt), không embed đoạn. Với `semantic`, chỉ file chắc chắn vượt mới bị chặn trước lần embed lúc cắt |
 | `MAX_FILE_BYTES` | `5242880` | 5 MB |
 | `EMBED_BATCH_SIZE` | `2048` | Số đầu vào tối đa mỗi request embedding (chunker `semantic`) |
 

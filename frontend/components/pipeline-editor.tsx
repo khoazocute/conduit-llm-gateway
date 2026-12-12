@@ -43,13 +43,22 @@ const MODULES: Record<
   filter_relevance: {
     label: "Filter by relevance",
     help:
-      "Keeps only passages close enough to the question. If none is, the agent says its documents do not cover the question, then may answer from general knowledge labelled \"Ngoài tài liệu\". Empty = platform default (0.67, calibrated so 95% of on-topic questions pass).",
+      "Decides whether the documents cover the question by how close the passages are. If none is close enough, the agent says its documents do not cover the question and suggests other questions instead of answering from general knowledge. Empty = platform default.",
     ready: true,
-    params: [{ key: "max_distance", label: "Max distance", kind: "number", min: 0.01, max: 2, note: "empty = 0.67; smaller = stricter" }],
+    params: [
+      { key: "max_distance", label: "Max distance", kind: "number", min: 0.01, max: 2, note: "empty = platform default, stricter for short chunks; smaller = stricter" },
+      { key: "gate_only", label: "Keep all passages once one is close enough", kind: "optionalBoolean" },
+    ],
   },
   build_context: {
     label: "Build reference context",
     help: "Puts the passages into the prompt as marked reference data, not instructions.",
+    ready: true,
+  },
+  web_search: {
+    label: "Offer web search",
+    help:
+      "When the documents do not cover a question, offers a \"search the web\" button. Nothing is searched unless the user clicks it (or answers \"ok\"); that answer lists web links and costs more credit than a normal reply (the excerpts count as input). Needs \"Filter by relevance\".",
     ready: true,
   },
   call_llm: {
@@ -62,7 +71,7 @@ const MODULES: Record<
 interface ParamField {
   key: string;
   label: string;
-  kind: "int" | "number" | "boolean";
+  kind: "int" | "number" | "boolean" | "optionalBoolean";
   min?: number;
   max?: number;
   note?: string;
@@ -71,7 +80,7 @@ interface ParamField {
 /** Fresh list in canonical order, defaults from the backend (RagConfigOptions.PIPELINE_DEFAULTS). */
 export const DEFAULT_PIPELINE: RagPipelineStep[] = PIPELINE_STEPS.map((step) => ({
   step,
-  enabled: step === "retrieve" || step === "filter_relevance" || step === "build_context" || step === "call_llm",
+  enabled: ["retrieve", "filter_relevance", "build_context", "web_search", "call_llm"].includes(step),
   params: {},
 }));
 
@@ -107,7 +116,13 @@ export function PipelineEditor({ steps, onChange }: PipelineEditorProps) {
   const callLlm = steps.find((s) => s.step === "call_llm");
 
   function update(name: PipelineStepName, patch: Partial<RagPipelineStep>) {
-    onChange(steps.map((s) => (s.step === name ? { ...s, ...patch } : s)));
+    // web_search hangs off filter_relevance (backend rule): removing the filter removes it too.
+    const dropWeb = name === "filter_relevance" && patch.enabled === false;
+    onChange(
+      steps.map((s) =>
+        s.step === name ? { ...s, ...patch } : dropWeb && s.step === "web_search" ? { ...s, enabled: false } : s,
+      ),
+    );
   }
 
   function setParam(name: PipelineStepName, key: string, value: number | boolean | undefined) {
@@ -154,6 +169,23 @@ export function PipelineEditor({ steps, onChange }: PipelineEditorProps) {
           <input type="checkbox" checked={value === true} onChange={(e) => setParam(name, field.key, e.target.checked)} />
           <span>{field.label}</span>
           {field.note && <span className="faint">({field.note})</span>}
+        </label>
+      );
+    }
+    if (field.kind === "optionalBoolean") {
+      // Three states: unset follows the platform default, which the browser does not know.
+      return (
+        <label className="row" style={{ gap: 6 }}>
+          <span>{field.label}</span>
+          <select
+            className="input"
+            value={typeof value === "boolean" ? String(value) : ""}
+            onChange={(e) => setParam(name, field.key, e.target.value === "" ? undefined : e.target.value === "true")}
+          >
+            <option value="">Platform default</option>
+            <option value="true">Yes</option>
+            <option value="false">No, drop far passages</option>
+          </select>
         </label>
       );
     }

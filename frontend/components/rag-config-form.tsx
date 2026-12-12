@@ -64,7 +64,13 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
     setTopK(String(cfg.top_k));
     // Saved pipelines may lack newer modules (old 4-step configs): append them switched off, call_llm kept last.
     const known = new Set<string>(cfg.pipeline.map((s) => s.step));
-    const missing = PIPELINE_STEPS.filter((name) => !known.has(name)).map((step) => ({ step, enabled: false, params: {} }));
+    // web_search is the exception: the backend turns it on for saved configs that filter by relevance, so show the same.
+    const filtering = cfg.pipeline.some((s) => s.step === "filter_relevance" && s.enabled);
+    const missing = PIPELINE_STEPS.filter((name) => !known.has(name)).map((step) => ({
+      step,
+      enabled: step === "web_search" && filtering,
+      params: {},
+    }));
     const last = cfg.pipeline[cfg.pipeline.length - 1];
     const body = last?.step === "call_llm" ? cfg.pipeline.slice(0, -1) : cfg.pipeline;
     setSteps([...body, ...missing, ...(last?.step === "call_llm" ? [last] : [])]);

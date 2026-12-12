@@ -82,7 +82,13 @@ public class ConversationController {
         // registered) so timeouts/errors are handled correctly instead of
         // corrupting the underlying request when the call is slow.
         UUID userId = principal.getId();
-        Thread.ofVirtual().start(() -> chatService.sendMessage(conversationId, userId, request.content(), emitter));
+        boolean webSearch = Boolean.TRUE.equals(request.webSearch());
+        if (webSearch) {
+            // Kiem TRUOC khi mo stream de tra dung ma loi (400/403/404) thay vi loi giua SSE.
+            chatService.checkWebSearchAllowed(conversationId, userId);
+        }
+        Thread.ofVirtual().start(
+                () -> chatService.sendMessage(conversationId, userId, request.content(), webSearch, emitter));
         return emitter;
     }
 }

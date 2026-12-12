@@ -901,7 +901,7 @@ Recursive-500 và recursive-300 chỉ hơn ở MLQA (+0,203 và +0,255). Số đ
 
 ## 20. Hiệu chỉnh ngưỡng liên quan cho chế độ "ưu tiên tài liệu" (H2, 09/12/2026)
 
-**Mục đích:** chọn `max_distance` mặc định cho module `filter_relevance`. Đoạn có khoảng cách cosine tới câu hỏi lớn hơn ngưỡng bị bỏ. Nếu không còn đoạn nào, agent nói tài liệu không có thông tin rồi mới được trả lời bằng kiến thức chung, ghi rõ "Ngoài tài liệu:".
+**Mục đích:** chọn `max_distance` mặc định cho module `filter_relevance`. Đoạn có khoảng cách cosine tới câu hỏi lớn hơn ngưỡng bị bỏ. Nếu không còn đoạn nào, agent nói tài liệu không có thông tin rồi mới được trả lời bằng kiến thức chung, ghi rõ "Ngoài tài liệu:". (Từ 12/12: agent không còn trả lời bằng kiến thức chung mà đưa gợi ý câu hỏi và nút tìm trên web. Ngưỡng và số liệu ở mục này không đổi.)
 
 **Thiết kế (đăng ký trước khi chạy, `docs/tasks/2026-12-07/log-hung.md` mục 09/12):**
 - Dữ liệu TASK-76b (Qasper 400, ConditionalQA 271, MLQA tiếng Việt 400 câu), sinh lại và kiểm tập `qid` trùng bản chạy mục 19. Không chồng với tập TASK-83.
