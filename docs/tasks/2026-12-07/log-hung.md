@@ -151,13 +151,14 @@
 | Tìm trên web | Module `web_search`, model group `conduit-web` (claude-haiku) | `config.yaml`, `HttpProxyChatClient.java`, V12, V13 |
 | Giao diện, hợp đồng | Chip gợi ý, link nguồn web, module trong pipeline editor, `openapi.json` | `frontend/`, `docs/openapi.json` |
 
-Kiểm: Java 275/275, ai-service 193/193, `e2e_test.sh` 123/123, `e2e_workflow_test.sh` 43/43 (1 lần), `tsc` và `eslint` sạch. **Chưa thử trên trình duyệt** (tốn lượt gọi thật, chờ duyệt).
+Kiểm: Java 275/275, ai-service 193/193, `e2e_test.sh` 123/123, `e2e_workflow_test.sh` 43/43 (1 lần), `tsc` và `eslint` sạch. Thử trên trình duyệt thật (Playwright, agent tài liệu học phí, sau khi Hùng duyệt): 16/16. 5 lượt chat, 5 lượt rút bộ nhớ, 2 lượt gợi ý (gpt-4o-mini) và 1 lượt tìm web (claude-haiku).
 
 ### Phát hiện quan trọng
 - **Chọn model tìm web:** `gpt-4o-mini-search-preview` trả 404 (đã ngừng), chỉ còn claude-haiku, nên không có model dự phòng.
-- **Một lượt tìm web đắt:** 1 lượt thử có 13.783 token vào, 213 token ra, 0,0148 USD chưa kể phí tìm, tức khoảng 21.000 credit, gấp khoảng 15 lần lượt thường. Mới đo 1 lượt, câu khác có thể lệch nhiều.
+- **Một lượt tìm web đắt:** 1 lượt thử có 13.783 token vào, 213 token ra, 0,0148 USD chưa kể phí tìm, tức khoảng 21.000 credit, gấp khoảng 15 lần lượt thường. Lượt thử trên trình duyệt: 14.543 token vào, 22.100 credit, `cost_upstream` 0,0255 USD (gồm phí tìm), so với 700-1.400 credit mỗi lượt thường. Mới đo 2 lượt.
 - **Phí tìm (0,01 USD/lượt) không tính cho người dùng**, chỉ ghi vào `usage_logs.cost_upstream`: nền tảng chịu phần này.
 - **Thêm ngoài kế hoạch:** phải có ít nhất 20.000 credit mới được tìm web, để không gọi rồi mới báo thiếu credit.
+- **Câu hỏi gợi ý có thể lặp câu vừa hỏi:** `/suggest-questions` chỉ nhận câu hiện tại và đoạn gần nhất, không nhận lịch sử. Chưa sửa.
 - **Trước khi chạy TASK-83:** `eval_rag_e2e.py` chép riêng khuôn ngữ cảnh (`CLOSING` đã đổi) và dùng system prompt riêng, chưa có `NO_DOC_PHRASE` và `NO_RELEVANT_CONTEXT` của sản phẩm. Cần cập nhật cho khớp bản đăng ký "prompt cuối của sản phẩm".
 
 ### Khoa cần biết
