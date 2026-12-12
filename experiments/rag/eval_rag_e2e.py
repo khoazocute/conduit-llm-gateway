@@ -176,6 +176,8 @@ def is_refusal(answer: str) -> bool:
 _STATUS_EXACT = re.compile(r"STATUS: (ANSWERED|PARTIAL|INSUFFICIENT_EVIDENCE)")
 _STATUS_MALFORMED = re.compile(r"[*_`> \t]*STATUS[*_` \t]*:.*(?i:ANSWERED|PARTIAL|INSUFFICIENT).*")
 
+_STATUS_INLINE = re.compile(r"(.*[.!?\u2026])[ \t]+STATUS: (ANSWERED|PARTIAL|INSUFFICIENT_EVIDENCE)")
+
 
 def resolve_answer(raw: str, grounded: bool | None) -> tuple[str, str | None, bool | None]:
     """Bản Python của AnswerContract.resolve -> (nội dung đã bỏ dòng trạng thái, status, grounded).
@@ -187,8 +189,12 @@ def resolve_answer(raw: str, grounded: bool | None) -> tuple[str, str | None, bo
     declared = exact.group(1) if exact else None
     truncated = last.startswith("STATUS") and any(
         f"STATUS: {s}".startswith(last) for s in ("ANSWERED", "PARTIAL", "INSUFFICIENT_EVIDENCE"))
+    inline = _STATUS_INLINE.fullmatch(last)
     if declared or _STATUS_MALFORMED.fullmatch(last) or truncated:
         content = head.strip()
+    elif inline:
+        declared = inline.group(2)
+        content = (head + sep + inline.group(1)).strip()
     if not content:
         return NO_DOC_PHRASE, "INSUFFICIENT_EVIDENCE", False
     if declared == "INSUFFICIENT_EVIDENCE" or is_refusal(content):

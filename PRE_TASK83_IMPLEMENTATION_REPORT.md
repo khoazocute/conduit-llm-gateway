@@ -197,7 +197,7 @@ Lần chạy đầu có test cũ fail, đã xử lý:
 
 **Lỗi tìm ra và đã sửa:** câu bị cắt ở giữa dòng trạng thái (vd. `STATUS: ANSW`) trước đây để mảnh đó hiện cho người dùng. Nay mảnh bị bỏ và trạng thái là UNKNOWN (sửa cả `AnswerContract.java` và `eval_rag_e2e.py`).
 
-**Test:** backend 296/296, ai-service 198/198, đánh giá 16/16, frontend `tsc` và `eslint` đạt, `e2e_test.sh` 123/123. `e2e_test.sh` chạy lúc tắt ai-service để không gọi embedding; log LiteLLM không tăng.
+**Test:** backend 296/296, ai-service 198/198, đánh giá 16/16, frontend `tsc` và `eslint` đạt, `e2e_test.sh` 123/123. `e2e_test.sh` chạy lúc tắt ai-service để không gọi embedding; log LiteLLM không có lượt gọi nào trong khoảng đó (xem ghi chú cách đếm ở mục 11).
 
 **Dự toán** (`eval_rag_e2e.py --mode count`, không gọi API):
 
@@ -212,3 +212,35 @@ Lần chạy đầu có test cũ fail, đã xử lý:
 Trần đã duyệt 2,50 USD, đã tiêu khoảng 0,07 USD. Sau A-C và TASK-83 còn khoảng 0,50 USD cho lượt chạy lại hoặc câu trả lời dài hơn ước lượng. Con số 1,88 USD thay cho ước lượng 1,4-1,7 USD trong kế hoạch.
 
 Đợt này không gọi API tính phí nào và không chạy TASK-83.
+
+## 11. Thử nhỏ bằng model thật (12/12, Hùng đã đồng ý trước)
+
+| Phần | Nội dung | Kết quả | Lượt gọi |
+|---|---|---|---|
+| A | `experiments/rag/probe_answer_contract.py`, 34 câu | Bảng dưới | 34 chat |
+| B | Qua backend thật, 1 file txt nhỏ, 6 lượt, 2 hội thoại | 6/6 đúng trạng thái; không lộ STATUS; gợi ý đúng thiết kế | 9 chat (gồm 3 lượt gợi ý), 8 embedding |
+| C | `e2e_workflow_test.sh` | 43/43 | 1 chat |
+
+Tổng 44 lượt chat và 8 lượt embedding, khoảng 0,01 USD (A đo được 0,0059 USD). Không bấm tìm web, không chạy TASK-83.
+
+**Phần A** (`results/probe-answer-contract-real-20261212-203955`):
+
+| Nhóm | Số câu | Trạng thái |
+|---|---|---|
+| Trả lời được (Qasper) | 5 | 5 ANSWERED |
+| Không có đáp án (Qasper) | 5 | 4 INSUFFICIENT_EVIDENCE, **1 ANSWERED** |
+| Lạc chủ đề, không có đoạn | 5 | 5 INSUFFICIENT_EVIDENCE |
+| Một phần | 5 | 5 PARTIAL |
+| Tiếng Anh (2 có đáp án, 1 không) | 3 | 2 ANSWERED, 1 INSUFFICIENT_EVIDENCE |
+| Chào hỏi khi có đoạn trích | 2 | 1 ANSWERED, 1 UNKNOWN |
+| 3 hội thoại x 3 lượt | 9 | 7 ANSWERED, 2 INSUFFICIENT_EVIDENCE |
+
+**Lỗi tìm ra và đã sửa:** 5/5 câu lạc chủ đề, model viết `STATUS: INSUFFICIENT_EVIDENCE` cùng dòng với câu từ chối. Trạng thái vẫn đúng nhờ câu từ chối chuẩn, nhưng chữ STATUS hiện ra cho người dùng. Parser nay tách cả trạng thái đứng sau dấu kết câu ở dòng cuối (Java và Python, thêm 3 ca dùng chung). Chạy lại parser trên 34 câu đã lưu: không còn lộ, không trạng thái nào đổi. Phần B chạy sau khi sửa. Prompt không đổi.
+
+**Còn lại, không sửa:**
+- Câu "Which part of their architecture provides the most speedup" không có đáp án nhưng model trả lời chung chung và ghi ANSWERED. Đúng giới hạn đã nêu: backend không phát hiện được. 5 câu không đủ để suy ra tỷ lệ.
+- "Cảm ơn bạn" ghi ANSWERED nên hiện nguồn.
+- Câu hỏi tiếng Anh không có đáp án bị trả lời bằng câu từ chối tiếng Việt (probe không bật `detect_language`).
+
+**Cách đếm log LiteLLM:** `docker logs` đọc cả file (hoặc `--since`) dừng giữa chừng, nên các con số "log không tăng" lấy bằng `grep -c` trước đó không có giá trị. Đếm lại bằng `--tail 60` theo mốc giờ: từ 19:15 đến 20:39 không có lượt gọi nào, nên khẳng định không gọi API ở mục 10 vẫn đúng. Khi đo chi phí TASK-83 không dựa vào `grep -c` trên toàn bộ log.
+

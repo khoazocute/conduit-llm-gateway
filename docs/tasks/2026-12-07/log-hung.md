@@ -271,3 +271,14 @@ Chi tiết: mục 10 của `PRE_TASK83_IMPLEMENTATION_REPORT.md`.
 - Test: backend 296/296, ai-service 198/198, đánh giá 16/16, `e2e_test.sh` 123/123, `tsc`/`eslint` đạt. Không gọi API tính phí.
 - `--mode count`: TASK-83 khoảng 1,88 USD (ước lượng cũ 1,4-1,7). Sau thử nhỏ và TASK-83 còn khoảng 0,50 USD trong trần 2,50.
 - Còn lại: thử model thật (khoảng 45 lượt `gpt-4o-mini`, dưới 0,05 USD) và TASK-83, mỗi đợt chờ xác nhận riêng.
+
+## 12/12 - Thử nhỏ bằng model thật (đã đồng ý trước)
+
+Chi tiết: mục 11 của `PRE_TASK83_IMPLEMENTATION_REPORT.md`.
+
+- 44 lượt `gpt-4o-mini` + 8 embedding, khoảng 0,01 USD. Backend thật 6/6 lượt đúng, `e2e_workflow_test.sh` 43/43.
+- Sửa lỗi lộ chữ STATUS khi model viết cùng dòng (5/5 câu lạc chủ đề). Prompt không đổi.
+- Parser đổi sau commit đăng ký `7791dab`: TASK-83 chạy trên commit có bản sửa này (script đánh giá đã sửa theo).
+- `docker logs` đọc cả file bị dừng giữa chừng: không dùng `grep -c` toàn log để đếm lượt gọi.
+- Còn lại: TASK-83 (khoảng 1,88 USD), chờ xác nhận riêng.
+

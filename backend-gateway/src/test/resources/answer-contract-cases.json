@@ -23,5 +23,8 @@
   {"name": "cut off inside the status line", "raw": "Có.\nSTATUS: ANSW", "grounded": true, "content": "Có.", "status": "UNKNOWN", "grounded_out": null},
   {"name": "cut off right after the keyword", "raw": "Có.\nSTATUS", "grounded": true, "content": "Có.", "status": "UNKNOWN", "grounded_out": null},
   {"name": "empty value", "raw": "Có.\nSTATUS:", "grounded": true, "content": "Có.", "status": "UNKNOWN", "grounded_out": null},
-  {"name": "trailing period", "raw": "Có.\nSTATUS: PARTIAL.", "grounded": true, "content": "Có.", "status": "UNKNOWN", "grounded_out": null}
+  {"name": "trailing period", "raw": "Có.\nSTATUS: PARTIAL.", "grounded": true, "content": "Có.", "status": "UNKNOWN", "grounded_out": null},
+  {"name": "status on the same line as a refusal", "raw": "Tài liệu của agent không có thông tin về câu hỏi này. STATUS: INSUFFICIENT_EVIDENCE", "grounded": false, "content": "Tài liệu của agent không có thông tin về câu hỏi này.", "status": "INSUFFICIENT_EVIDENCE", "grounded_out": false},
+  {"name": "status on the same line as an answer", "raw": "Có hai đợt.\nHạn là 15/8. STATUS: ANSWERED", "grounded": true, "content": "Có hai đợt.\nHạn là 15/8.", "status": "ANSWERED", "grounded_out": true},
+  {"name": "status words mid sentence are content", "raw": "Dòng cuối phải là STATUS: ANSWERED", "grounded": true, "content": "Dòng cuối phải là STATUS: ANSWERED", "status": "UNKNOWN", "grounded_out": null}
 ]

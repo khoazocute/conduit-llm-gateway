@@ -20,6 +20,10 @@ public final class AnswerContract {
     private static final Pattern MALFORMED =
             Pattern.compile("[*_`> \\t]*STATUS[*_` \\t]*:.*(?i:ANSWERED|PARTIAL|INSUFFICIENT).*");
 
+    /** Model viet trang thai ngay sau cau cuoi, cung dong (gap that voi cau tu choi): van tach ra. */
+    private static final Pattern INLINE =
+            Pattern.compile("(.*[.!?\u2026])[ \\t]+STATUS: (ANSWERED|PARTIAL|INSUFFICIENT_EVIDENCE)");
+
     /**
      * @param content cau tra loi da bo dong trang thai
      * @param status null = luot nay khong phai cau tra loi tu tai lieu (chao hoi / bo nho khi khong co doan nao)
@@ -58,8 +62,12 @@ public final class AnswerContract {
         if (exact.matches()) {
             declared = AnswerStatus.valueOf(exact.group(1));
         }
+        Matcher inline = INLINE.matcher(lastLine);
         if (declared != null || MALFORMED.matcher(lastLine).matches() || truncatedStatus(lastLine)) {
             content = content.substring(0, lastBreak + 1).strip();
+        } else if (inline.matches()) {
+            declared = AnswerStatus.valueOf(inline.group(2));
+            content = (content.substring(0, lastBreak + 1) + inline.group(1)).strip();
         }
         if (content.isEmpty()) {
             return new Resolution(ReferenceContext.NO_DOC_PHRASE, AnswerStatus.INSUFFICIENT_EVIDENCE, false);
