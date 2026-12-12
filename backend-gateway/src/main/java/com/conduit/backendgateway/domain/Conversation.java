@@ -33,6 +33,15 @@ public class Conversation {
 
     private String title;
 
+    // K1 (V10): tom tat cuon chieu phan hoi thoai ngoai cua so gan nhat. CHI ghi bang
+    // ConversationRepository.updateSummary (cap nhat co dieu kien, chay nen) - insertable/updatable=false de mot
+    // lan save() entity cu o noi khac khong ghi de tom tat moi.
+    @Column(name = "summary", insertable = false, updatable = false)
+    private String summary;
+
+    @Column(name = "summary_upto", insertable = false, updatable = false)
+    private Instant summaryUpto;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

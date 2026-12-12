@@ -237,6 +237,62 @@ class KnowledgeBaseIngestionServiceTest {
         assertThat(kb.getStatus()).isEqualTo(KbStatus.failed);
     }
 
+    // K4: chunking_used.method = chunker THAT ai-service bao ve (auto -> structure), kho/tham so luc tai len giu nguyen.
+    @Test
+    void autoMethodRecordsTheChunkerTheAiServiceChose() {
+        var cfg = config(com.conduit.backendgateway.domain.rag.KbType.vector, "auto",
+                java.util.Map.of("chunk_size", 1000, "overlap", 0));
+        kb.setChunkingUsed(com.conduit.backendgateway.domain.rag.ChunkingUsed.atUpload(cfg));
+        when(aiServiceClient.chunkAndEmbed(eq("a.txt"), any(), eq("auto"), any())).thenReturn(new ChunkEmbeddingResult(
+                "m", 1, List.of(new ChunkEmbeddingResult.Chunk(0, "doan", vector(0.1))), "structure"));
+
+        service.process(kbId, "a.txt", new byte[] {1}, cfg);
+
+        verify(aiServiceClient).chunkAndEmbed("a.txt", new byte[] {1}, "auto", java.util.Map.of("size", 1000, "overlap", 0));
+        assertThat(kb.getStatus()).isEqualTo(KbStatus.ready);
+        assertThat(kb.getChunkingUsed()).isEqualTo(new com.conduit.backendgateway.domain.rag.ChunkingUsed(
+                com.conduit.backendgateway.domain.rag.KbType.vector, "auto", "structure",
+                java.util.Map.of("chunk_size", 1000, "overlap", 0)));
+    }
+
+    @Test
+    void graphAutoRecordsTheChunkerFromTheGraphIngestResult() {
+        kb.setAgentId(UUID.randomUUID());
+        var cfg = config(com.conduit.backendgateway.domain.rag.KbType.graph, "auto", java.util.Map.of());
+        kb.setChunkingUsed(com.conduit.backendgateway.domain.rag.ChunkingUsed.atUpload(cfg));
+        when(aiServiceClient.graphIngest(anyString(), any(), any(), any(), eq("auto"), any())).thenReturn(
+                new com.conduit.backendgateway.rag.GraphIngestResult(2, 1, 0, 0, "m", 1, 1, "fixed"));
+
+        service.process(kbId, "a.txt", new byte[] {1}, cfg);
+
+        assertThat(kb.getChunkingUsed().method()).isEqualTo("fixed");
+        assertThat(kb.getChunkingUsed().kbType()).isEqualTo(com.conduit.backendgateway.domain.rag.KbType.graph);
+    }
+
+    @Test
+    void failedFileKeepsNoChunkerButKeepsTheStoreItWasMeantFor() {
+        var cfg = config(com.conduit.backendgateway.domain.rag.KbType.hybrid, "auto", java.util.Map.of());
+        kb.setAgentId(UUID.randomUUID());
+        kb.setChunkingUsed(com.conduit.backendgateway.domain.rag.ChunkingUsed.atUpload(cfg));
+        when(aiServiceClient.chunkAndEmbed(anyString(), any(), anyString(), any())).thenThrow(new IllegalStateException("x"));
+
+        service.process(kbId, "a.txt", new byte[] {1}, cfg);
+
+        assertThat(kb.getStatus()).isEqualTo(KbStatus.failed);
+        assertThat(kb.getChunkingUsed().method()).isNull();
+        assertThat(kb.getChunkingUsed().hasGraph()).isTrue(); // xoa file failed van don phan do thi (neu con)
+    }
+
+    @Test
+    void methodUsedFallsBackToTheSentMethodExceptAuto() {
+        var fixed = new com.conduit.backendgateway.domain.rag.RagConfig.Chunking("fixed", java.util.Map.of());
+        var auto = new com.conduit.backendgateway.domain.rag.RagConfig.Chunking("auto", java.util.Map.of());
+        assertThat(KnowledgeBaseIngestionService.methodUsed("structure", auto)).isEqualTo("structure");
+        assertThat(KnowledgeBaseIngestionService.methodUsed(null, fixed)).isEqualTo("fixed");
+        assertThat(KnowledgeBaseIngestionService.methodUsed(null, auto)).isNull();
+        assertThat(KnowledgeBaseIngestionService.methodUsed(null, null)).isNull();
+    }
+
     private static String literal(double value) {
         return KnowledgeBaseIngestionService.toVectorLiteral(vector(value));
     }

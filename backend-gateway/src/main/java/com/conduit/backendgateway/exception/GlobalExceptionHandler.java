@@ -93,6 +93,19 @@ public class GlobalExceptionHandler {
                 .body(ErrorResponse.of("invalid_file", ex.getMessage()));
     }
 
+    @ExceptionHandler(KnowledgeFileBusyException.class)
+    public ResponseEntity<ErrorResponse> handleKnowledgeFileBusy(KnowledgeFileBusyException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ErrorResponse.of("file_processing", ex.getMessage()));
+    }
+
+    @ExceptionHandler(KnowledgeFileDeleteException.class)
+    public ResponseEntity<ErrorResponse> handleKnowledgeFileDelete(KnowledgeFileDeleteException ex) {
+        log.warn("Knowledge file delete failed", ex);
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+                .body(ErrorResponse.of("file_delete_failed", ex.getMessage()));
+    }
+
     @ExceptionHandler(MissingServletRequestPartException.class)
     public ResponseEntity<ErrorResponse> handleMissingPart(MissingServletRequestPartException ex) {
         // Multipart thieu phan "file" -> 400, khong roi xuong 500 chung.

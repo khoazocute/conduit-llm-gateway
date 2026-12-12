@@ -12,8 +12,11 @@ public final class RagConfigOptions {
 
     /**
      * Phuong phap chunking (D21 (b)). Trung dung chuoi ma ai-service (chunking.METHOD_PARAMS) nhan.
+     * K4: "auto" = ai-service tu chon structure (van ban co tieu de ro) hoac fixed (chunking.detect_structure);
+     * la mac dinh cua form cho cau hinh moi.
      */
-    public static final Set<String> CHUNKING_METHODS = Set.of("fixed", "recursive", "structure", "semantic");
+    public static final Set<String> CHUNKING_METHODS =
+            Set.of("auto", "fixed", "recursive", "structure", "semantic");
 
     /**
      * Khoa tham so cho phep trong chunking.params theo tung phuong phap (ten phia Conduit; backend
@@ -21,21 +24,57 @@ public final class RagConfigOptions {
      * vi de ai-service tra 422 luc nap tai lieu.
      */
     public static final Map<String, Set<String>> CHUNKING_PARAMS = Map.of(
+            // auto chi nhan tham so ma CA structure lan fixed deu hieu (ai-service chunking.AUTO_PARAMS).
+            "auto", Set.of("chunk_size", "overlap"),
             "fixed", Set.of("chunk_size", "overlap"),
             "recursive", Set.of("chunk_size", "overlap"),
             "structure", Set.of("chunk_size", "overlap", "min_size"),
             "semantic", Set.of("chunk_size", "min_size", "breakpoint_percentile", "buffer"));
 
-    /** Cac buoc pipeline tuyen tinh (TASK-80), theo DUNG thu tu chay. */
-    public static final List<String> PIPELINE_STEPS =
-            List.of("analyze_query", "retrieve", "build_context", "call_llm");
+    /**
+     * Danh muc module cua pipeline (D21 (c)), theo thu tu CHUAN. Creator co the doi thu tu tren giao dien, mien la
+     * thoa luat o AgentRagConfigService.normalizePipeline (chi kiem cac buoc dang bat).
+     */
+    public static final List<String> PIPELINE_STEPS = List.of(
+            "detect_language", "rewrite_query", "recall_memory", "retrieve", "filter_relevance",
+            "build_context", "call_llm");
 
-    /** Bat/tat mac dinh khi creator khong gui buoc do. Phan tich cau hoi tat de khong ton them 1 luot LLM. */
+    /** Ten cu van duoc nhan (cau hinh da luu truoc 07/12 dung analyze_query); khi luu se doi sang ten moi. */
+    public static final Map<String, String> STEP_ALIASES = Map.of("analyze_query", "rewrite_query");
+
+    /**
+     * Bat/tat mac dinh khi creator khong gui buoc do. rewrite_query tat de khong ton them 1 luot LLM;
+     * detect_language/recall_memory tat. filter_relevance BAT (09/12): moi agent theo che do "uu tien tai lieu",
+     * nguong mac dinh app.rag.relevance.max-distance (hieu chinh, xem application.yml).
+     */
     public static final Map<String, Boolean> PIPELINE_DEFAULTS = Map.of(
-            "analyze_query", false,
+            "detect_language", false,
+            "rewrite_query", false,
+            "recall_memory", false,
             "retrieve", true,
+            "filter_relevance", true,
             "build_context", true,
             "call_llm", true);
+
+    /** Kieu tham so cua module. */
+    public enum ParamType { INT, NUMBER, BOOLEAN }
+
+    /** Mot tham so cua module: kieu va khoang gia tri (min/max bo qua voi BOOLEAN). */
+    public record ParamSpec(ParamType type, double min, double max) {
+    }
+
+    /** Tham so cho phep cua tung module; module khong co trong map thi khong nhan tham so nao. */
+    public static final Map<String, Map<String, ParamSpec>> STEP_PARAMS = Map.of(
+            "rewrite_query", Map.of(
+                    "use_history", new ParamSpec(ParamType.BOOLEAN, 0, 0),
+                    "history_turns", new ParamSpec(ParamType.INT, 1, 10)),
+            "recall_memory", Map.of(
+                    "top_k", new ParamSpec(ParamType.INT, 1, 5)),
+            "retrieve", Map.of(
+                    "top_k", new ParamSpec(ParamType.INT, 1, 20),
+                    "context_chars", new ParamSpec(ParamType.INT, 500, 20000)),
+            "filter_relevance", Map.of(
+                    "max_distance", new ParamSpec(ParamType.NUMBER, 0.01, 2.0)));
 
     public static final int TOP_K_MIN = 1;
     public static final int TOP_K_MAX = 20;

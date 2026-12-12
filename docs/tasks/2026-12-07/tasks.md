@@ -43,12 +43,12 @@ Luật, chỉ kiểm các bước đang bật:
 - `build_context` cần có `retrieve` hoặc `recall_memory`.
 - `call_llm` đứng cuối.
 - Mỗi module tối đa một lần.
-- Vi phạm trả 400, nêu rõ luật. Cấu hình cũ 4 bước vẫn hợp lệ; bước thiếu được chèn vào vị trí chuẩn, mặc định tắt.
+- Vi phạm trả 400, nêu rõ luật. Cấu hình cũ 4 bước vẫn hợp lệ; bước thiếu được chèn vào vị trí chuẩn, mặc định tắt. **Đổi 09/12 (H2):** riêng `filter_relevance` thiếu thì được chèn **bật** (khi `retrieve` bật) với ngưỡng hệ thống 0,67, nên agent đã lưu cấu hình trước 09/12 cũng chuyển sang chế độ "ưu tiên tài liệu" mà không cần lưu lại (Khoa đồng ý ở review 10/12).
 
 ### 2.4 Khung thực thi (Hùng cài, mốc M1)
 - `PipelineStepHandler { String name(); void apply(PipelineState s, Map<String,Object> params); }`
 - `PipelineState`: question, query, language, history, chunks, memories, referenceContext, grounded, callLlm.
-- `RetrievalSource { List<RetrievedChunk> retrieve(PipelineState s, int limit); }`: có nguồn kho của agent (vector, graph, lai) và nguồn file của hội thoại (Khoa cài ở K3). Gộp theo khoảng cách cosine, rồi lọc ngưỡng, rồi cắt theo ngân sách.
+- `RetrievalSource { List<RetrievedChunk> retrieve(PipelineState s, int limit); }`: có nguồn kho của agent (vector, graph, lai) và nguồn file của hội thoại (Khoa cài ở K3). Gộp theo khoảng cách cosine, rồi lọc ngưỡng, rồi cắt theo ngân sách. **Thực tế (review 10/12):** `retrieve` gộp rồi cắt theo `top_k`/`context_chars`, sau đó module `filter_relevance` mới lọc ngưỡng. Với kho vector kết quả y hệt (cả hai phép đều giữ một tiền tố của danh sách đã xếp theo khoảng cách); với kho lai (xếp theo RRF) một đoạn xa có thể chiếm ngân sách rồi bị lọc. Giữ nguyên, ghi vào báo cáo.
 
 ### 2.5 Bộ nhớ (Khoa cài, Hùng gọi): `ConversationMemoryService`
 - `List<ChatTurn> promptHistory(conversationId)`: tóm tắt cộng N lượt gần nhất.
@@ -143,7 +143,7 @@ Bổ sung bản đăng ký TASK-83 trong `log-hung.md` **trước khi chạy**, 
 - **TTFT và độ trễ đầu-cuối:** 30 lượt qua backend thật, đo tới sự kiện `chunk` đầu tiên; báo trung bình và p95.
 - **Giữ nguyên:** 4 cấu hình cắt (fixed-1000, structure-300/500/1000), ngân sách 5.000 ký tự, luật quyết định theo F1 gộp với paired bootstrap. Faithfulness và Answer Relevancy chỉ để mô tả.
 - **Chi phí (D1):** chạy `--mode count` lại, báo số lượt, model, ước lượng token, **chờ Hùng duyệt** rồi mới chạy thật. Ước 2-2,5 USD, trần đề xuất 3 USD.
-- Áp kết quả: cách cắt và `context_chars` mặc định theo `decision.json`; bảng chỉ số chuẩn vào `docs/experiment-results.md` mục 20 và báo cáo 5.4.2 (mỗi chỉ số: đo gì, tính thế nào, đơn vị và chiều tốt, nguồn).
+- Áp kết quả: cách cắt và `context_chars` mặc định theo `decision.json`; bảng chỉ số chuẩn vào `docs/experiment-results.md` mục 21 (mục 20 là hiệu chỉnh ngưỡng liên quan) và báo cáo 5.4.2 (mỗi chỉ số: đo gì, tính thế nào, đơn vị và chiều tốt, nguồn).
 
 ## 6. Mốc và thứ tự
 

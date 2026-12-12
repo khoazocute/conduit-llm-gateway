@@ -287,6 +287,42 @@ class ChatServiceTest {
     }
 
     @Test
+    void whenNoPassageIsRelevantTheAnswerIsMarkedNotGroundedAndTheModelGetsTheNoDocumentInstruction() {
+        // H2 "uu tien tai lieu": agent co tai lieu nhung khong doan nao du gan -> grounded=false (V8), SSE `sources`
+        // mang grounded=false, va prompt chua cau mo dau bat buoc de model noi ro tai lieu khong co thong tin.
+        agent.setRagConfig(new com.conduit.backendgateway.domain.rag.RagConfig(
+                com.conduit.backendgateway.domain.rag.KbType.vector,
+                new com.conduit.backendgateway.domain.rag.RagConfig.Chunking("fixed", Map.of()), 5,
+                List.of(new com.conduit.backendgateway.domain.rag.RagConfig.PipelineStep(
+                        "filter_relevance", true, Map.of("max_distance", 0.5)))));
+        com.conduit.backendgateway.repository.KnowledgeBaseRepository.RetrievedChunk far =
+                mock(com.conduit.backendgateway.repository.KnowledgeBaseRepository.RetrievedChunk.class);
+        when(far.getSourceFile()).thenReturn("chinh-sach.txt");
+        when(far.getChunkIndex()).thenReturn(1);
+        when(far.getDistance()).thenReturn(0.93);
+        when(far.getChunkText()).thenReturn("DOAN XA CHU DE");
+        when(knowledgeRetrievalService.retrieve(agent.getId(), "thoi tiet hom nay", 5)).thenReturn(List.of(far));
+        when(knowledgeRetrievalService.hasDocuments(agent.getId())).thenReturn(true);
+        when(proxyChatClient.complete(eq("conduit-pool"), any()))
+                .thenReturn(new ChatCompletionResult("tra loi", "gpt-4o-mini", 10, 1, 300));
+
+        chatService.sendMessage(CONVERSATION, USER, "thoi tiet hom nay", emitter);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<com.conduit.backendgateway.adapter.ChatTurn>> sent = ArgumentCaptor.forClass(List.class);
+        verify(proxyChatClient).complete(eq("conduit-pool"), sent.capture());
+        assertThat(sent.getValue()).anyMatch(t -> t.content().contains(
+                com.conduit.backendgateway.rag.ReferenceContext.NO_DOC_PHRASE));
+        ArgumentCaptor<Message> saved = ArgumentCaptor.forClass(Message.class);
+        verify(messageRepository, org.mockito.Mockito.atLeastOnce()).saveAndFlush(saved.capture());
+        Message assistant = saved.getAllValues().stream()
+                .filter(m -> m.getRole() == MessageRole.assistant).findFirst().orElseThrow();
+        assertThat(assistant.getGrounded()).isFalse();
+        assertThat(assistant.getRagSources()).isNull(); // khong doan nao duoc dung de tra loi
+        assertThat(emitter.events).anyMatch(e -> e.contains("sources") && e.contains("grounded=false"));
+    }
+
+    @Test
     void answerStoresAndStreamsWhichChunksWereUsedButNeverTheirText() {
         // Audit RAG (V7) + trich dan nguon: messages.rag_sources = (file, so doan, khoang cach), khong co noi dung doan.
         agent.setRagConfig(new com.conduit.backendgateway.domain.rag.RagConfig(

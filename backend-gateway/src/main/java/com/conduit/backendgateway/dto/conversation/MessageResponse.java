@@ -17,6 +17,7 @@ public record MessageResponse(
         @JsonProperty("model_used") String modelUsed,
         @JsonProperty("latency_ms") Integer latencyMs,
         @JsonProperty("rag_sources") List<RagSource> ragSources,
+        Boolean grounded,
         @JsonProperty("created_at") Instant createdAt) {
 
     public static MessageResponse from(Message message) {
@@ -29,6 +30,7 @@ public record MessageResponse(
                 message.getModelUsed(),
                 message.getLatencyMs(),
                 message.getRagSources(),
+                message.getGrounded(),
                 message.getCreatedAt());
     }
 }

@@ -225,6 +225,33 @@ class ChunkEmbedEndpointMethodTest(EndpointTestBase):
             self.assertEqual(self.post("agentic").status_code, 422)
             fake.assert_not_called()
 
+    def test_auto_picks_structure_for_document_with_headings(self):
+        # K4: 3 tiêu đề phủ gần hết văn bản -> structure; method giữ giá trị yêu cầu, method_used là chunker thật.
+        doc = DOC + "# Kết luận\n" + "RAG phù hợp cho tài liệu nội bộ. " * 8
+        with mock.patch.object(main, "embed", side_effect=fake_embed):
+            r = self.post("auto", {"size": 1000, "overlap": 0}, data=doc.encode())
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        self.assertEqual((body["method"], body["method_used"]), ("auto", "structure"))
+        self.assertEqual([c["metadata"]["heading"] for c in body["chunks"]], ["Giới thiệu", "Chi phí", "Kết luận"])
+        self.assertTrue(all(c["method"] == "structure" for c in body["chunks"]))
+
+    def test_auto_falls_back_to_fixed_with_env_sizes(self):
+        # DOC chỉ có 2 tiêu đề -> mặc định fixed; không gửi tham số thì dùng CHUNK_SIZE/CHUNK_OVERLAP như cũ.
+        with mock.patch.object(main, "embed", side_effect=fake_embed):
+            r = self.post("auto", {})
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        self.assertEqual((body["method_used"], body["params"]), ("fixed", {"size": 300, "overlap": 50}))
+        self.assertTrue(all(c["method"] == "fixed" and len(c["text"]) <= 300 for c in body["chunks"]))
+
+    def test_auto_rejects_params_of_one_method_only(self):
+        with mock.patch.object(main, "embed") as fake:
+            for params in ({"min_size": 100}, {"breakpoint_percentile": 90}, "not json"):
+                with self.subTest(params=params):
+                    self.assertEqual(self.post("auto", params).status_code, 422)
+            fake.assert_not_called()
+
     def test_chunks_are_embedded_in_byte_limited_batches(self):
         # Lỗi thật 02/12: gửi mọi đoạn trong 1 request -> OpenAI 400 "max 300000 tokens per request"
         # (OpenAI ước token = byte UTF-8 / 4). Nay chia lô theo byte, giữ đúng thứ tự vector.

@@ -12,7 +12,7 @@ import java.util.Set;
  */
 public final class ChunkingParams {
 
-    private static final Set<String> SIZE_METHODS = Set.of("fixed", "recursive", "structure");
+    private static final Set<String> SIZE_METHODS = Set.of("auto", "fixed", "recursive", "structure");
 
     private ChunkingParams() {
     }

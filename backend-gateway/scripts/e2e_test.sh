@@ -349,6 +349,36 @@ RESP=$(http PUT "$RAG_URL" '{"kb_type":"vector","chunking":{"method":"structure"
 split_body_code "$RESP"
 check "RAG: structure + chi truy hoi (call_llm tat) -> 200" "200" "$CODE" "$BODY"
 
+# D21 (c): pipeline module doi thu tu duoc; sai luat thu tu / tham so -> 400 kem ten luat
+PIPE_OK='{"kb_type":"vector","chunking":{"method":"fixed","params":{"chunk_size":800}},"top_k":4,"pipeline":[{"step":"rewrite_query","enabled":true,"params":{"use_history":false}},{"step":"detect_language","enabled":true},{"step":"retrieve","enabled":true,"params":{"context_chars":3000}},{"step":"filter_relevance","enabled":true,"params":{"max_distance":0.6}},{"step":"build_context","enabled":true},{"step":"call_llm","enabled":true}]}'
+RESP=$(http PUT "$RAG_URL" "$PIPE_OK" -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+check "RAG pipeline: doi thu tu hop le (rewrite truoc detect, filter sau retrieve) -> 200" "200" "$CODE" "$BODY"
+echo "$BODY" | grep -q '"step":"rewrite_query".*"step":"detect_language".*"step":"retrieve"' && check "RAG pipeline: thu tu creator chon duoc giu nguyen" "true" "true" "" || check "RAG pipeline: thu tu creator chon duoc giu nguyen" "true" "false" "$BODY"
+echo "$BODY" | grep -q '"context_chars":3000' && check "RAG pipeline: tham so module duoc luu" "true" "true" "" || check "RAG pipeline: tham so module duoc luu" "true" "false" "$BODY"
+
+PIPE_BAD='{"kb_type":"vector","chunking":{"method":"fixed","params":{"chunk_size":800}},"top_k":4,"pipeline":[{"step":"filter_relevance","enabled":true},{"step":"retrieve","enabled":true},{"step":"build_context","enabled":true},{"step":"call_llm","enabled":true}]}'
+RESP=$(http PUT "$RAG_URL" "$PIPE_BAD" -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+check "RAG pipeline: filter_relevance truoc retrieve -> 400" "400" "$CODE" "$BODY"
+echo "$BODY" | grep -q 'must come before' && check "RAG pipeline: loi neu ro luat thu tu" "true" "true" "" || check "RAG pipeline: loi neu ro luat thu tu" "true" "false" "$BODY"
+
+PIPE_LAST='{"kb_type":"vector","chunking":{"method":"fixed","params":{"chunk_size":800}},"top_k":4,"pipeline":[{"step":"call_llm","enabled":true},{"step":"retrieve","enabled":true}]}'
+RESP=$(http PUT "$RAG_URL" "$PIPE_LAST" -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+check "RAG pipeline: call_llm khong o cuoi -> 400" "400" "$CODE" "$BODY"
+
+PIPE_PARAM='{"kb_type":"vector","chunking":{"method":"fixed","params":{"chunk_size":800}},"top_k":4,"pipeline":[{"step":"retrieve","enabled":true,"params":{"top_k":99}},{"step":"call_llm","enabled":true}]}'
+RESP=$(http PUT "$RAG_URL" "$PIPE_PARAM" -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+check "RAG pipeline: tham so ngoai khoang (top_k=99) -> 400" "400" "$CODE" "$BODY"
+
+PIPE_OLD='{"kb_type":"vector","chunking":{"method":"fixed","params":{"chunk_size":800}},"top_k":4,"pipeline":[{"step":"analyze_query","enabled":true},{"step":"retrieve","enabled":true},{"step":"build_context","enabled":true},{"step":"call_llm","enabled":true}]}'
+RESP=$(http PUT "$RAG_URL" "$PIPE_OLD" -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+check "RAG pipeline: cau hinh 4 buoc cu (analyze_query) van hop le -> 200" "200" "$CODE" "$BODY"
+echo "$BODY" | grep -q '"step":"rewrite_query","enabled":true' && check "RAG pipeline: analyze_query duoc doi thanh rewrite_query" "true" "true" "" || check "RAG pipeline: analyze_query duoc doi thanh rewrite_query" "true" "false" "$BODY"
+
 RESP=$(curl -s -w "\n%{http_code}" "$BASE/agents/$AGENT_ID")
 split_body_code "$RESP"
 echo "$BODY" | grep -q 'rag_config\|kb_type' && check "RAG: GET /agents/{id} cong khai khong lo rag_config" "absent" "present" "$BODY" || check "RAG: GET /agents/{id} cong khai khong lo rag_config" "absent" "absent" ""
@@ -359,6 +389,81 @@ check "RAG: admin DELETE rag-config -> 204" "204" "$CODE" "$BODY"
 RESP=$(curl -s -w "\n%{http_code}" "$RAG_URL" -H "Authorization: Bearer $CREATOR_ACCESS")
 split_body_code "$RESP"
 echo "$BODY" | grep -q '"rag_config":null' && check "RAG: sau DELETE -> rag_config null" "true" "true" "" || check "RAG: sau DELETE -> rag_config null" "true" "false" "$BODY"
+
+# --- 18d. K3: nguoi mua dinh kem file vao hoi thoai (POST/GET/DELETE /conversations/{id}/files) ---
+# Mua agent qua Mock Payment (webhook ky HMAC) de mo hoi thoai. Upload txt nho -> ai-service embedding 1 lan
+# (text-embedding-3-small, vai token); ai-service khong chay thi file chuyen failed, cac check van dung.
+MOCK_SECRET="${MOCK_WEBHOOK_SECRET:-dev-only-mock-webhook-secret}"
+RESP=$(http POST "$BASE/agents/$AGENT_ID/purchases" '{"payment_method":"mock"}' -H "Authorization: Bearer $BUYER_ACCESS")
+split_body_code "$RESP"
+K3_TX=$(json_get "$BODY" "transaction_ref")
+K3_WH="{\"transaction_ref\":\"$K3_TX\",\"result\":\"success\"}"
+K3_SIG=$(printf '%s' "$K3_WH" | openssl dgst -sha256 -hmac "$MOCK_SECRET" | awk '{print $NF}')
+curl -s -o /dev/null -X POST "$BASE/payments/webhook/mock" -H "Content-Type: application/json" \
+  -H "X-Webhook-Signature: $K3_SIG" -d "$K3_WH"
+RESP=$(http POST "$BASE/conversations" "{\"agent_id\":\"$AGENT_ID\"}" -H "Authorization: Bearer $BUYER_ACCESS")
+split_body_code "$RESP"
+check "K3: buyer mo hoi thoai sau khi mua -> 201" "201" "$CODE" "$BODY"
+K3_CONV=$(json_get "$BODY" "id")
+FILES_URL="$BASE/conversations/$K3_CONV/files"
+# Duong dan tuong doi: curl ban Windows khong doc duoc duong dan /tmp cua git-bash trong -F file=@...
+K3_TXT="e2e-k3-${RUN_ID}.txt"
+printf 'Ghi chu rieng cua nguoi mua %s: ma don hang E2E-%s.\n' "$RUN_ID" "$RUN_ID" > "$K3_TXT"
+
+RESP=$(curl -s -w "\n%{http_code}" -X POST "$FILES_URL" -H "Authorization: Bearer $BUYER_ACCESS" \
+  -F "file=@$K3_TXT;filename=ghi-chu.txt;type=text/plain")
+split_body_code "$RESP"
+check "K3: chu hoi thoai upload file -> 202" "202" "$CODE" "$BODY"
+K3_FILE=$(json_get "$BODY" "id")
+echo "$BODY" | grep -q '"requested_method":"auto"' && check "K3: file nguoi mua luon cat auto" "true" "true" "" || check "K3: file nguoi mua luon cat auto" "true" "false" "$BODY"
+
+RESP=$(curl -s -w "\n%{http_code}" -X POST "$FILES_URL" -H "Authorization: Bearer $BUYER_ACCESS" \
+  -F "file=@$K3_TXT;filename=virus.exe;type=application/octet-stream")
+split_body_code "$RESP"
+check "K3: upload file khong phai pdf/txt -> 400" "400" "$CODE" "$BODY"
+
+RESP=$(http GET "$FILES_URL" "" -H "Authorization: Bearer $BUYER_ACCESS")
+split_body_code "$RESP"
+check "K3: chu hoi thoai GET files -> 200" "200" "$CODE" "$BODY"
+echo "$BODY" | grep -q '"file_name":"ghi-chu.txt"' && check "K3: danh sach co file vua upload" "true" "true" "" || check "K3: danh sach co file vua upload" "true" "false" "$BODY"
+
+for WHO in "SELF_CREATOR_ACCESS:nguoi khac" "CREATOR_ACCESS:chu agent"; do
+  VAR="${WHO%%:*}"; LABEL="${WHO#*:}"; TOKEN="${!VAR}"
+  RESP=$(http GET "$FILES_URL" "" -H "Authorization: Bearer $TOKEN")
+  split_body_code "$RESP"
+  check "K3: $LABEL GET files hoi thoai cua buyer -> 403" "403" "$CODE" "$BODY"
+  RESP=$(curl -s -w "\n%{http_code}" -X POST "$FILES_URL" -H "Authorization: Bearer $TOKEN" \
+    -F "file=@$K3_TXT;filename=x.txt;type=text/plain")
+  split_body_code "$RESP"
+  check "K3: $LABEL upload vao hoi thoai cua buyer -> 403" "403" "$CODE" "$BODY"
+  RESP=$(http DELETE "$FILES_URL/$K3_FILE" "" -H "Authorization: Bearer $TOKEN")
+  split_body_code "$RESP"
+  check "K3: $LABEL xoa file cua buyer -> 403" "403" "$CODE" "$BODY"
+done
+RESP=$(http GET "$FILES_URL" "")
+split_body_code "$RESP"
+check "K3: an danh GET files -> 401" "401" "$CODE" "$BODY"
+RESP=$(http GET "$BASE/agents/$AGENT_ID/knowledge-base" "" -H "Authorization: Bearer $CREATOR_ACCESS")
+split_body_code "$RESP"
+echo "$BODY" | grep -q 'ghi-chu.txt' && check "K3: kho cua agent khong chua file nguoi mua" "absent" "present" "$BODY" || check "K3: kho cua agent khong chua file nguoi mua" "absent" "absent" ""
+
+# Doi file het processing (ready hoac failed) roi xoa; processing thi xoa tra 409.
+for i in $(seq 1 30); do
+  RESP=$(http GET "$FILES_URL" "" -H "Authorization: Bearer $BUYER_ACCESS")
+  split_body_code "$RESP"
+  echo "$BODY" | grep -q '"status":"processing"' || break
+  sleep 1
+done
+RESP=$(http DELETE "$FILES_URL/$K3_FILE" "" -H "Authorization: Bearer $BUYER_ACCESS")
+split_body_code "$RESP"
+check "K3: chu hoi thoai xoa file -> 204" "204" "$CODE" "$BODY"
+RESP=$(http GET "$FILES_URL" "" -H "Authorization: Bearer $BUYER_ACCESS")
+split_body_code "$RESP"
+check "K3: sau khi xoa danh sach rong" "[]" "$BODY" "$BODY"
+RESP=$(http DELETE "$FILES_URL/$K3_FILE" "" -H "Authorization: Bearer $BUYER_ACCESS")
+split_body_code "$RESP"
+check "K3: xoa lai file da xoa -> 404" "404" "$CODE" "$BODY"
+rm -f "$K3_TXT"
 
 # --- 19. PATCH published agent by owner -> 409 ---
 RESP=$(curl -s -w "\n%{http_code}" -X PATCH "$BASE/agents/$AGENT_ID" \

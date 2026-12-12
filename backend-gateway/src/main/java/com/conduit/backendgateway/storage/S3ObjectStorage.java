@@ -38,6 +38,22 @@ public class S3ObjectStorage implements ObjectStorage {
         return "s3://" + bucket + "/" + key;
     }
 
+    // S3 DeleteObject von idempotent (key khong ton tai van tra 204). Chi nhan dia chi thuoc DUNG bucket cua
+    // Conduit: file_url doc tu DB, nhung tu choi chu dong thay vi xoa nham bucket khac neu du lieu bi sua tay.
+    @Override
+    public void delete(String fileUrl) {
+        String key = keyOf(fileUrl, bucket);
+        s3.deleteObject(b -> b.bucket(bucket).key(key));
+    }
+
+    static String keyOf(String fileUrl, String bucket) {
+        String prefix = "s3://" + bucket + "/";
+        if (fileUrl == null || !fileUrl.startsWith(prefix) || fileUrl.length() == prefix.length()) {
+            throw new IllegalArgumentException("File URL is not in bucket " + bucket);
+        }
+        return fileUrl.substring(prefix.length());
+    }
+
     // Tao bucket lan dau can (khong lam luc khoi dong, de test/context khong phu thuoc kho file).
     private void ensureBucket() {
         if (bucketReady) {

@@ -2,21 +2,28 @@
 
 import { use, useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { AgentMemories } from "@/components/agent-memories";
+import { ChatAttachments } from "@/components/chat-attachments";
 import { ChatMarkdown } from "@/components/chat-markdown";
 import { useAuth } from "@/context/auth-context";
 import { API_BASE_URL, ApiClientError, apiFetch } from "@/lib/api/client";
 import type {
   ChatMessage,
+  ChatSourcesEvent,
   Conversation,
   ConversationListResponse,
   MessageListResponse,
   RagSource,
 } from "@/lib/api/types";
 
-// "policy.txt (chunks 2, 5); faq.txt (chunk 0)": which documents the answer was grounded on.
+// "policy.txt (chunks 2, 5); your file notes.txt (chunk 0)": which documents the answer was grounded on.
+// K3: files the user attached to this chat (origin "conversation") are labelled "your file".
 function formatSources(sources: RagSource[]): string {
   const byFile = new Map<string, number[]>();
-  for (const s of sources) byFile.set(s.source_file, [...(byFile.get(s.source_file) ?? []), s.chunk_index]);
+  for (const s of sources) {
+    const key = `${s.origin === "conversation" ? "your file " : ""}${s.source_file}`;
+    byFile.set(key, [...(byFile.get(key) ?? []), s.chunk_index]);
+  }
   return [...byFile.entries()]
     .map(([file, idx]) => `${file} (chunk${idx.length > 1 ? "s" : ""} ${idx.join(", ")})`)
     .join("; ");
@@ -34,6 +41,7 @@ async function streamChat(
   content: string,
   token: string,
   onChunk: (delta: string) => void,
+  onSources: (event: ChatSourcesEvent) => void,
   onDone: (message: ChatMessage) => void,
   onError: (message: string) => void,
 ) {
@@ -70,6 +78,7 @@ async function streamChat(
       const data = JSON.parse(dataLine.slice("data:".length).trim());
 
       if (eventName === "chunk") onChunk(data.delta ?? "");
+      else if (eventName === "sources") onSources(data as ChatSourcesEvent);
       else if (eventName === "done") onDone(data.message as ChatMessage);
       else if (eventName === "error") onError(data.message ?? "Unknown error");
     }
@@ -84,6 +93,8 @@ export default function AgentChatPage({ params }: ChatPageProps) {
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(true);
+  // Bumped after each answer so the memory panel looks for newly saved memories.
+  const [memoryRefresh, setMemoryRefresh] = useState(0);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const setup = useCallback(async () => {
@@ -151,13 +162,23 @@ export default function AgentChatPage({ params }: ChatPageProps) {
     setInput("");
     setSending(true);
 
+    // SSE "sources" ({sources, grounded}) arrives right before "done": keep it and attach it to the answer.
+    let sources: ChatSourcesEvent | null = null;
     await streamChat(
       conversation.id,
       content,
       accessToken,
       () => {},
+      (event) => {
+        sources = event;
+      },
       (message) => {
-        setMessages((prev) => [...prev, message]);
+        const received: ChatSourcesEvent | null = sources;
+        const withSources: ChatMessage = received
+          ? { ...message, rag_sources: received.sources, grounded: received.grounded }
+          : message;
+        setMessages((prev) => [...prev, withSources]);
+        setMemoryRefresh((n) => n + 1);
         if (message.credit_charged) {
           toast.success(`-${message.credit_charged} credit`);
         }
@@ -180,6 +201,17 @@ export default function AgentChatPage({ params }: ChatPageProps) {
           <h1 className="page-title">Chat</h1>
         </div>
       </div>
+
+      {conversation && accessToken && (
+        <details className="card" style={{ padding: "10px 16px", marginBottom: 12 }}>
+          <summary style={{ cursor: "pointer", fontSize: "var(--t-2)" }}>Files &amp; memory</summary>
+          <div className="stack-md" style={{ marginTop: 12 }}>
+            <ChatAttachments conversationId={conversation.id} token={accessToken} />
+            <div className="divider" />
+            <AgentMemories agentId={agentId} token={accessToken} refreshKey={memoryRefresh} />
+          </div>
+        </details>
+      )}
 
       <div className="card" style={{ flex: 1, overflowY: "auto", padding: 16, display: "flex", flexDirection: "column", gap: 10 }}>
         {loading ? (
@@ -205,6 +237,16 @@ export default function AgentChatPage({ params }: ChatPageProps) {
                 <ChatMarkdown text={m.content} />
               ) : (
                 <span style={{ whiteSpace: "pre-wrap" }}>{m.content}</span>
+              )}
+              {m.role === "assistant" && m.grounded === false && (
+                <div style={{ marginTop: 6 }}>
+                  <span
+                    className="badge badge-warn"
+                    title="The agent's documents have no relevant passage for this question: the answer comes from general knowledge."
+                  >
+                    Ngoài tài liệu
+                  </span>
+                </div>
               )}
               {m.role === "assistant" && m.rag_sources && m.rag_sources.length > 0 && (
                 <div className="faint mono" style={{ fontSize: "var(--t-1)", marginTop: 6 }}>

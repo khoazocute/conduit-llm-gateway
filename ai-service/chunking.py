@@ -504,7 +504,11 @@ def chunk_structure(
     # Nhóm cuối quá ngắn -> gộp ngược vào nhóm trước nếu vừa.
     if (len(groups) >= 2 and _span_length(text, groups[-1][0], groups[-1][1]) < min_size
             and _span_length(text, groups[-2][0], groups[-1][1]) <= size):
-        groups[-2][1] = groups.pop()[1]
+        # pop() TRƯỚC rồi mới trỏ nhóm đứng trước. Bản cũ `groups[-2][1] = groups.pop()[1]` sai: Python tính vế phải
+        # (pop) trước, nên groups[-2] trỏ lùi thêm một nhóm -> lặp một mục trong 2 đoạn (>= 3 nhóm) hoặc IndexError
+        # (đúng 2 nhóm). Phát hiện 07/12 khi làm K4; ảnh hưởng TASK-76b ghi ở docs/tasks/2026-12-07/log-khoa.md.
+        last = groups.pop()
+        groups[-1][1] = last[1]
 
     chunks: list[Chunk] = []
     for g_start, g_end, _ in groups:
@@ -540,6 +544,45 @@ DEFAULT_OVERLAP = 0
 DEFAULT_MIN_SIZE = 200
 
 
+# K4 (07/12/2026): "auto" KHÔNG phải một chunker mà là luật chọn chunker theo văn bản (detect_structure), nên không
+# nằm trong METHOD_PARAMS. Chỉ nhận tham số mà CẢ HAI đích (structure, fixed) đều hiểu, để creator đặt một lần.
+AUTO_METHOD = "auto"
+AUTO_PARAMS = frozenset({"size", "overlap"})
+# Luật trong docs/tasks/2026-12-07/tasks.md (K4): >= 3 tiêu đề VÀ phần văn bản thuộc mục có tiêu đề > 50%.
+AUTO_MIN_HEADINGS = 3
+AUTO_MIN_COVERAGE = 0.5
+
+
+def detect_structure(text: str) -> str:
+    """Chọn `structure` nếu văn bản có cấu trúc tiêu đề rõ, ngược lại chọn mặc định (`DEFAULT_METHOD`).
+
+    Dùng lại đúng bộ phát hiện tiêu đề của `chunk_structure` (`_sections`), nên "có cấu trúc" ở đây cũng là
+    cấu trúc mà chunk_structure sẽ cắt theo. Độ phủ = số ký tự thuộc các mục có tiêu đề (kể cả dòng tiêu đề)
+    / tổng số ký tự sau normalize. Hai điều kiện cùng lúc để tránh hai kiểu nhận nhầm:
+    - Ít tiêu đề (1-2 dòng trông giống tiêu đề trong văn bản trơn) -> structure gần như không khác recursive.
+    - Nhiều tiêu đề nhưng chỉ ở cuối (ví dụ mục "References" sau một khối văn bản dài không chia mục)
+      -> phần lớn văn bản vẫn không có cấu trúc.
+    """
+    text = normalize(text)
+    if not text:
+        return DEFAULT_METHOD
+    headed = [s for s in _sections(text) if s.path]
+    covered = sum(s.end - s.start for s in headed)
+    if len(headed) >= AUTO_MIN_HEADINGS and covered / len(text) > AUTO_MIN_COVERAGE:
+        return "structure"
+    return DEFAULT_METHOD
+
+
+def resolve_method(text: str, method: str, params: dict | None = None) -> str:
+    """Đổi `auto` thành chunker thật cho văn bản này; phương pháp khác giữ nguyên (chunk() tự kiểm)."""
+    if method != AUTO_METHOD:
+        return method
+    unknown = set(params or {}) - AUTO_PARAMS
+    if unknown:
+        raise ValueError(f"Unknown parameter(s) for 'auto': {sorted(unknown)}")
+    return detect_structure(text)
+
+
 def _scale_defaults(method: str, params: dict) -> None:
     """Người dùng chỉ đặt kích thước đoạn thì `overlap` / `min_size` MẶC ĐỊNH co theo cho hợp lệ.
 
@@ -565,9 +608,13 @@ def chunk(
     """Gọi đúng chunker theo tên. Tham số lạ, sai kiểu hoặc vượt trần -> ValueError.
 
     `embed_fn` chỉ cần cho "semantic" (phương pháp duy nhất tốn phí embedding lúc cắt).
+    `method` = "auto" -> chọn chunker bằng `detect_structure`; các đoạn trả về mang tên chunker thật (`Chunk.method`).
     """
+    method = resolve_method(text, method, params)
     if method not in METHOD_PARAMS:
-        raise ValueError(f"Unknown chunking method '{method}', expected one of {sorted(METHOD_PARAMS)}")
+        raise ValueError(
+            f"Unknown chunking method '{method}', expected one of {sorted([*METHOD_PARAMS, AUTO_METHOD])}"
+        )
     params = dict(params or {})
     unknown = set(params) - METHOD_PARAMS[method]
     if unknown:

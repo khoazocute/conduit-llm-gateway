@@ -152,6 +152,8 @@ export interface RagSource {
   source_file: string;
   chunk_index: number;
   distance: number | null;
+  /** K3: "conversation" = a file the user attached to this chat; absent = the agent's own documents. */
+  origin?: "conversation";
 }
 
 export interface ChatMessage {
@@ -163,7 +165,26 @@ export interface ChatMessage {
   model_used: string | null;
   latency_ms: number | null;
   rag_sources?: RagSource[] | null;
+  /**
+   * V8: true = answered from relevant documents; false = the agent has documents but none was relevant (the answer
+   * opens with the "no information" sentence and labels general knowledge "Ngoài tài liệu:"); null = no RAG.
+   */
+  grounded?: boolean | null;
   created_at: string;
+}
+
+/** SSE "sources" event, sent right before "done" when RAG was used. */
+export interface ChatSourcesEvent {
+  sources: RagSource[];
+  grounded: boolean | null;
+}
+
+/** K2: GET /agents/{id}/memories - what the agent remembers about the signed-in user. */
+export interface UserMemory {
+  id: string;
+  content: string;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface MessageListResponse {
@@ -195,17 +216,32 @@ export interface PurchasedAgentListResponse {
 /** TASK-79 (Flyway V4): RAG config of an agent. Must match backend RagConfigOptions. */
 export type KbType = "vector" | "graph" | "hybrid";
 
-/** Must equal the strings the ai-service chunker accepts (chunking.METHOD_PARAMS). */
-export const CHUNKING_METHODS = ["fixed", "recursive", "structure", "semantic"] as const;
+/**
+ * Must equal the strings the ai-service chunker accepts (chunking.METHOD_PARAMS + "auto").
+ * "auto" (K4): the ai-service picks "structure" for documents with clear headings, otherwise "fixed".
+ */
+export const CHUNKING_METHODS = ["auto", "fixed", "recursive", "structure", "semantic"] as const;
 export type ChunkingMethod = (typeof CHUNKING_METHODS)[number];
 
-/** Linear pipeline steps (TASK-80), in execution order. */
-export const PIPELINE_STEPS = ["analyze_query", "retrieve", "build_context", "call_llm"] as const;
+/** Pipeline modules (D21), in canonical order; the creator can reorder them. Must match backend RagConfigOptions. */
+export const PIPELINE_STEPS = [
+  "detect_language",
+  "rewrite_query",
+  "recall_memory",
+  "retrieve",
+  "filter_relevance",
+  "build_context",
+  "call_llm",
+] as const;
 export type PipelineStepName = (typeof PIPELINE_STEPS)[number];
+
+/** Module params (backend RagConfigOptions.STEP_PARAMS). */
+export type PipelineParams = Record<string, number | boolean>;
 
 export interface RagPipelineStep {
   step: PipelineStepName;
   enabled: boolean;
+  params?: PipelineParams | null;
 }
 
 /** Params per method (backend RagConfigOptions.CHUNKING_PARAMS): semantic has no overlap. */
@@ -234,6 +270,17 @@ export interface KnowledgeBaseFile {
   file_url: string;
   status: KbStatus;
   created_at: string;
+  /** K4 (Flyway V9): store + chunking fixed at upload; null for files uploaded before V9. */
+  chunking_used: ChunkingUsed | null;
+}
+
+export interface ChunkingUsed {
+  kb_type: KbType;
+  /** Method of the RAG config at upload time; absent = agent had no RAG config (ai-service default). */
+  requested_method?: ChunkingMethod;
+  /** Chunker that actually ran ("auto" resolved); absent until the file is ready. */
+  method?: Exclude<ChunkingMethod, "auto">;
+  params: ChunkingParams;
 }
 
 export interface RagConfigResponse {

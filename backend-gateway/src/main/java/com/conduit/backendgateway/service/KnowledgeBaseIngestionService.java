@@ -23,6 +23,7 @@ public class KnowledgeBaseIngestionService {
 
     // kb_chunks.embedding la vector(1536) - text-embedding-3-small.
     static final int EMBEDDING_DIMENSIONS = 1536;
+    static final String AUTO_METHOD = "auto";
 
     private static final Logger log = LoggerFactory.getLogger(KnowledgeBaseIngestionService.class);
 
@@ -58,10 +59,11 @@ public class KnowledgeBaseIngestionService {
         try {
             ChunkEmbeddingResult result = embed(fileName, data, chunking);
             List<ChunkEmbeddingResult.Chunk> chunks = validate(result);
-            writeChunksAndMarkReady(knowledgeBaseId, chunks);
+            String methodUsed = methodUsed(result.methodUsed(), chunking);
+            writeChunksAndMarkReady(knowledgeBaseId, chunks, methodUsed);
             // Chi phi embedding hien chi ghi log (usage_logs gan voi tin nhan chat) - xem log-khoa.
-            log.info("Knowledge base ready: kb={} chunks={} model={} prompt_tokens={}",
-                    knowledgeBaseId, chunks.size(), result.model(), result.promptTokens());
+            log.info("Knowledge base ready: kb={} chunks={} method={} model={} prompt_tokens={}",
+                    knowledgeBaseId, chunks.size(), methodUsed, result.model(), result.promptTokens());
         } catch (RuntimeException e) {
             log.warn("Knowledge base ingestion failed: kb={}", knowledgeBaseId, e);
             markFailed(knowledgeBaseId);
@@ -75,8 +77,21 @@ public class KnowledgeBaseIngestionService {
                         ChunkingParams.forAiService(chunking.method(), chunking.params()));
     }
 
+    // K4: chunker THAT da chay. ai-service bao method_used (auto -> structure/fixed); ban ai-service cu khong bao thi
+    // lay phuong phap da gui, tru "auto" (khong biet da chon gi -> null).
+    static String methodUsed(String reported, RagConfig.Chunking chunking) {
+        if (reported != null) {
+            return reported;
+        }
+        if (chunking == null || AUTO_METHOD.equals(chunking.method())) {
+            return null;
+        }
+        return chunking.method();
+    }
+
     // Ghi het cac doan va doi trang thai trong MOT transaction: hoac du doan + ready, hoac khong co doan nao.
-    private void writeChunksAndMarkReady(UUID knowledgeBaseId, List<ChunkEmbeddingResult.Chunk> chunks) {
+    private void writeChunksAndMarkReady(
+            UUID knowledgeBaseId, List<ChunkEmbeddingResult.Chunk> chunks, String methodUsed) {
         transactionTemplate.executeWithoutResult(status -> {
             for (ChunkEmbeddingResult.Chunk chunk : chunks) {
                 int inserted = knowledgeBaseRepository.insertChunk(
@@ -85,7 +100,7 @@ public class KnowledgeBaseIngestionService {
                     throw new IllegalStateException("Knowledge base row disappeared: " + knowledgeBaseId);
                 }
             }
-            setStatus(knowledgeBaseId, KbStatus.ready);
+            markReady(knowledgeBaseId, methodUsed);
         });
     }
 
@@ -109,7 +124,13 @@ public class KnowledgeBaseIngestionService {
                 throw new IllegalStateException("ai-service wrote no graph chunks");
             }
             graphWritten = true;
-            writeChunksAndMarkReady(knowledgeBaseId, chunks);
+            // Hai lan goi cung van ban + cung cau hinh -> ai-service chon cung chunker (detect_structure tat dinh).
+            String methodUsed = methodUsed(embedded.methodUsed(), chunking);
+            if (graph.methodUsed() != null && !graph.methodUsed().equals(methodUsed)) {
+                log.warn("Hybrid knowledge base chunked differently: kb={} vector={} graph={}",
+                        knowledgeBaseId, methodUsed, graph.methodUsed());
+            }
+            writeChunksAndMarkReady(knowledgeBaseId, chunks, methodUsed);
             log.info("Hybrid knowledge base ready: kb={} vector_chunks={} graph_chunks={} entities={} relations={}"
                             + " failed_graph_chunks={} embed_tokens={} graph_prompt_tokens={} graph_completion_tokens={}",
                     knowledgeBaseId, chunks.size(), graph.chunks(), graph.entities(), graph.relations(),
@@ -138,7 +159,8 @@ public class KnowledgeBaseIngestionService {
             if (result == null || result.chunks() == null || result.chunks() == 0) {
                 throw new IllegalStateException("ai-service wrote no graph chunks");
             }
-            transactionTemplate.executeWithoutResult(status -> setStatus(knowledgeBaseId, KbStatus.ready));
+            String methodUsed = methodUsed(result.methodUsed(), chunking);
+            transactionTemplate.executeWithoutResult(status -> markReady(knowledgeBaseId, methodUsed));
             // Chi phi trich quan he (1 luot gpt-4o-mini moi doan) chi ghi log, giong embedding.
             log.info("Knowledge graph ready: kb={} chunks={} entities={} relations={} failed_chunks={} model={}"
                             + " prompt_tokens={} completion_tokens={}",
@@ -156,6 +178,17 @@ public class KnowledgeBaseIngestionService {
         } catch (RuntimeException e) {
             log.error("Could not mark knowledge base failed: kb={}", knowledgeBaseId, e);
         }
+    }
+
+    private void markReady(UUID knowledgeBaseId, String methodUsed) {
+        KnowledgeBase kb = knowledgeBaseRepository.findById(knowledgeBaseId)
+                .orElseThrow(() -> new IllegalStateException("Knowledge base not found: " + knowledgeBaseId));
+        kb.setStatus(KbStatus.ready);
+        // File tai len truoc V9 (chunking_used NULL) khong co kho/cau hinh luc tai len -> de nguyen NULL.
+        if (kb.getChunkingUsed() != null && methodUsed != null) {
+            kb.setChunkingUsed(kb.getChunkingUsed().withMethod(methodUsed));
+        }
+        knowledgeBaseRepository.save(kb);
     }
 
     private void setStatus(UUID knowledgeBaseId, KbStatus status) {

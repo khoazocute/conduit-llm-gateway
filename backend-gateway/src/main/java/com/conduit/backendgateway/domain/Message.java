@@ -57,6 +57,10 @@ public class Message {
     @Column(name = "rag_sources", columnDefinition = "jsonb")
     private List<RagSource> ragSources;
 
+    /** V8: cau tra loi co dua tren tai lieu khong (true/false), null = khong dung RAG hoac khong xac dinh. */
+    @Column(name = "grounded")
+    private Boolean grounded;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

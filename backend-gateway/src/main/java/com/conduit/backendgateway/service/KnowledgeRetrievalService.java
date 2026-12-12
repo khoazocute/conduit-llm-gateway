@@ -41,6 +41,16 @@ public class KnowledgeRetrievalService {
         this.topK = topK;
     }
 
+    /** Agent co tai lieu san sang (vector hoac graph) khong; loi DB thi coi nhu khong (chat van chay). */
+    public boolean hasDocuments(UUID agentId) {
+        try {
+            return agentId != null && knowledgeBaseRepository.hasReadyKnowledgeBase(agentId);
+        } catch (RuntimeException e) {
+            log.warn("RAG hasDocuments failed for agent={}", agentId, e);
+            return false;
+        }
+    }
+
     public String referenceContextFor(UUID agentId, String question) {
         return ReferenceContext.format(retrieve(agentId, question, null), hardenedContext);
     }

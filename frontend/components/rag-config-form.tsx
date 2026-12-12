@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiClientError, apiFetch } from "@/lib/api/client";
+import { DEFAULT_PIPELINE, PipelineEditor, cleanPipeline } from "@/components/pipeline-editor";
 import {
   CHUNKING_METHODS,
   PIPELINE_STEPS,
@@ -10,17 +11,10 @@ import {
   type KbStatus,
   type KbType,
   type KnowledgeBaseFile,
-  type PipelineStepName,
   type RagConfig,
+  type RagPipelineStep,
   type RagConfigResponse,
 } from "@/lib/api/types";
-
-const STEP_LABELS: Record<PipelineStepName, string> = {
-  analyze_query: "Analyze question",
-  retrieve: "Retrieve from knowledge base",
-  build_context: "Build reference context",
-  call_llm: "Call LLM",
-};
 
 const KB_LABELS: Record<KbType, string> = {
   vector: "Vector DB (pgvector)",
@@ -38,13 +32,6 @@ const KB_HINTS: Record<KbType, string> = {
     "Runs both and fuses the two rankings (RRF). It keeps the vector safety net and adds exact entity hits; in our test it scored 84%, not better than vector alone (91%).",
 };
 
-const DEFAULT_STEPS: Record<PipelineStepName, boolean> = {
-  analyze_query: false,
-  retrieve: true,
-  build_context: true,
-  call_llm: true,
-};
-
 interface RagConfigFormProps {
   agentId: string;
   token: string | null;
@@ -58,12 +45,13 @@ interface RagConfigFormProps {
 export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
   const [loaded, setLoaded] = useState<RagConfigResponse | null>(null);
   const [kbType, setKbType] = useState<KbType>("vector");
-  // Defaults = configuration chosen by the TASK-76 evaluation (fixed, 1000 chars, no overlap).
-  const [method, setMethod] = useState<ChunkingMethod>("fixed");
+  // Defaults for a new config (K4): "auto" picks structure for documents with clear headings, otherwise the
+  // TASK-76 default (fixed). 1000 chars, no overlap = configuration chosen by the TASK-76 evaluation.
+  const [method, setMethod] = useState<ChunkingMethod>("auto");
   const [chunkSize, setChunkSize] = useState("1000");
   const [overlap, setOverlap] = useState("0");
   const [topK, setTopK] = useState("5");
-  const [steps, setSteps] = useState<Record<PipelineStepName, boolean>>(DEFAULT_STEPS);
+  const [steps, setSteps] = useState<RagPipelineStep[]>(DEFAULT_PIPELINE);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
@@ -74,7 +62,12 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
     setChunkSize(String(cfg.chunking.params.chunk_size ?? ""));
     setOverlap(String(cfg.chunking.params.overlap ?? ""));
     setTopK(String(cfg.top_k));
-    setSteps(Object.fromEntries(cfg.pipeline.map((s) => [s.step, s.enabled])) as Record<PipelineStepName, boolean>);
+    // Saved pipelines may lack newer modules (old 4-step configs): append them switched off, call_llm kept last.
+    const known = new Set<string>(cfg.pipeline.map((s) => s.step));
+    const missing = PIPELINE_STEPS.filter((name) => !known.has(name)).map((step) => ({ step, enabled: false, params: {} }));
+    const last = cfg.pipeline[cfg.pipeline.length - 1];
+    const body = last?.step === "call_llm" ? cfg.pipeline.slice(0, -1) : cfg.pipeline;
+    setSteps([...body, ...missing, ...(last?.step === "call_llm" ? [last] : [])]);
   }
 
   useEffect(() => {
@@ -109,7 +102,7 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
           kb_type: kbType,
           chunking: { method, params },
           top_k: Number(topK),
-          pipeline: PIPELINE_STEPS.map((step) => ({ step, enabled: steps[step] })),
+          pipeline: cleanPipeline(steps),
         },
       });
       setLoaded(res);
@@ -185,7 +178,7 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
           <select className="select" value={method} onChange={(e) => setMethod(e.target.value as ChunkingMethod)}>
             {CHUNKING_METHODS.map((m) => (
               <option key={m} value={m}>
-                {m}
+                {m === "auto" ? "auto (recommended)" : m}
               </option>
             ))}
           </select>
@@ -212,6 +205,14 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
         </div>
       </div>
 
+      {method === "auto" && (
+        <div className="faint" style={{ fontSize: "var(--t-1)" }}>
+          Auto: documents with at least 3 headings (Markdown #, Chapter/Article, numbered sections) covering most of
+          the text are cut at their headings (structure); other documents are cut by size (fixed). The method used for
+          each file is shown in the Documents list.
+        </div>
+      )}
+
       <div className="faint mono" style={{ fontSize: "var(--t-1)" }}>
         Index: <span className="dim">{loaded?.index_method ?? "-"}</span> (system-wide, chosen by the platform -
         pgvector indexes the whole embedding column, not one agent)
@@ -220,23 +221,11 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
       <div>
         <div className="label">Pipeline (runs in this order)</div>
         <p className="faint" style={{ fontSize: "var(--t-1)", margin: "0 0 6px" }}>
-          Turning off &ldquo;Call LLM&rdquo; makes the chat only list the sources found (no answer, no credit charged).
-          &ldquo;Analyze question&rdquo; rewrites the question into a search query (one extra gpt-4o-mini call, logged, not
-          charged to the user).
+          Drag modules (or use the arrows) to change the order, add or remove optional modules, and set their
+          parameters. The server rejects orders that make no sense (for example filtering before retrieving) and says
+          which rule was broken.
         </p>
-        <div className="stack-sm">
-          {PIPELINE_STEPS.map((step, i) => (
-            <label key={step} className="row" style={{ cursor: "pointer" }}>
-              <input
-                type="checkbox"
-                checked={steps[step]}
-                onChange={(e) => setSteps((prev) => ({ ...prev, [step]: e.target.checked }))}
-              />
-              <span className="mono faint">{i + 1}.</span>
-              <span>{STEP_LABELS[step]}</span>
-            </label>
-          ))}
-        </div>
+        <PipelineEditor steps={steps} onChange={setSteps} />
       </div>
 
       {message && (
@@ -284,6 +273,7 @@ function KnowledgeFiles({ agentId, token }: { agentId: string; token: string | n
   const [files, setFiles] = useState<KnowledgeBaseFile[] | null>(null);
   const [picked, setPicked] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -358,6 +348,26 @@ function KnowledgeFiles({ agentId, token }: { agentId: string; token: string | n
     }
   }
 
+  // K4: DELETE /agents/{id}/knowledge-base/{kbId}. Removes the chunks, the graph part (graph/hybrid), the original
+  // file and the row. 409 while the file is processing; 502 if storage failed (the file stays listed, retry).
+  async function handleDelete(f: KnowledgeBaseFile) {
+    if (!window.confirm(`Delete ${f.file_name}? Its chunks are removed from the knowledge base and cannot be restored.`)) {
+      return;
+    }
+    setDeletingId(f.id);
+    setMessage(null);
+    try {
+      await apiFetch<void>(`/agents/${agentId}/knowledge-base/${f.id}`, { method: "DELETE", token });
+      setFiles((prev) => (prev ?? []).filter((x) => x.id !== f.id));
+      setMessage({ kind: "ok", text: `Deleted ${f.file_name}.` });
+    } catch (err) {
+      setMessage({ kind: "error", text: err instanceof ApiClientError ? err.apiError.message : "Delete failed." });
+      load();
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
   return (
     <form onSubmit={handleUpload} className="card stack-md" style={{ marginTop: 16, maxWidth: 760 }}>
       <div className="row">
@@ -367,8 +377,8 @@ function KnowledgeFiles({ agentId, token }: { agentId: string; token: string | n
         <span className="badge">{files ? `${files.length} file(s)` : "-"}</span>
       </div>
       <p className="faint" style={{ fontSize: "var(--t-2)", margin: 0 }}>
-        .pdf (with a text layer) or .txt, up to 5 MB. Each file is chunked with the <b>saved</b> config above.
-        Deleting documents is not supported yet, so each upload adds a new copy: do not upload the same file twice.
+        .pdf (with a text layer) or .txt, up to 5 MB. Each file is chunked with the <b>saved</b> config above. Each
+        upload adds a new copy: delete the old file before uploading a new version of it.
       </p>
       <div className="row">
         <input
@@ -394,10 +404,22 @@ function KnowledgeFiles({ agentId, token }: { agentId: string; token: string | n
               <span className="mono" style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {f.file_name}
               </span>
+              <span className="faint mono" style={{ fontSize: "var(--t-1)" }} title="Knowledge base type and chunking used">
+                {chunkingLabel(f)}
+              </span>
               <span className="faint mono" style={{ fontSize: "var(--t-1)" }}>
                 {new Date(f.created_at).toLocaleString("vi-VN")}
               </span>
               <span className={STATUS_BADGE[f.status]}>{f.status}</span>
+              <button
+                type="button"
+                className="btn btn-sm btn-danger"
+                disabled={f.status === "processing" || deletingId !== null}
+                title={f.status === "processing" ? "Wait until the file is ready or failed" : "Delete this document"}
+                onClick={() => handleDelete(f)}
+              >
+                {deletingId === f.id ? "Deleting..." : "Delete"}
+              </button>
             </div>
           ))}
           {files.some((f) => f.status === "failed") && (
@@ -409,6 +431,15 @@ function KnowledgeFiles({ agentId, token }: { agentId: string; token: string | n
       )}
     </form>
   );
+}
+
+/** "vector · auto → structure"; files uploaded before V9 have no record. */
+function chunkingLabel(f: KnowledgeBaseFile): string {
+  const used = f.chunking_used;
+  if (!used) return "-";
+  const requested = used.requested_method ?? "default";
+  const method = used.method && used.method !== requested ? `${requested} → ${used.method}` : used.method ?? requested;
+  return `${used.kb_type} · ${method}`;
 }
 
 interface RetrievalHit {
@@ -426,8 +457,8 @@ interface RetrievalTestResult {
 
 /**
  * Retrieval test (idea from Dify): shows which chunks the saved config retrieves for a question.
- * No LLM call and no credit charged (one embedding call for vector agents), so creators can tune
- * chunking / top-k / kb type before chatting.
+ * No answer is generated and no credit is charged (one embedding call for vector agents; one gpt-4o-mini
+ * call when "Rewrite question" is on), so creators can tune chunking / top-k / kb type before chatting.
  */
 function RetrievalTest({ agentId, token, defaultTopK }: { agentId: string; token: string | null; defaultTopK: string }) {
   const [question, setQuestion] = useState("");
@@ -461,8 +492,9 @@ function RetrievalTest({ agentId, token, defaultTopK }: { agentId: string; token
         <span style={{ fontWeight: 500 }}>Retrieval test</span>
       </div>
       <p className="faint" style={{ fontSize: "var(--t-2)", margin: 0 }}>
-        Runs only the retrieve step with the <b>saved</b> config (save first if you changed it). No LLM call and no
-        credit charged. Lower distance = closer to the question.
+        Runs the <b>saved</b> pipeline up to the LLM call (save first if you changed it): no answer is generated and
+        no credit is charged. If &quot;Rewrite question&quot; is on, each test still makes one gpt-4o-mini call to
+        rewrite the question. Lower distance = closer to the question.
       </p>
       <div className="row">
         <input
