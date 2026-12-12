@@ -399,8 +399,8 @@
               }
             }
           },
-          "grounded": { "type": "boolean", "nullable": true, "description": "true = tra loi tu doan lien quan; false = agent noi tai lieu khong co thong tin; null = khong dung RAG, hoac cau chao hoi/bo nho" },
-          "answer_status": { "type": "string", "nullable": true, "enum": ["ANSWERED", "PARTIAL", "INSUFFICIENT_EVIDENCE", "UNKNOWN"], "description": "Trang thai model bao o dong cuoi, backend da kiem tra (dong do khong nam trong content). INSUFFICIENT_EVIDENCE: khong co rag_sources. UNKNOWN: thieu hoac sai dinh dang, khong coi la da tra loi. null: khong dung tai lieu" },
+          "grounded": { "type": "boolean", "nullable": true, "description": "true = co doan lien quan trong ngu canh va cau tra loi khong tu bao thieu bang chung; KHONG phai da kiem chung tung khang dinh. false = khong du bang chung; null = khong dung RAG, chao hoi/bo nho, hoac khong xac dinh" },
+          "answer_status": { "type": "string", "nullable": true, "enum": ["ANSWERED", "PARTIAL", "INSUFFICIENT_EVIDENCE", "UNKNOWN"], "description": "Trang thai model TU BAO o dong cuoi; backend chi kiem dinh dang va su co mat cua bang chung, khong kiem noi dung (dong do khong nam trong content). INSUFFICIENT_EVIDENCE: khong co rag_sources. UNKNOWN: thieu hoac sai dinh dang, khong coi la da tra loi. null: khong dung tai lieu" },
           "suggestions": {
             "type": "object", "nullable": true,
             "description": "H5: goi y kem cau tra loi thieu bang chung (INSUFFICIENT_EVIDENCE: cau hoi goi y + tim web; PARTIAL: chi tim web)",

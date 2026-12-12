@@ -261,3 +261,13 @@ Luật chọn cách cắt, ngưỡng, top-k, model, tập câu hỏi: không đ�
 | Hội thoại | lịch sử, bộ nhớ, rewrite, tìm web, gợi ý | câu đơn lượt |
 
 **Chi phí:** ước lượng cũ (khoảng 1,85 USD) không còn đúng vì prompt và `max_tokens` đổi; 136 lượt trong cache không dùng lại được. Chạy `--mode count` trước khi xin duyệt chạy thật.
+
+## 12/12 - Checklist trước TASK-83 (phần không tốn tiền)
+
+Chi tiết: mục 10 của `PRE_TASK83_IMPLEMENTATION_REPORT.md`.
+
+- `answer_status`/`grounded` ghi rõ là model tự báo, chưa kiểm chứng.
+- Sửa lỗi: câu trả lời bị cắt giữa dòng STATUS để lộ mảnh dòng này cho người dùng.
+- Test: backend 296/296, ai-service 198/198, đánh giá 16/16, `e2e_test.sh` 123/123, `tsc`/`eslint` đạt. Không gọi API tính phí.
+- `--mode count`: TASK-83 khoảng 1,88 USD (ước lượng cũ 1,4-1,7). Sau thử nhỏ và TASK-83 còn khoảng 0,50 USD trong trần 2,50.
+- Còn lại: thử model thật (khoảng 45 lượt `gpt-4o-mini`, dưới 0,05 USD) và TASK-83, mỗi đợt chờ xác nhận riêng.

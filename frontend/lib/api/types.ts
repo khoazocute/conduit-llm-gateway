@@ -190,7 +190,7 @@ export interface ChatMessage {
   created_at: string;
 }
 
-/** UNKNOWN = the model did not report a valid status: never treat it as answered. */
+/** Self-reported by the model, not verified against the passages. UNKNOWN = no valid status: never treat it as answered. */
 export type AnswerStatus = "ANSWERED" | "PARTIAL" | "INSUFFICIENT_EVIDENCE" | "UNKNOWN";
 
 /** SSE "sources" event, sent right before "done" when RAG was used. */

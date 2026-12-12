@@ -7,7 +7,8 @@ import java.util.regex.Pattern;
 /**
  * Doc va kiem tra dong trang thai cuoi cau tra loi ({@code ReferenceContext.ANSWER_CONTRACT}). Trang thai do model tu
  * bao nen chi la tin hieu: no duoc doi chieu voi viec co doan lien quan hay khong, va khong bao gio mac dinh thanh
- * ANSWERED. {@code experiments/rag/eval_rag_e2e.py} co ban Python cua cung luat; ca test dung chung o
+ * ANSWERED. Khong co buoc nao kiem tung khang dinh voi doan trich: ANSWERED va grounded=true la loi model tu bao,
+ * khong duoc trinh bay nhu "da xac minh". {@code experiments/rag/eval_rag_e2e.py} co ban Python cua cung luat; ca test dung chung o
  * {@code src/test/resources/answer-contract-cases.json}.
  */
 public final class AnswerContract {
@@ -30,6 +31,20 @@ public final class AnswerContract {
     private AnswerContract() {
     }
 
+    /** Cau tra loi bi cat giua dong trang thai ("STATUS", "STATUS: ANSW"): go mau thua, khong tin. */
+    private static boolean truncatedStatus(String line) {
+        if (!line.startsWith("STATUS")) {
+            return false;
+        }
+        for (AnswerStatus s : new AnswerStatus[] {
+                AnswerStatus.ANSWERED, AnswerStatus.PARTIAL, AnswerStatus.INSUFFICIENT_EVIDENCE}) {
+            if (("STATUS: " + s.name()).startsWith(line)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * {@code pipelineGrounded}: false = khong doan nao lien quan; true = co doan; null = co doan nhung duong cu
      * (agent chua co rag_config) khong ghi grounded.
@@ -43,7 +58,7 @@ public final class AnswerContract {
         if (exact.matches()) {
             declared = AnswerStatus.valueOf(exact.group(1));
         }
-        if (declared != null || MALFORMED.matcher(lastLine).matches()) {
+        if (declared != null || MALFORMED.matcher(lastLine).matches() || truncatedStatus(lastLine)) {
             content = content.substring(0, lastBreak + 1).strip();
         }
         if (content.isEmpty()) {

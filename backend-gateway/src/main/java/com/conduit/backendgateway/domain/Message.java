@@ -62,6 +62,7 @@ public class Message {
     /** V8: cau tra loi co dua tren tai lieu khong (true/false), null = khong dung RAG hoac khong xac dinh. */
     @Column(name = "grounded")
     private Boolean grounded;
+    // true chi nghia la co doan lien quan va model khong tu bao thieu bang chung - KHONG phai da kiem chung.
 
     /** V15: trang thai hop dong tra loi; null voi luot khong dung tai lieu va tin nhan cu. */
     @Enumerated(EnumType.STRING)

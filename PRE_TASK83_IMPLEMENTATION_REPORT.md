@@ -181,3 +181,34 @@ Lần chạy đầu có test cũ fail, đã xử lý:
 - **Không chạy TASK-83**, không chạy benchmark. Test "smoke" của script đánh giá dùng 2 tài liệu bịa, embedding giả và LLM giả.
 - Không đổi chunking mặc định, ngưỡng, model embedding hay top-k. Không thêm dependency.
 - Đã khởi động lại backend (cổng 8081) mà tôi chạy trước đó, để nạp code mới. ai-service (cổng 8000) **vẫn chạy code cũ**: khởi động lại trước khi thử nạp tài liệu.
+
+## 10. Checklist trước TASK-83 (12/12, sau commit `cc7a299`)
+
+| # | Mục | Kết quả |
+|---|---|---|
+| 1 | `grounded=true` không bị hiểu là đã xác minh | Sửa mô tả ở `docs/openapi.json`, `Message.java`, `AnswerContract.java`, `types.ts`: `answer_status` và `grounded` là **model tự báo**, chưa được kiểm chứng. Đạt. |
+| 2 | STATUS thiếu, sai, không ở dòng cuối, câu bị cắt | 25 ca dùng chung cho Java và Python, đều đạt. Ca cắt giữa dòng STATUS lộ một lỗi (xem dưới). |
+| 3 | Câu bịa nhưng ghi ANSWERED | Test mock: hệ thống lưu đúng như model khai, không có chỗ nào ghi là đã xác minh. Đây là **giới hạn còn nguyên**: backend không phát hiện được câu bịa. |
+| 4 | PARTIAL, INSUFFICIENT_EVIDENCE | Đạt cả khi bật và tắt tìm web, gồm cả ca lượt gọi gợi ý bị lỗi. |
+| 5 | Hội thoại nhiều lượt | Mock đạt: lượt sau vẫn gửi `ANSWER_CONTRACT`, lịch sử không chứa dòng STATUS. **Model thật chưa thử.** |
+| 6 | Khởi động lại ai-service | Đã chạy code mới. File txt 1.699.999 ký tự bị trả 422, log LiteLLM không tăng lượt embedding. |
+| 7 | Preflight 200, 1.000, 1.001 đoạn | 200 và 1.000 đoạn nạp đủ; 1.001 bị từ chối trước khi embed; đồ thị 101 đoạn bị từ chối trước khi trích thực thể. |
+| 8 | Chạy lại test, working tree sạch | Số liệu bên dưới. |
+
+**Lỗi tìm ra và đã sửa:** câu bị cắt ở giữa dòng trạng thái (vd. `STATUS: ANSW`) trước đây để mảnh đó hiện cho người dùng. Nay mảnh bị bỏ và trạng thái là UNKNOWN (sửa cả `AnswerContract.java` và `eval_rag_e2e.py`).
+
+**Test:** backend 296/296, ai-service 198/198, đánh giá 16/16, frontend `tsc` và `eslint` đạt, `e2e_test.sh` 123/123. `e2e_test.sh` chạy lúc tắt ai-service để không gọi embedding; log LiteLLM không tăng.
+
+**Dự toán** (`eval_rag_e2e.py --mode count`, không gọi API):
+
+| Khoản | Lượt | USD |
+|---|---|---|
+| Thử nhỏ bằng model thật (A: khoảng 35 lượt STATUS; B: khoảng 8 lượt qua backend; C: `e2e_workflow_test.sh`) | khoảng 45 | dưới 0,05 |
+| TASK-83 - trả lời | 2.036 | 1,28 |
+| TASK-83 - chấm | tối đa 1.600 | 0,58 |
+| TASK-83 - embedding chưa có trong cache | | 0,02 |
+| **TASK-83 tổng** | | **1,88** |
+
+Trần đã duyệt 2,50 USD, đã tiêu khoảng 0,07 USD. Sau A-C và TASK-83 còn khoảng 0,50 USD cho lượt chạy lại hoặc câu trả lời dài hơn ước lượng. Con số 1,88 USD thay cho ước lượng 1,4-1,7 USD trong kế hoạch.
+
+Đợt này không gọi API tính phí nào và không chạy TASK-83.

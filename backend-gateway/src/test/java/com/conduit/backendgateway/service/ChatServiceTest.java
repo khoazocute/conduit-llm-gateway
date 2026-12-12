@@ -556,7 +556,12 @@ class ChatServiceTest {
     // ---- hop dong tra loi: dong STATUS o nhanh CO doan lien quan ---------------------------------------------
 
     private com.conduit.backendgateway.rag.AiServiceClient answerWithRelevantPassage(String modelAnswer) {
-        agentWithDocumentsAndOnlyAnUnrelatedPassage(true);
+        return answerWithRelevantPassage(modelAnswer, true, false);
+    }
+
+    private com.conduit.backendgateway.rag.AiServiceClient answerWithRelevantPassage(
+            String modelAnswer, boolean webSearch, boolean suggestionsFail) {
+        agentWithDocumentsAndOnlyAnUnrelatedPassage(webSearch);
         com.conduit.backendgateway.repository.KnowledgeBaseRepository.RetrievedChunk near =
                 mock(com.conduit.backendgateway.repository.KnowledgeBaseRepository.RetrievedChunk.class);
         when(near.getSourceFile()).thenReturn("hoc-phi.txt");
@@ -566,8 +571,12 @@ class ChatServiceTest {
         when(knowledgeRetrievalService.retrieve(agent.getId(), "thu do nuoc Uc?", 5)).thenReturn(List.of(near));
         answers(modelAnswer);
         com.conduit.backendgateway.rag.AiServiceClient ai = mock(com.conduit.backendgateway.rag.AiServiceClient.class);
-        when(ai.suggestQuestions(any(), any())).thenReturn(
-                new com.conduit.backendgateway.rag.SuggestedQuestions(List.of("Hoc phi?"), "gpt-4o-mini", 1, 1));
+        if (suggestionsFail) {
+            when(ai.suggestQuestions(any(), any())).thenThrow(new IllegalStateException("ai-service down"));
+        } else {
+            when(ai.suggestQuestions(any(), any())).thenReturn(
+                    new com.conduit.backendgateway.rag.SuggestedQuestions(List.of("Hoc phi?"), "gpt-4o-mini", 1, 1));
+        }
         withSuggestions(ai).sendMessage(CONVERSATION, USER, "thu do nuoc Uc?", emitter);
         return ai;
     }
@@ -621,6 +630,90 @@ class ChatServiceTest {
         assertThat(assistant.getGrounded()).isNull();
         assertThat(assistant.getSuggestions()).isNull();
         assertThat(assistant.getContent()).isEqualTo("Thu do nuoc Uc la Canberra.");
+    }
+
+    @Test
+    void anAnswerCutOffBeforeTheStatusLineIsUnverifiedAndGetsNoSuggestions() {
+        answerWithRelevantPassage("Hoc phi 60 tri");
+
+        Message assistant = savedAssistant();
+        assertThat(assistant.getAnswerStatus()).isEqualTo(AnswerStatus.UNKNOWN);
+        assertThat(assistant.getGrounded()).isNull();
+        assertThat(assistant.getRagSources()).hasSize(1);
+        assertThat(assistant.getSuggestions()).isNull();
+    }
+
+    @Test
+    void aFabricatedAnswerDeclaredAnsweredIsStoredAsDeclaredAndNothingClaimsItWasVerified() {
+        // GIOI HAN, khong phai tinh nang: doan trich noi hoc phi 60 trieu, model bia "90 trieu" va tu bao ANSWERED.
+        // He thong khong kiem noi dung; chi luu loi tu bao, khong co truong/su kien nao noi "da xac minh".
+        answerWithRelevantPassage("Hoc phi la 90 trieu, han nop 01/09.\nSTATUS: ANSWERED");
+
+        Message assistant = savedAssistant();
+        assertThat(assistant.getAnswerStatus()).isEqualTo(AnswerStatus.ANSWERED);
+        assertThat(assistant.getGrounded()).isTrue();
+        assertThat(emitter.events).noneMatch(e -> e.toLowerCase().contains("verif"));
+        assertThat(java.util.Arrays.stream(com.conduit.backendgateway.dto.conversation.MessageResponse.class
+                .getRecordComponents()).map(c -> c.getName().toLowerCase()))
+                .noneMatch(n -> n.contains("verif") || n.contains("faithful"));
+    }
+
+    @Test
+    void withWebSearchOffPartialHasNoSuggestionAtAll() {
+        answerWithRelevantPassage("Mot phan.\nSTATUS: PARTIAL", false, false);
+
+        Message assistant = savedAssistant();
+        assertThat(assistant.getAnswerStatus()).isEqualTo(AnswerStatus.PARTIAL);
+        assertThat(assistant.getRagSources()).hasSize(1);
+        assertThat(assistant.getSuggestions()).isNull();
+    }
+
+    @Test
+    void withWebSearchOffInsufficientEvidenceOffersOnlyQuestions() {
+        answerWithRelevantPassage("Khong co.\nSTATUS: INSUFFICIENT_EVIDENCE", false, false);
+
+        Message assistant = savedAssistant();
+        assertThat(assistant.getRagSources()).isNull();
+        assertThat(assistant.getSuggestions().webSearchQuery()).isNull();
+        assertThat(assistant.getSuggestions().questions()).containsExactly("Hoc phi?");
+    }
+
+    @Test
+    void aFailingSuggestionCallWithExcerptsStillOffersTheWebSearch() {
+        answerWithRelevantPassage("Khong co.\nSTATUS: INSUFFICIENT_EVIDENCE", true, true);
+
+        Message assistant = savedAssistant();
+        assertThat(assistant.getSuggestions().webSearchQuery()).isEqualTo("thu do nuoc Uc?");
+        assertThat(assistant.getSuggestions().questions()).isEmpty();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void onALaterTurnTheContractIsSentAgainAndTheHistoryCarriesNoStatusLines() {
+        // Lich su da luu la cau DA bo dong STATUS (xem cac test tren); luot moi van phai kem hop dong.
+        Message firstQuestion = new Message();
+        firstQuestion.setRole(MessageRole.user);
+        firstQuestion.setContent("Hoc phi?");
+        Message firstAnswer = new Message();
+        firstAnswer.setRole(MessageRole.assistant);
+        firstAnswer.setContent("Hoc phi 60 trieu.");
+        Message question = new Message();
+        question.setRole(MessageRole.user);
+        question.setContent("thu do nuoc Uc?");
+        when(messageRepository.findByConversationIdOrderByCreatedAtAsc(CONVERSATION))
+                .thenReturn(List.of(firstQuestion, firstAnswer, question));
+
+        answerWithRelevantPassage("Khong co.\nSTATUS: INSUFFICIENT_EVIDENCE");
+
+        ArgumentCaptor<List<ChatTurn>> sent = ArgumentCaptor.forClass(List.class);
+        verify(proxyChatClient).complete(eq("conduit-pool"), sent.capture());
+        List<ChatTurn> turns = sent.getValue();
+        assertThat(turns).anyMatch(t -> "assistant".equals(t.role()) && "Hoc phi 60 trieu.".equals(t.content()));
+        assertThat(turns.get(turns.size() - 2).content())
+                .contains(com.conduit.backendgateway.rag.ReferenceContext.ANSWER_CONTRACT);
+        assertThat(turns.stream().filter(t -> "assistant".equals(t.role())))
+                .noneMatch(t -> t.content().contains("STATUS:"));
+        assertThat(savedAssistant().getAnswerStatus()).isEqualTo(AnswerStatus.INSUFFICIENT_EVIDENCE);
     }
 
     @Test

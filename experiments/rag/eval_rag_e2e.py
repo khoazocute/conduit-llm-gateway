@@ -185,7 +185,9 @@ def resolve_answer(raw: str, grounded: bool | None) -> tuple[str, str | None, bo
     last = last.strip()
     exact = _STATUS_EXACT.fullmatch(last)
     declared = exact.group(1) if exact else None
-    if declared or _STATUS_MALFORMED.fullmatch(last):
+    truncated = last.startswith("STATUS") and any(
+        f"STATUS: {s}".startswith(last) for s in ("ANSWERED", "PARTIAL", "INSUFFICIENT_EVIDENCE"))
+    if declared or _STATUS_MALFORMED.fullmatch(last) or truncated:
         content = head.strip()
     if not content:
         return NO_DOC_PHRASE, "INSUFFICIENT_EVIDENCE", False

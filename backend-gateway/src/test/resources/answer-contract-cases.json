@@ -16,5 +16,12 @@
   {"name": "no evidence, partial is invalid", "raw": "Một phần.\nSTATUS: PARTIAL", "grounded": false, "content": "Một phần.", "status": "UNKNOWN", "grounded_out": null},
   {"name": "no evidence, missing status", "raw": "Chào bạn!", "grounded": false, "content": "Chào bạn!", "status": "UNKNOWN", "grounded_out": null},
   {"name": "only a status line", "raw": "STATUS: ANSWERED", "grounded": true, "content": "Tài liệu của agent không có thông tin về câu hỏi này.", "status": "INSUFFICIENT_EVIDENCE", "grounded_out": false},
-  {"name": "windows newlines", "raw": "Có.\r\nSTATUS: ANSWERED\r\n", "grounded": true, "content": "Có.", "status": "ANSWERED", "grounded_out": true}
+  {"name": "windows newlines", "raw": "Có.\r\nSTATUS: ANSWERED\r\n", "grounded": true, "content": "Có.", "status": "ANSWERED", "grounded_out": true},
+  {"name": "note after the status line", "raw": "Có.\nSTATUS: ANSWERED\nChúc bạn học tốt!", "grounded": true, "content": "Có.\nSTATUS: ANSWERED\nChúc bạn học tốt!", "status": "UNKNOWN", "grounded_out": null},
+  {"name": "blank lines after the status are trimmed", "raw": "Có.\nSTATUS: ANSWERED\n\n  \n", "grounded": true, "content": "Có.", "status": "ANSWERED", "grounded_out": true},
+  {"name": "answer cut off before the status", "raw": "Học phí mỗi kỳ là 10 tri", "grounded": true, "content": "Học phí mỗi kỳ là 10 tri", "status": "UNKNOWN", "grounded_out": null},
+  {"name": "cut off inside the status line", "raw": "Có.\nSTATUS: ANSW", "grounded": true, "content": "Có.", "status": "UNKNOWN", "grounded_out": null},
+  {"name": "cut off right after the keyword", "raw": "Có.\nSTATUS", "grounded": true, "content": "Có.", "status": "UNKNOWN", "grounded_out": null},
+  {"name": "empty value", "raw": "Có.\nSTATUS:", "grounded": true, "content": "Có.", "status": "UNKNOWN", "grounded_out": null},
+  {"name": "trailing period", "raw": "Có.\nSTATUS: PARTIAL.", "grounded": true, "content": "Có.", "status": "UNKNOWN", "grounded_out": null}
 ]
