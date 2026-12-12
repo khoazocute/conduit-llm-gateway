@@ -282,3 +282,12 @@ Chi tiết: mục 11 của `PRE_TASK83_IMPLEMENTATION_REPORT.md`.
 - `docker logs` đọc cả file bị dừng giữa chừng: không dùng `grep -c` toàn log để đếm lượt gọi.
 - Còn lại: TASK-83 (khoảng 1,88 USD), chờ xác nhận riêng.
 
+
+## 12/12 - Preflight TASK-83 (ghi TRƯỚC khi chạy)
+
+- **Lỗi chặn đường chạy, đã sửa:** bước chấm Answer Relevancy gọi `Embedder` từ nhiều luồng, SQLite báo `ProgrammingError`; chạy thật sẽ sập giữa chừng. Sửa `eval_chunking.py` (mở kết nối cho nhiều luồng, khóa lại), thêm 1 test. Không đổi cách tính, prompt, ngưỡng.
+- Tổng duyệt trọn script ở `--mode real` với server giả và bản sao cache: chạy hết, đủ file kết quả, không tốn tiền.
+- Cache: 136 mục cũ trong `llm.sqlite` không trùng khóa nào (đếm với cache rỗng ra đúng cùng số lượt). Khóa cache gồm model, toàn bộ messages, temperature, max_tokens.
+- Alias `gpt-4o-mini` của LiteLLM chỉ có 1 deployment, không fallback, không cache phản hồi.
+- `--mode count`: 2.036 lượt trả lời (1,28 USD), tối đa 1.600 lượt chấm (0,58), embedding 0,02; tổng 1,88 USD.
+- Môi trường: Redis tạm ở cổng 36379 (Windows chặn 26379), dùng file override ngoài repo.

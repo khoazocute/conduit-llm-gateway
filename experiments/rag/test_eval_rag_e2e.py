@@ -1,4 +1,5 @@
 """Test cho script đánh giá đầu-cuối và bộ lọc liên quan. Chạy: python -m unittest test_eval_rag_e2e"""
+import concurrent.futures
 import json
 import pathlib
 import tempfile
@@ -132,6 +133,18 @@ class FilterTest(unittest.TestCase):
 
     def test_no_threshold_keeps_everything(self):
         self.assertEqual([0, 1, 2], apply_filter(self.distances, None, False))
+
+
+class EmbedderThreadTest(unittest.TestCase):
+    def test_cache_can_be_read_from_worker_threads(self):
+        """Bước chấm Answer Relevancy gọi embedder từ ThreadPoolExecutor (chế độ fake không chạm SQLite)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            embedder = e2e.Embedder("count", pathlib.Path(tmp) / "emb.sqlite")
+            try:
+                with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+                    self.assertEqual([1, 1], [len(v) for v in pool.map(lambda x: embedder([x]), ["a", "b"])])
+            finally:
+                embedder.db.close()
 
 
 if __name__ == "__main__":

@@ -34,6 +34,7 @@ import os
 import pathlib
 import sqlite3
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -80,7 +81,9 @@ class Embedder:
         self.needed_texts: set[str] = set()
         self._enc = None
         cache_path.parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(cache_path)
+        # Bước chấm của eval_rag_e2e gọi từ nhiều luồng: một kết nối, dùng tuần tự dưới khóa.
+        self.db = sqlite3.connect(cache_path, check_same_thread=False)
+        self.lock = threading.Lock()
         self.db.execute("CREATE TABLE IF NOT EXISTS emb (key TEXT PRIMARY KEY, vec BLOB NOT NULL)")
 
     @staticmethod
@@ -108,6 +111,10 @@ class Embedder:
         return v / np.linalg.norm(v)
 
     def __call__(self, texts: list[str]) -> list[np.ndarray]:
+        with self.lock:
+            return self._embed(texts)
+
+    def _embed(self, texts: list[str]) -> list[np.ndarray]:
         if self.mode == "fake":
             return [self._fake(t) for t in texts]
         keys = [self.key(t) for t in texts]
