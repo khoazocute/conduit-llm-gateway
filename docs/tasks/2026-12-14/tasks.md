@@ -8,6 +8,12 @@ https://docs.google.com/document/d/18ky1idkHIBWLbfEenLUjVD6Z5MSEgT7udwrbyw3vrk0/
 - Số liệu RAG lấy từ `docs/experiment-results.md` mục 18-21.
 - Nhận xét phản biện 24/11 (mã L, F, A và các Issue) là hai file PDF trong `docs-local/` của Hùng; Khoa chưa có thì xin Hùng gửi.
 
+## Trạng thái ngày 14/12 (Hùng)
+- **Đã xong:** mục 21 của experiment-results; phần A của Hùng trên Doc; các mục phần B của Hùng (tiền tệ, đầu đề phụ lục, "Ở đầu rẻ", bỏ nhóm tài liệu tiếng Việt rỗng, "Phụ lục 2"); vẽ Hình 4.6 và 4.11; chụp 4 ảnh UI.
+- **Ảnh nằm ở `docs/figures/`:** `hinh-4-6-kien-truc.png`, `hinh-4-11-pipeline-rag.png`, `ui-chat-nguon-trich.png`, `ui-chat-tu-choi.png`, `ui-tep-va-bo-nho.png`, `ui-pipeline-editor.png` (4 ảnh ui- cho Khoa dùng ở 5.1.8).
+- **Còn lại của Hùng:** chèn 2 sơ đồ vào Doc; gán nhãn `manual_review.csv`; quyết đổi mặc định `structure-500` và cổng 0,67; chốt kiểu trích dẫn.
+- **Chờ Khoa xong mới làm:** đọc chéo 4.4.4 và 5.4; đánh số lại trích dẫn (nếu đổi); mục lục, danh mục hình và bảng; xuất PDF soát bảng ngắt hàng.
+
 ## Bước 0 - Chuẩn bị (Hùng, làm trước vì Khoa cần số)
 - Viết `docs/experiment-results.md` mục 21 (TASK-83) từ [TASK83_FINAL_REPORT.md](../../../TASK83_FINAL_REPORT.md). Đây là nguồn số liệu cho 5.4.2.
 - Chốt cách viết TASK-83 trong Doc. Khuyến nghị: **báo đúng số** (thực nghiệm đã chạy theo bản đăng ký thì không giấu). Nêu kết quả tương đối, mức tuyệt đối thấp, nguyên nhân đã biết và chưa biết; câu "đang tối ưu" đặt ở 6.3/6.4.
