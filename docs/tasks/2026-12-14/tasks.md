@@ -10,8 +10,9 @@ https://docs.google.com/document/d/18ky1idkHIBWLbfEenLUjVD6Z5MSEgT7udwrbyw3vrk0/
 
 ## Trạng thái ngày 14/12 (Hùng)
 - **Đã xong:** mục 21 của experiment-results; phần A của Hùng trên Doc; các mục phần B của Hùng (tiền tệ, đầu đề phụ lục, "Ở đầu rẻ", bỏ nhóm tài liệu tiếng Việt rỗng, "Phụ lục 2"); vẽ Hình 4.6 và 4.11; chụp 4 ảnh UI.
-- **Ảnh nằm ở `docs/figures/`:** `hinh-4-6-kien-truc.png`, `hinh-4-11-pipeline-rag.png`, `ui-chat-nguon-trich.png`, `ui-chat-tu-choi.png`, `ui-tep-va-bo-nho.png`, `ui-pipeline-editor.png` (4 ảnh ui- cho Khoa dùng ở 5.1.8).
-- **Còn lại của Hùng:** chèn 2 sơ đồ vào Doc; gán nhãn `manual_review.csv`; quyết đổi mặc định `structure-500` và cổng 0,67; chốt kiểu trích dẫn.
+- **Sơ đồ sửa được bằng draw.io:** `docs/figures/drawio/` (topology, Hình 4.6 bản ba tầng, Hình 4.11); ảnh PNG cùng tên ở `docs/figures/`. Bản đầu sinh bằng `experiments/analysis/make_drawio.py`; chạy lại script sẽ ghi đè chỉnh sửa tay.
+- **Việc chụp ảnh UI chuyển sang Khoa** (5.1.8). `docs/figures/ui-*.png` là bản chụp nháp.
+- **Còn lại của Hùng:** chèn vào Doc hình topology làm Hình 4.6 và Hình 4.11 mới; gán nhãn `manual_review.csv`; quyết đổi mặc định `structure-500` và cổng 0,67; chốt kiểu trích dẫn.
 - **Chờ Khoa xong mới làm:** đọc chéo 4.4.4 và 5.4; đánh số lại trích dẫn (nếu đổi); mục lục, danh mục hình và bảng; xuất PDF soát bảng ngắt hàng.
 
 ## Bước 0 - Chuẩn bị (Hùng, làm trước vì Khoa cần số)
@@ -19,7 +20,6 @@ https://docs.google.com/document/d/18ky1idkHIBWLbfEenLUjVD6Z5MSEgT7udwrbyw3vrk0/
 - Chốt cách viết TASK-83 trong Doc. Khuyến nghị: **báo đúng số** (thực nghiệm đã chạy theo bản đăng ký thì không giấu). Nêu kết quả tương đối, mức tuyệt đối thấp, nguyên nhân đã biết và chưa biết; câu "đang tối ưu" đặt ở 6.3/6.4.
 - Quyết 2 việc ở sản phẩm: đổi mặc định sang `structure-500`, và đổi cổng từ 0,73 sang 0,67 theo luật. Doc phải ghi đúng trạng thái sau quyết định.
 - Gán nhãn 30 câu `manual_review.csv` (bản đăng ký yêu cầu Hùng làm trước khi mở file judge). Nếu không kịp, Doc ghi "chưa có đánh giá bởi người".
-- Chụp ảnh UI mới: pipeline editor, mục "Agent nhớ gì về bạn", chat có nguồn trích, chat có câu từ chối kèm gợi ý và nút tìm web, danh sách file đính kèm.
 - Gỡ file `docs/tasks/2026-12-07/bao-cao-tien-do-14-12.md` khỏi repo. Tạo `docs/tasks/2026-12-14/tasks.md` chứa bảng chia việc dưới đây, sửa dòng "tuần hiện tại" trong CLAUDE.md.
 
 ## Phần A - Cập nhật RAG (ưu tiên 1)
@@ -48,7 +48,7 @@ https://docs.google.com/document/d/18ky1idkHIBWLbfEenLUjVD6Z5MSEgT7udwrbyw3vrk0/
   - Bộ nhớ ngắn hạn (cửa sổ + tóm tắt) và dài hạn (`user_agent_memories`).
   - File đính kèm của buyer cách ly theo hội thoại, xóa tài liệu.
 - **5.1.6:** cập nhật trạng thái RAG. Cân nhắc tách thành mục "5.1.x Hiện thực nền tảng RAG" đặt cạnh Gateway, thay vì để trong "chức năng còn lại" (F11).
-- **5.1.8:** thêm 4-5 hình UI mới. Mỗi Hình 5.3-5.x có một câu dẫn riêng (F23). Ảnh chụp để một hình mỗi nửa trang cho dễ đọc (F24).
+- **5.1.8:** tự chụp và thêm 4-5 hình UI mới (pipeline editor; chat có nguồn trích; chat bị từ chối kèm gợi ý và nút tìm web; file đính kèm và mục "agent nhớ gì về bạn"). Mỗi Hình 5.3-5.x có một câu dẫn riêng (F23). Ảnh chụp để một hình mỗi nửa trang cho dễ đọc (F24).
 - **5.4.2 (chủ mục):**
   - Chia tiểu mục theo thứ tự thầy gợi ý: kho tri thức (vector/graph/lai) → index → chunking (TASK-76 rồi 76b) → ngưỡng (Hùng) → đầu-cuối (Hùng) → bảo mật.
   - Sửa câu kết luận chunking theo 76b.
