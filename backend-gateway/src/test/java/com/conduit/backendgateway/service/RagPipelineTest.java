@@ -514,6 +514,23 @@ class RagPipelineTest {
     }
 
     @Test
+    void theDefaultGateOfTask83AppliesToEveryChunkingExceptVeryShortChunks() {
+        // 0,65: qua cong 0,67 (structure-500, fixed-1000) nhung khong qua moc 0,63 cua doan 300 ky tu.
+        when(vector.retrieve(AGENT, "x", 5)).thenReturn(List.of(chunkAt("sat nguong", 0, 0.65)));
+        pipeline.setDefaultMaxDistance(0.67);
+        Map<RagConfig.Chunking, Integer> kept = Map.of(
+                new RagConfig.Chunking("structure", Map.of("chunk_size", 500)), 1,
+                new RagConfig.Chunking("fixed", Map.of()), 1,
+                new RagConfig.Chunking("structure", Map.of("chunk_size", 300)), 0);
+
+        kept.forEach((chunking, expected) -> {
+            RagConfig config = new RagConfig(KbType.vector, chunking, 5,
+                    List.of(on("retrieve"), on("filter_relevance"), on("build_context"), on("call_llm")));
+            assertThat(pipeline.run(AGENT, config, "x").chunks()).as("%s", chunking).hasSize(expected);
+        });
+    }
+
+    @Test
     void extraRetrievalSourcesAreMergedByDistanceAndCutToTheLimit() {
         when(vector.retrieve(AGENT, "x", 3)).thenReturn(List.of(chunkAt("agent-1", 0, 0.30), chunkAt("agent-2", 1, 0.60)));
         RetrievalSource conversationFiles = (state, limit) -> List.of(chunkAt("file-1", 0, 0.10), chunkAt("file-2", 1, 0.40));

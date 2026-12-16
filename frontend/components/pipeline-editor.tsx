@@ -81,7 +81,8 @@ interface ParamField {
 export const DEFAULT_PIPELINE: RagPipelineStep[] = PIPELINE_STEPS.map((step) => ({
   step,
   enabled: ["retrieve", "filter_relevance", "build_context", "web_search", "call_llm"].includes(step),
-  params: {},
+  // TASK-83 measured a 5000-char context budget (at most 20 chunks) instead of a fixed top-k.
+  params: (step === "retrieve" ? { context_chars: 5000 } : {}) as PipelineParams,
 }));
 
 /** Index where `step` goes so canonical order is kept among the enabled modules (call_llm stays last). */
