@@ -1404,9 +1404,6 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="legend" parent="1" value="PK: khóa chính   ·   FK: khóa ngoại   ·   UQ: ràng buộc duy nhất" style="text;html=0;whiteSpace=nowrap;strokeColor=none;fillColor=none;verticalAlign=middle;spacing=0;fontFamily=Helvetica;fontSize=18;fontColor=#4B5563;" vertex="1">
-          <mxGeometry x="20" y="1230" width="920" height="30" as="geometry" />
-        </mxCell>
       </root>
     </mxGraphModel>
   </diagram>

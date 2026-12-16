@@ -139,12 +139,6 @@
         <mxCell id="c31" value="Hiển thị câu trả lời" style="text;html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=18;fontFamily=Helvetica;fontColor=#0F766E;" vertex="1" parent="1">
           <mxGeometry x="43.0" y="900" width="208" height="25" as="geometry" />
         </mxCell>
-        <mxCell id="c32" value="Hình minh họa nhánh có gọi mô hình. Nếu tắt call_llm, hệ thống chỉ trả nguồn truy hồi." style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#4B5563;fontStyle=0;align=center;verticalAlign=middle;spacing=0;" vertex="1" parent="1">
-          <mxGeometry x="16" y="981" width="928" height="30" as="geometry" />
-        </mxCell>
-        <mxCell id="c33" value="Lỗi proxy hoặc số dư không đủ: trả sự kiện SSE error." style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#4B5563;fontStyle=0;align=center;verticalAlign=middle;spacing=0;" vertex="1" parent="1">
-          <mxGeometry x="16" y="1008" width="928" height="30" as="geometry" />
-        </mxCell>
       </root>
     </mxGraphModel>
   </diagram>

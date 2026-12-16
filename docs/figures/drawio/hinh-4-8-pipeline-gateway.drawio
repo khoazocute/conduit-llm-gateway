@@ -114,9 +114,6 @@
             <mxPoint x="0" y="0" as="offset" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="c31" value="Bước 5 và 6 thuộc cùng một giao dịch. Backend kiểm số dư khi trừ ví." style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#4B5563;fontStyle=0;align=center;verticalAlign=middle;spacing=0;" vertex="1" parent="1">
-          <mxGeometry x="18" y="920" width="924" height="30" as="geometry" />
-        </mxCell>
       </root>
     </mxGraphModel>
   </diagram>

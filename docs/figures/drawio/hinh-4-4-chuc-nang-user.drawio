@@ -140,9 +140,6 @@
         <mxCell id="c37" value="&lt;b style=&quot;font-size:22px&quot;&gt;Đánh giá agent&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;color:#4B5563&quot;&gt;Gửi đánh giá sau khi sử dụng&lt;/span&gt;" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=20;fontColor=#1F2A37;fontStyle=0;align=left;verticalAlign=middle;spacing=0;" vertex="1" parent="1">
           <mxGeometry x="565" y="524" width="367" height="98" as="geometry" />
         </mxCell>
-        <mxCell id="c38" value="Nét đứt: chức năng chưa hiện thực." style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#4B5563;fontStyle=0;align=center;verticalAlign=middle;spacing=0;" vertex="1" parent="1">
-          <mxGeometry x="16" y="641" width="928" height="30" as="geometry" />
-        </mxCell>
       </root>
     </mxGraphModel>
   </diagram>

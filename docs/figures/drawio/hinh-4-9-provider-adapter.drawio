@@ -85,9 +85,6 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="c21" value="WebClient gửi POST /chat/completions đến proxy đang chọn. Thời gian chờ tối đa 45 giây." style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#4B5563;fontStyle=0;align=center;verticalAlign=middle;spacing=0;" vertex="1" parent="1">
-          <mxGeometry x="16" y="805" width="928" height="30" as="geometry" />
-        </mxCell>
       </root>
     </mxGraphModel>
   </diagram>

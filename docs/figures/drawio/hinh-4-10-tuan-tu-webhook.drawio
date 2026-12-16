@@ -132,9 +132,6 @@
         <mxCell id="c32" value="HTTP 200 (accepted)" style="text;html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=18;fontFamily=Helvetica;fontColor=#0F766E;" vertex="1" parent="1">
           <mxGeometry x="136.0" y="900" width="340" height="25" as="geometry" />
         </mxCell>
-        <mxCell id="c33" value="Nhánh chữ ký hợp lệ trả HTTP 404 nếu không tìm thấy mã giao dịch." style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#4B5563;fontStyle=0;align=center;verticalAlign=middle;spacing=0;" vertex="1" parent="1">
-          <mxGeometry x="18" y="1013" width="924" height="30" as="geometry" />
-        </mxCell>
       </root>
     </mxGraphModel>
   </diagram>
