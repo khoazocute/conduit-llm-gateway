@@ -297,6 +297,7 @@ Chi tiết: mục 11 của `PRE_TASK83_IMPLEMENTATION_REPORT.md`.
 | Việc | Kết quả | File | Người kia cần làm |
 |---|---|---|---|
 | TASK-83 chạy thật (tối 12/12, khoảng 1,14 USD) | Theo luật chọn `structure-500`; cổng 0,73 trượt luật, dự phòng 0,67; mức tuyệt đối còn thấp. Chưa đổi gì ở sản phẩm | `TASK83_FINAL_REPORT.md`, `experiments/rag/results/rag-e2e-real-task83-20261212-230651/` | Đọc trước khi trình bày |
-| Dàn ý báo cáo tiến độ ngày 14/12 | 13 slide và phụ lục số | `docs/tasks/2026-12-07/bao-cao-tien-do-14-12.md` | Khoa soạn slide, chụp màn hình pipeline và mục bộ nhớ, trình bày |
+| Báo cáo tiến độ cho thầy | Sửa thẳng bản nháp KLTN trên Google Doc, không làm file riêng; bảng chia việc mới | `docs/tasks/2026-12-14/tasks.md` | Khoa làm phần của Khoa trong bảng chia việc |
+| 14/12: vẽ lại Hình 4.6, 4.11 và chụp 4 ảnh UI cho bản nháp (2 lượt chat thật qua gpt-4o-mini trên agent demo) | Xong | `docs/figures/`, `experiments/analysis/make_diagrams.py` | Khoa dùng 4 ảnh `ui-*` ở 5.1.8 |
 
 - Chưa làm: chấm tay 60 câu, phép thử bộ nhớ, TTFT, đưa kết quả vào `experiment-results.md` mục 21 và báo cáo.

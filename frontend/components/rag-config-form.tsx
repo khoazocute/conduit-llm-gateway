@@ -45,10 +45,10 @@ interface RagConfigFormProps {
 export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
   const [loaded, setLoaded] = useState<RagConfigResponse | null>(null);
   const [kbType, setKbType] = useState<KbType>("vector");
-  // Defaults for a new config (K4): "auto" picks structure for documents with clear headings, otherwise the
-  // TASK-76 default (fixed). 1000 chars, no overlap = configuration chosen by the TASK-76 evaluation.
-  const [method, setMethod] = useState<ChunkingMethod>("auto");
-  const [chunkSize, setChunkSize] = useState("1000");
+  // Defaults for a new config: structure-500 won the end-to-end evaluation (TASK-83,
+  // docs/experiment-results.md section 21); no overlap, 5000-char context budget (see DEFAULT_PIPELINE).
+  const [method, setMethod] = useState<ChunkingMethod>("structure");
+  const [chunkSize, setChunkSize] = useState("500");
   const [overlap, setOverlap] = useState("0");
   const [topK, setTopK] = useState("5");
   const [steps, setSteps] = useState<RagPipelineStep[]>(DEFAULT_PIPELINE);
@@ -184,7 +184,7 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
           <select className="select" value={method} onChange={(e) => setMethod(e.target.value as ChunkingMethod)}>
             {CHUNKING_METHODS.map((m) => (
               <option key={m} value={m}>
-                {m === "auto" ? "auto (recommended)" : m}
+                {m === "structure" ? "structure (recommended)" : m}
               </option>
             ))}
           </select>
@@ -208,6 +208,9 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
         <div>
           <div className="label">Top-k</div>
           <input className="input" type="number" min={1} max={20} value={topK} onChange={(e) => setTopK(e.target.value)} required />
+          <div className="faint" style={{ fontSize: "var(--t-1)", marginTop: 4 }}>
+            Not used while Retrieve has a context budget.
+          </div>
         </div>
       </div>
 

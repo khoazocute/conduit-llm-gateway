@@ -102,19 +102,35 @@ n5 [label="5. Tính credit = ceil(token × hệ số),\\ntrừ ví (khóa lạc 
 n6 [label="6. Ghi message, usage_logs, routing_decisions\\ntrong cùng một giao dịch"];
 n7 [label="7. Gửi SSE: chunk rồi done", fillcolor="#dcfce7", color="#16a34a"];
 n1 -> n2 -> n3 -> n4; n4 -> e1 [label="lỗi", style=dashed]; n4 -> n5 [label="có usage"]; n5 -> n6 -> n7;''')
+    # Hình 4.6
+    dot("hinh-4-6-kien-truc", '''
+fe [label="Frontend Portal\\nNext.js, React"];
+be [label="Backend Gateway\\nSpring Boot: xác thực, ví credit, chat, pipeline RAG", fillcolor="#1e3a8a", fontcolor=white, color="#1e3a8a"];
+ai [label="AI Service (FastAPI)\\ncắt đoạn, embedding, đồ thị, bộ nhớ"];
+px [label="Routing proxy\\nLiteLLM (đang dùng), Bifrost, Portkey"];
+llm [label="OpenAI, Anthropic, Google"];
+web [label="Tavily\\n(tìm kiếm web)"];
+pg [label="PostgreSQL + pgvector", shape=cylinder]; rd [label="Redis", shape=cylinder];
+nj [label="Neo4j", shape=cylinder]; s3 [label="Object Storage\\n(SeaweedFS, S3)", shape=cylinder];
+fe -> be [label="REST, SSE, JWT"];
+be -> px [label="HTTP"]; px -> llm;
+be -> ai [label="HTTP"]; ai -> px [label="LLM, embedding"];
+be -> web; be -> pg; be -> rd; be -> s3; ai -> nj;''')
     # Hình 4.11
     dot("hinh-4-11-pipeline-rag", '''
 subgraph cluster_i { label="Luồng ingestion (khi Creator tải tài liệu)"; fontname="Arial"; style="rounded"; color="#16a34a";
- i1 [label="Đọc tài liệu"]; i2 [label="Chunking\\n(cố định có overlap, đệ quy, ngữ nghĩa)"];
+ i1 [label="Đọc tài liệu"]; i2 [label="Chunking\\n(auto, cố định, đệ quy, theo cấu trúc, ngữ nghĩa)"];
  iv [label="Embedding\\ntext-embedding-3-small (1536 chiều)"]; ivs [label="kb_chunks (pgvector)\\nindex: không, IVFFlat, HNSW", shape=cylinder];
  ig [label="Trích thực thể và quan hệ\\n(gpt-4o-mini)"]; igs [label="Neo4j", shape=cylinder];
  i1 -> i2; i2 -> iv [label="vector"]; iv -> ivs; i2 -> ig [label="graph"]; ig -> igs; }
-subgraph cluster_r { label="Luồng retrieval (khi User chat)"; fontname="Arial"; style="rounded"; color="#2563eb";
- r0 [label="Câu hỏi"]; r1 [label="Phân tích câu hỏi\\n(bước tùy chọn)", style="rounded,dashed,filled"];
- r2 [label="Truy hồi top_k\\n(cosine hoặc theo quan hệ)"]; r3 [label="Xếp hạng lại\\n(tùy chọn)", style="rounded,dashed,filled"];
- r4 [label="Ghép vào prompt như\\nngữ cảnh tham khảo"]; r5 [label="ProxyChatClient và LLM"]; r6 [label="Câu trả lời", fillcolor="#fed7aa", color="#ea580c"];
- r0 -> r1 -> r2 -> r3 -> r4 -> r5 -> r6; }
-ivs -> r2 [style=dashed, label="agent_id"]; igs -> r2 [style=dashed];''')
+subgraph cluster_r { label="Pipeline khi User chat (Creator kéo thả, bật tắt)"; fontname="Arial"; style="rounded"; color="#2563eb";
+ q [label="Câu hỏi"];
+ m1 [label="detect_language", style="rounded,dashed,filled"]; m2 [label="rewrite_query", style="rounded,dashed,filled"];
+ m3 [label="recall_memory", style="rounded,dashed,filled"]; m4 [label="retrieve"]; m5 [label="filter_relevance"];
+ m6 [label="build_context"]; m7 [label="web_search\\n(đề nghị tìm web)"]; m8 [label="call_llm"];
+ a [label="Câu trả lời và nguồn", fillcolor="#fed7aa", color="#ea580c"];
+ q -> m1 -> m2 -> m3 -> m4 -> m5 -> m6 -> m7 -> m8 -> a; }
+ivs -> m4 [style=dashed, label="agent_id"]; igs -> m4 [style=dashed];''')
     # Hình 4.13
     dot("hinh-4-13-so-do-trang", '''
 home [label="/ Sàn agent"];

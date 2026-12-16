@@ -937,3 +937,54 @@ Recursive-500 và recursive-300 chỉ hơn ở MLQA (+0,203 và +0,255). Số đ
 - Câu lạc chủ đề ở đây là lạc hẳn sang bộ dữ liệu khác, dễ hơn câu lạc chủ đề thật trong cùng lĩnh vực; tỷ lệ loại 99% là cận trên.
 - Một mô hình embedding, một lần chạy; ngưỡng chỉ áp cho khoảng cách cosine phía vector (graph giữ đoạn khớp thực thể, hybrid dùng khoảng cách cosine của phía vector).
 - Ngưỡng structure-300/500/1000 tính trên cách cắt `structure` còn lỗi gộp nhóm cuối (xem hạn chế mục 19); ngưỡng fixed-1000 (đang dùng) không bị ảnh hưởng.
+
+## 21. Đánh giá RAG đầu-cuối (TASK-83, 12/12/2026)
+
+Báo cáo đầy đủ: `TASK83_FINAL_REPORT.md`. Số thô: `experiments/rag/results/rag-e2e-real-task83-20261212-230651/`. Bản đăng ký: `docs/tasks/2026-11-16/log-hung.md` (06/12) và hai sửa đổi ở `docs/tasks/2026-12-07/log-hung.md` (12/12).
+
+**Thiết kế:** `gpt-4o-mini` qua LiteLLM, temperature 0; embedding `text-embedding-3-small`; ngữ cảnh tối đa 5.000 ký tự và 20 đoạn. Qasper 200 câu (bài báo tiếng Anh), MLQA tiếng Việt 200 câu, Qasper không có đáp án 79 câu; mỗi câu truy hồi trong pool 10 tài liệu. Bốn cách cắt không lọc và ba nhánh lọc trên fixed-1000. Một lần chạy, 0 lỗi HTTP, khoảng 1,14 USD (chưa đối chiếu dashboard).
+
+### 21.1. Định nghĩa chỉ số
+
+| Chỉ số | Đo cái gì | Tính thế nào | Đơn vị, chiều tốt | Nguồn định nghĩa |
+|---|---|---|---|---|
+| Context Recall | Ngữ cảnh có chứa bằng chứng không | Tỷ lệ đoạn bằng chứng vàng được các đoạn truy hồi (cùng tài liệu) phủ từ 50% ký tự trở lên | 0-1, cao tốt | Recall truy hồi kiểu BEIR; ngưỡng 50% do nhóm đặt |
+| Context Precision | Bao nhiêu đoạn đưa vào là đúng chỗ | Số đoạn có chồng lên bằng chứng / số đoạn đưa vào | 0-1, cao tốt | Nhóm tính theo số đoạn |
+| Answer F1 | Câu trả lời trùng đáp án chuẩn tới đâu | F1 trên từ sau chuẩn hóa, lấy đáp án khớp nhất | 0-1, cao tốt | SQuAD (Rajpurkar và cộng sự, 2016) |
+| Exact Match | Câu trả lời đúng nguyên văn đáp án | So chuỗi sau chuẩn hóa | %, cao tốt | SQuAD |
+| Negative Rejection | Biết từ chối khi tài liệu không có đáp án | Số câu bị từ chối / 79 | %, cao tốt | RGB (Chen và cộng sự, 2024) |
+| False Refusal | Từ chối oan câu có đáp án | Số câu bị từ chối / 400 | %, thấp tốt | Nhóm định nghĩa |
+| Faithfulness | Câu trả lời có dựa trên ngữ cảnh không | Tỷ lệ mệnh đề suy ra được từ ngữ cảnh, do LLM chấm | 0-1, cao tốt | RAGAS (Es và cộng sự, 2023) |
+| Answer Relevancy | Câu trả lời có đúng trọng tâm câu hỏi | Cosine giữa câu hỏi gốc và 3 câu hỏi sinh ngược từ câu trả lời; né tránh tính 0 | 0-1, cao tốt | RAGAS |
+
+### 21.2. Bảng chính (400 câu có đáp án; Negative Rejection trên 79 câu)
+
+| Chỉ số | fixed-1000 | structure-300 | structure-500 | structure-1000 |
+|---|---|---|---|---|
+| Context Recall | 0,553 | 0,574 | 0,620 | 0,613 |
+| Context Precision | 0,133 | 0,048 | 0,061 | 0,103 |
+| Answer F1 | 0,187 | 0,227 | 0,215 | 0,204 |
+| Exact Match | 0,0% | 0,5% | 0,2% | 0,2% |
+| Negative Rejection | 62,0% | 57,0% | 54,4% | 60,8% |
+| False Refusal | 30,2% | 23,8% | 25,0% | 28,0% |
+| Faithfulness | 0,794 | 0,859 | 0,882 | 0,884 |
+| Answer Relevancy | 0,570 | 0,586 | 0,586 | 0,595 |
+
+- Context Recall tách theo bộ (structure-500): MLQA 0,875, Qasper 0,364.
+- Context Precision tính theo số đoạn nên không so được giữa các cỡ đoạn.
+
+### 21.3. Quyết định theo luật đã khóa
+
+- **Cách cắt:** chênh F1 gộp so với fixed-1000 (bootstrap ghép cặp 10.000 lần, seed 42): structure-300 +0,041 [0,024; 0,058], structure-500 +0,029 [0,011; 0,047], structure-1000 +0,017 [-0,001; 0,035]. structure-300 và structure-500 chưa phân biệt được (+0,012 [-0,002; 0,026]) nên luật chọn đoạn lớn hơn: **structure-500**.
+- **Cổng liên quan (top-1):** cổng 0,73 trượt điều 2 (Negative Rejection giảm 5,06 điểm, mốc là 5); phương án dự phòng là **cổng 0,67** (65,8%). So với từng đoạn 0,67: False Refusal 33,8% so với 34,2%, F1 0,183 so với 0,179.
+- **Đã áp vào sản phẩm (16/12):** ngưỡng hệ thống 0,67 (đoạn từ 300 ký tự trở xuống 0,63); form tạo cấu hình RAG mặc định structure, 500 ký tự, ngân sách 5.000 ký tự. Agent chưa lưu cấu hình vẫn cắt fixed-1000, 4 đoạn, không lọc (trừ khi hội thoại có tệp đính kèm: pipeline mặc định, cổng 0,67). Agent đã lưu cấu hình giữ cách cắt cũ. Chưa đo lại đầu-cuối qua backend.
+
+### 21.4. Hạn chế
+
+- Mức tuyệt đối thấp. Câu trả lời dài hơn đáp án chuẩn nhiều lần (trung vị ở fixed-1000: 17 so với 3 từ trên MLQA, 28 so với 6 trên Qasper) làm F1 và Exact Match bị phạt; đây là một phần nguyên nhân, không phải toàn bộ.
+- False Refusal cao: ở fixed-1000, 42 trong 121 câu bị từ chối đã có đủ bằng chứng trong ngữ cảnh. Nguyên nhân chưa kiểm.
+- Khoảng 38-46% câu không có đáp án vẫn được trả lời.
+- Script dựng lại pipeline bằng Python, không chạy qua backend Java; truy hồi quét cosine đủ, không qua HNSW.
+- Faithfulness và Answer Relevancy do chính `gpt-4o-mini` chấm; 60/588 lượt chấm Faithfulness hỏng JSON và bị bỏ.
+- Chưa có người chấm: 30 câu đã đăng ký trong `manual_review.csv` chưa gán nhãn.
+- Chưa đo trong kế hoạch H4: phép thử bộ nhớ, TTFT.

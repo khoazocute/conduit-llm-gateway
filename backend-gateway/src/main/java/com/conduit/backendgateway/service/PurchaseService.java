@@ -34,6 +34,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import java.util.HexFormat;
+import java.util.Objects;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -121,11 +122,13 @@ public class PurchaseService {
         return AgentPurchaseResponse.from(purchase);
     }
 
-    @Transactional
+    // noRollbackFor: dong audit cua lan goi bi tu choi phai duoc commit du method nem exception.
+    @Transactional(noRollbackFor = InvalidWebhookSignatureException.class)
     public WebhookResponseDto handleMockWebhook(
             String rawBody, String signatureHeader, String transactionRef, String result) {
         if (!isValidSignature(rawBody, signatureHeader)) {
-            logWebhook(transactionRef, WebhookResult.invalid_signature, rawBody);
+            // Body chua duoc tin: co the thieu transaction_ref (cot NOT NULL).
+            logWebhook(Objects.toString(transactionRef, ""), WebhookResult.invalid_signature, rawBody);
             throw new InvalidWebhookSignatureException("Webhook signature is invalid");
         }
 

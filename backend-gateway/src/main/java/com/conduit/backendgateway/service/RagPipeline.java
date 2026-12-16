@@ -369,9 +369,9 @@ public class RagPipeline {
 
     /**
      * Nguong he thong theo cach cat: doan cang ngan thi khoang cach cang nho, nen mot nguong chung se qua long. Cac
-     * moc giu ty le loai cau lac chu de >= 97% (distances.csv, relevance-calibration-real-20261209). Chi fixed co lon
-     * (mac dinh) dung nguong cau hinh; "auto"/recursive/semantic coi nhu cat theo cau truc. Khong bao gio noi long hon
-     * nguong nguoi van hanh dat.
+     * moc giu ty le loai cau lac chu de >= 97% (distances.csv, relevance-calibration-real-20261209). Voi mac dinh 0,67
+     * (TASK-83): doan <= 300 ky tu dung 0,63, con lai 0,67. Cac moc 0,71 va fixed co lon chi co tac dung khi nguoi
+     * van hanh dat nguong cao hon. Khong bao gio noi long hon nguong nguoi van hanh dat.
      */
     private double systemMaxDistance(RagConfig config) {
         RagConfig.Chunking chunking = config == null ? null : config.chunking();
