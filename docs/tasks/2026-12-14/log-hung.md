@@ -6,6 +6,7 @@
 | 16/12: thống nhất cách gọi Tailwind | Đã sửa Bảng 3.2 và mục 4.3 | Google Doc | - |
 | 16/12: rà toàn bộ bản nháp và sửa nhật ký webhook sai chữ ký | Sửa câu cũ và số lệch trong Doc, thay Hình 5.13-5.16. Dòng `invalid_signature` trước đây bị rollback, nay được lưu; `mvn test` 299/299 | `PurchaseService.java`, `PurchaseWebhookAuditTest.java`, Google Doc | Chụp lại Hình 5.2, 5.3, 5.6 (lộ Gmail cá nhân, agent thử) |
 | 17/12: bổ sung test mã hóa API key theo phản biện | 4 ca cho `AesGcmCipher`, 1 ca cho `AdminApiKeyService`; `mvn test` 304/304 | `AesGcmCipherTest.java`, `AdminApiKeyServiceTest.java` | - |
+| 17/12: sửa bản nháp theo cách chấm của 2 bản phản biện | Bỏ "phụ giá 50%", thêm Bảng 5.4 phân quyền (bảng RAG thành 5.5), checksum ở Phụ lục F, trích dẫn số, câu chữ | Google Doc | Đọc lại Doc; cập nhật mục lục và danh mục bảng trước khi xuất PDF |
 
 ## Phát hiện quan trọng
 - Với kho đồ thị và kho lai, đoạn 500 ký tự làm số lượt gọi trích đồ thị tăng khoảng gấp đôi và giới hạn 100 đoạn mỗi file chứa được ít chữ hơn. TASK-83 chỉ đo kho vector.
