@@ -101,5 +101,3 @@ L1, L3, L4, L13, L15, L21, L25-L28, F1-F3, F10, F13, F16, F34; ThesisForge #4, #
 3. **Phần B** làm sau, mỗi người theo danh sách của mình.
 4. **Hai người đọc chéo:** Hùng đọc 4.4.4, 5.4; Khoa đọc Tóm tắt, 1.5, Chương 6. Sau đó cập nhật mục lục và danh mục, xuất PDF để soát lỗi ngắt bảng.
 
-## Phần C - Tối ưu RAG (thêm 17/12)
-Kế hoạch, chia việc và kết quả ở [RAG_evolve.md](../../../RAG_evolve.md): áp dụng Chain-of-Note, đo lại trên tập test mới. Phần A và B vẫn được ưu tiên trong tuần này.
