@@ -977,7 +977,7 @@ Báo cáo đầy đủ: `TASK83_FINAL_REPORT.md`. Số thô: `experiments/rag/re
 
 - **Cách cắt:** chênh F1 gộp so với fixed-1000 (bootstrap ghép cặp 10.000 lần, seed 42): structure-300 +0,041 [0,024; 0,058], structure-500 +0,029 [0,011; 0,047], structure-1000 +0,017 [-0,001; 0,035]. structure-300 và structure-500 chưa phân biệt được (+0,012 [-0,002; 0,026]) nên luật chọn đoạn lớn hơn: **structure-500**.
 - **Cổng liên quan (top-1):** cổng 0,73 trượt điều 2 (Negative Rejection giảm 5,06 điểm, mốc là 5); phương án dự phòng là **cổng 0,67** (65,8%). So với từng đoạn 0,67: False Refusal 33,8% so với 34,2%, F1 0,183 so với 0,179.
-- **Chưa áp vào sản phẩm (14/12):** sản phẩm vẫn dùng cổng 0,73 cho fixed cỡ lớn, 0,71 cho auto/structure cỡ lớn, 0,67 cho đoạn từ 500 ký tự trở xuống, 0,63 cho đoạn từ 300 ký tự trở xuống; agent chưa cấu hình vẫn cắt fixed-1000.
+- **Đã áp vào sản phẩm (16/12):** ngưỡng hệ thống 0,67 (đoạn từ 300 ký tự trở xuống 0,63); form tạo cấu hình RAG mặc định structure, 500 ký tự, ngân sách 5.000 ký tự. Agent chưa lưu cấu hình vẫn cắt fixed-1000, 4 đoạn, không lọc (trừ khi hội thoại có tệp đính kèm: pipeline mặc định, cổng 0,67). Agent đã lưu cấu hình giữ cách cắt cũ. Chưa đo lại đầu-cuối qua backend.
 
 ### 21.4. Hạn chế
 
