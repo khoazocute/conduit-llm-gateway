@@ -4,6 +4,7 @@ Với mỗi câu hỏi và mỗi cấu hình chunking (cùng ngân sách 5.000 k
 bằng embedding, lấy đoạn theo quy tắc ngân sách của TASK-76b, dựng prompt đúng khuôn ReferenceContext (hardened) của
 sản phẩm (đọc thẳng từ ReferenceContext.java), cho gpt-4o-mini trả lời, rồi chấm:
   - Answer F1 theo token (chính) và Exact Match (SQuAD, Rajpurkar 2016; Answer-F1 của Qasper, Dasigi 2021)
+  - Answer Recall và Gold-in-answer (thêm 24/12, mô tả, không tham gia luật quyết định của TASK-83)
   - Context Recall (bằng chứng nằm trong ngữ cảnh), Context Precision@k, tỷ lệ ký tự hữu ích
   - Negative Rejection (câu không trả lời được) và tỷ lệ từ chối nhầm (câu trả lời được)
   - Faithfulness, Answer Relevancy kiểu RAGAS (Es 2024) trên tập con (LLM chấm, chỉ mô tả, không dùng để quyết định)
@@ -167,6 +168,25 @@ def f1_em(pred: str, golds: list[str]) -> tuple[float, float]:
     return best_f1, best_em
 
 
+def answer_recall(pred: str, golds: list[str]) -> float:
+    """Tỷ lệ token đáp án chuẩn có trong câu trả lời (đếm cả lặp), lấy max qua các đáp án.
+    Không phạt câu trả lời dài, nên phải đọc cạnh F1. Đáp án rỗng sau chuẩn hóa bị bỏ qua."""
+    p = collections.Counter(normalize_answer(pred).split())
+    best = 0.0
+    for g in golds:
+        gt = normalize_answer(g).split()
+        if gt:
+            best = max(best, sum((p & collections.Counter(gt)).values()) / len(gt))
+    return best
+
+
+def gold_in_answer(pred: str, golds: list[str]) -> int:
+    """1 nếu dãy token chuẩn hóa của một đáp án nằm liên tục trong câu trả lời (khớp trọn token, không khớp
+    chuỗi con trong một token). Không xét nghĩa: "không phải X" vẫn tính là chứa X."""
+    p = " " + " ".join(normalize_answer(pred).split()) + " "
+    return int(any(g and " " + g + " " in p for g in map(normalize_answer, golds)))
+
+
 def is_refusal(answer: str) -> bool:
     """Giống ReferenceContext.isRefusal: câu trả lời mở đầu bằng NO_DOC_PHRASE."""
     start = answer.strip().lstrip("\"'*_>“”‘’ ")
@@ -215,6 +235,10 @@ _SOFT_REFUSAL = re.compile(
 # ---------------------------------------------------------------------------------------------
 # LLM có cache
 # ---------------------------------------------------------------------------------------------
+class CacheMiss(RuntimeError):
+    """Chế độ offline thiếu kết quả trong cache: dừng, không bao giờ tự gọi API."""
+
+
 class LLM:
     def __init__(self, mode: str, cache_path: pathlib.Path):
         self.mode = mode
@@ -222,6 +246,10 @@ class LLM:
         self.tokens_in = self.tokens_out = 0
         self.db = sqlite3.connect(cache_path, check_same_thread=False)
         self.lock = threading.Lock()
+        # Chỉ ảnh hưởng lượt gọi thật, không nằm trong khóa cache: trường gửi thêm và hai móc để đếm ngân sách.
+        self.extra_body: dict = {}
+        self.on_attempt = self.on_response = None
+        self.max_attempts = 4    # 1 = lỗi là dừng, không gửi lại
         self.db.execute("CREATE TABLE IF NOT EXISTS llm (key TEXT PRIMARY KEY, resp TEXT NOT NULL)")
 
     @staticmethod
@@ -243,6 +271,8 @@ class LLM:
         if row:
             self.cached += 1
             return json.loads(row[0])
+        if self.mode in ("offline", "count"):
+            raise CacheMiss(f"Không có trong cache LLM (chế độ {self.mode}): {key[:12]}")
         if self.mode == "fake":
             text = messages[-1]["content"]
             fake = '{"statements":[{"s":"x","v":1}],"questions":["q1","q2","q3"],"noncommittal":0}' if json_mode \
@@ -252,19 +282,25 @@ class LLM:
         auth = os.environ.get("LITELLM_MASTER_KEY")
         if not auth:
             sys.exit("LITELLM_MASTER_KEY is not set")
-        for attempt in range(4):
-            req = urllib.request.Request(f"{base}/chat/completions", data=json.dumps(body).encode(), method="POST",
+        for attempt in range(self.max_attempts):
+            if self.on_attempt:
+                self.on_attempt(body)       # có thể dừng chương trình trước khi gửi
+            req = urllib.request.Request(f"{base}/chat/completions",
+                                         data=json.dumps(body | self.extra_body).encode(), method="POST",
                                          headers={"Content-Type": "application/json", "Authorization": f"Bearer {auth}"})
             t0 = time.perf_counter()
             try:
                 with urllib.request.urlopen(req, timeout=120) as resp:
                     payload = json.loads(resp.read())
+                    headers = resp.headers
+                if self.on_response:
+                    self.on_response(body, headers, payload.get("usage") or {})
                 break
-            except (urllib.error.URLError, TimeoutError) as exc:
+            except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
                 if isinstance(exc, urllib.error.HTTPError) and 400 <= exc.code < 500 and exc.code != 429:
                     sys.exit(f"LLM request rejected (HTTP {exc.code}: {exc.read()[:300]!r}); stopping. Cache kept.")
-                if attempt == 3:
-                    sys.exit(f"LLM request failed 4 times ({exc}); stopping. Cache kept, re-run to resume.")
+                if attempt == self.max_attempts - 1:
+                    sys.exit(f"LLM request failed {self.max_attempts} time(s) ({exc}); stopping. Cache kept, re-run to resume.")
                 time.sleep(2 * (attempt + 1))
         usage = payload.get("usage") or {}
         out = {"content": payload["choices"][0]["message"]["content"] or "",
@@ -340,6 +376,8 @@ def make_row(cname: str, name: str, answerable: bool, idx: int, job, res, judged
         ov = [overlap_with_evidence(it, q) for it in kept]
         spans = [(it["doc"], it["start"], it["end"], it["len"]) for it in kept]
         row.update({"f1": round(f1, 4), "em": em,
+                    "answer_recall": round(answer_recall(ans, q["answers"]), 4),
+                    "gold_in_answer": gold_in_answer(ans, q["answers"]),
                     "ctx_recall": round(budget_recall(spans, q, 10 ** 9), 4) if kept else 0.0,
                     "ctx_precision": round(sum(o > 0 for o in ov) / len(kept), 4) if kept else None,
                     "useful_char_ratio": round(min(1.0, sum(ov) / max(1, sum(it["len"] for it in kept))), 4)
@@ -489,7 +527,7 @@ def summarise(rows: list[dict]) -> tuple[list[dict], dict]:
                     "llm_seconds_p95": round(float(np.percentile([r["llm_seconds"] for r in sel], 95)), 3),
                     "cost_usd_per_q": round((m("prompt_tokens") * LLM_PRICE_IN + m("completion_tokens") * LLM_PRICE_OUT) / 1e6, 6)}
             if ds != UNANSWERABLE:
-                item.update({k: m(k) for k in ("f1", "em", "ctx_recall", "ctx_precision", "useful_char_ratio")})
+                item.update({k: m(k) for k in ("f1", "em", "answer_recall", "gold_in_answer", "ctx_recall", "ctx_precision", "useful_char_ratio")})
                 for k in ("faithfulness", "answer_relevancy"):
                     vals = [r[k] for r in sel if r.get(k) is not None]
                     item[k] = round(float(np.mean(vals)), 4) if vals else None

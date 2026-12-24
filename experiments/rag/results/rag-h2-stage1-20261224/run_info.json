@@ -1,0 +1,47 @@
+{
+  "mode": "real",
+  "stage": "1",
+  "model": "gpt-4o-mini",
+  "jobs": 458,
+  "scored": 458,
+  "missing_from_cache": 0,
+  "paid_calls": 261,
+  "cached": 197,
+  "stopped": null,
+  "usd": 0.0429,
+  "tokens_in": 257459,
+  "tokens_out": 7178,
+  "ledger": {
+    "attempts": 261,
+    "usd": 0.042925649999999975,
+    "hidden_retries": 0
+  },
+  "request_overrides": {
+    "num_retries": 0,
+    "model_group_retry_policy": {
+      "gpt-4o-mini": {
+        "TimeoutErrorRetries": 0,
+        "RateLimitErrorRetries": 0,
+        "InternalServerErrorRetries": 0
+      }
+    }
+  },
+  "A4_rule": "3. Trước khi kết luận là không có, đọc lại từng đoạn trích: đáp án có thể được diễn đạt khác câu hỏi, chỉ nằm trong một câu của một đoạn, hoặc cần nối đại từ với câu đứng trước. Chỉ khi không đoạn nào có đáp án mới nói rõ là tài liệu không có thông tin này.",
+  "sizes": {
+    "qasper": {
+      "D": 12,
+      "C": 12,
+      "R": 40,
+      "W": 0,
+      "N": 40
+    },
+    "mlqa": {
+      "D": 20,
+      "C": 20,
+      "R": 60,
+      "W": 10,
+      "N": 0
+    }
+  },
+  "seed": 42
+}

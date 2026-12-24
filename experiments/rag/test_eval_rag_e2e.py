@@ -71,6 +71,56 @@ class RefusalTest(unittest.TestCase):
         self.assertFalse(e2e.is_refusal(""))
 
 
+class AnswerCoverageTest(unittest.TestCase):
+    """Answer Recall và Gold-in-answer."""
+
+    def check(self, pred, golds, recall, contains):
+        self.assertAlmostEqual(recall, e2e.answer_recall(pred, golds))
+        self.assertEqual(contains, e2e.gold_in_answer(pred, golds))
+
+    def test_best_of_several_golds(self):
+        self.check("they use English and French", ["German Spanish", "English Chinese", "French"], 1.0, 1)
+        self.check("they use English", ["German Spanish", "English Chinese"], 0.5, 0)
+
+    def test_long_answer_containing_the_gold(self):
+        pred = "Theo tài liệu, thủ đô của nước này là Hà Nội, nằm ở đồng bằng sông Hồng."
+        self.check(pred, ["Hà Nội"], 1.0, 1)
+        self.assertLess(e2e.f1_em(pred, ["Hà Nội"])[0], 0.3)
+
+    def test_vietnamese_unicode_forms_and_case_match(self):
+        import unicodedata
+        self.check(unicodedata.normalize("NFD", "THÀNH PHỐ Huế"), ["thành phố huế"], 1.0, 1)
+
+    def test_tone_marks_are_significant(self):
+        self.check("ma", ["má"], 0.0, 0)
+
+    def test_punctuation_is_ignored(self):
+        self.check("Đáp án: “10,000” đồng.", ["10000 đồng"], 1.0, 1)
+
+    def test_empty_prediction_or_gold(self):
+        self.check("", ["x"], 0.0, 0)
+        self.check("x", [""], 0.0, 0)
+        self.check("x", [], 0.0, 0)
+        self.check("x", ["the", "x"], 1.0, 1)
+
+    def test_refusal_text_is_scored_like_any_answer(self):
+        self.check(e2e.NO_DOC_PHRASE, ["mười triệu"], 0.0, 0)
+        # Câu từ chối vẫn trúng nếu lặp lại chữ của đáp án: báo cáo phải đếm riêng trường hợp này.
+        self.check(e2e.NO_DOC_PHRASE, ["thông tin"], 1.0, 1)
+
+    def test_repeated_tokens_are_counted(self):
+        self.check("new york", ["new new york"], 2 / 3, 0)
+        self.check("new new new", ["new york"], 0.5, 0)
+
+    def test_no_match_inside_a_longer_token(self):
+        self.check("có 100 người", ["10"], 0.0, 0)
+        self.check("category", ["cat"], 0.0, 0)
+
+    def test_gold_tokens_must_be_contiguous_and_ordered(self):
+        self.check("New big York", ["New York"], 1.0, 0)
+        self.check("York New", ["New York"], 1.0, 0)
+
+
 class AnswerContractParityTest(unittest.TestCase):
     """Cùng bộ ca với AnswerContractTest.java."""
 
@@ -92,6 +142,7 @@ class AnswerContractParityTest(unittest.TestCase):
         row = e2e.make_row("c", "qasper", True, 0, (q, kept, "", []), res, False)
         self.assertEqual(("ten million", "ANSWERED", False, 1.0, 1.0),
                          (row["answer"], row["status"], row["refused"], row["f1"], row["em"]))
+        self.assertEqual((1.0, 1), (row["answer_recall"], row["gold_in_answer"]))
 
 
 class RunSmokeTest(unittest.TestCase):

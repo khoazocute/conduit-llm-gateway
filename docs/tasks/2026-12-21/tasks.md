@@ -79,8 +79,11 @@ Các kết quả cũ trong [review-rag.md](review-rag.md) chỉ dùng để đ�
 ### Hùng - đo lường, pipeline và báo cáo
 
 - [ ] **H1 - P0, offline.** Hoàn thiện Answer Recall và Gold-in-answer trong `experiments/rag/eval_rag_e2e.py`. Chấm lại các nhánh TASK-83 từ `per_question.csv`, xuất riêng Qasper và MLQA, kiểm tay 10 câu. Đối chiếu nhánh structure-500 với [script thăm dò](../../../experiments/rag/probe_context_offline.py). Ghi rõ khác biệt giữa đổi thước đo và cải thiện hệ thống.
+  - *24/12: mã, chấm lại và báo cáo đã xong; 10 câu kiểm tay mới do AI đọc, chờ Hùng kiểm nên chưa tick.*
 - [ ] **H2 - P0, dev.** Chẩn đoán 39 lần MLQA từ chối dù có nguyên đáp án. Dùng cả câu trả lời đúng lẫn câu âm làm đối chứng. So đoạn chuẩn đủ câu với ngữ cảnh truy hồi ở cùng prompt. Sau đó mới thử thay từng yếu tố như số đoạn, datamarking, hợp đồng trả lời. Prompt trả lời ngắn chỉ dùng chẩn đoán benchmark. Ghi luật giữ/bỏ trước khi chạy. Nếu sửa `ReferenceContext.java`, kiểm `AnswerContractTest`, `RagPromptInjectionTest`, `ReferenceContextHardenedTest` và `run_task77.py` theo D1.
+  - *24/12: đã đóng thí nghiệm, giữ A1, không sửa `ReferenceContext.java` ([h2-report.md](h2-report.md)). Nhãn đọc tay do AI, chưa được người kiểm nên chưa tick.*
 - [ ] **H3 - P0, chạy song song K1/K2.** Viết `experiments/rag/eval_rag_product.py` có chế độ đếm, chạy thử, lưu từng câu và tiếp tục từ phần thiếu. Tách hội thoại theo câu, cố định model và tắt memory. Lưu đoạn trước khi `ChatService` ẩn nguồn lúc từ chối, cấu hình thực chạy, trạng thái, token, thời gian, chi phí. Thử 5 câu dev mỗi bộ qua backend, đối chiếu với script offline trên cùng kho và câu. Giải thích sai khác trước khi chạy đủ.
+  - *24/12: runner, phân tích phụ, module chấm, preflight đã xong và test offline; **chưa chạy câu nào qua backend thật** ([checklist](h3-integration-checklist.md)).*
 - [ ] **H3 - P1, sau K3.** Khóa R5 và cỡ mẫu từng bộ, chạy ba bảng, xuất CSV từng câu, bảng Markdown và hướng dẫn chọn cấu hình. Ghi rõ kết quả chưa đo nếu có.
 - [ ] **H4 - P2, hoãn.** Chỉ thử rerank nếu nhiều bằng chứng có trong top 30 bị mất sau khi chọn 5.000 ký tự. Khi làm cần lấy ứng viên trước, rerank rồi mới cắt ngân sách. Cập nhật cả danh sách bước backend, luật thứ tự và editor.
 
