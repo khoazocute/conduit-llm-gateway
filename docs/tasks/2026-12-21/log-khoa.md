@@ -194,3 +194,19 @@ Kho R3/R4 của Qasper khoảng 0,036 × 1,33 ≈ 0,048 USD. Số token chính x
 
 1. Đồng ý tách hai công tắc (embedding lúc nạp, BM25 lúc hỏi) như bảng cấu hình trên không? Bảng R0-R4 của tasks.md coi R4 là "trước embedding và BM25", tương ứng bật cả hai.
 
+## 26/12 - K3: đếm token trước khi xin duyệt (chưa chạy, chưa tốn phí)
+
+Đếm bằng tiktoken `cl100k_base` (tokenizer của text-embedding-3-small, 0,02 USD/1 triệu token) trên đúng chunker structure-500 và tiền tố của ai-service. Script: [count_index_tokens.py](../../../experiments/rag/count_index_tokens.py).
+
+| Bộ | Tệp | Đoạn | Kho R1/R2 (không tiền tố) | Kho R3/R4 (có tiền tố) |
+|---|---:|---:|---:|---:|
+| Qasper | 375 | 28.013 | 1.817.262 token, 0,0363 USD | 2.363.392 token, 0,0473 USD |
+| ConditionalQA | 219 | 5.257 | 357.735 token, 0,0072 USD | 453.262 token, 0,0091 USD |
+| MLQA | 243 | 5.546 | 941.232 token, 0,0188 USD | 980.642 token, 0,0196 USD |
+| **Tổng** | 837 | 38.816 | 3.116.229 token, **0,062 USD** | 3.797.296 token, **0,076 USD** |
+
+- **Nạp hai kho cho cả ba bộ: khoảng 0,14 USD**, 837 × 2 = 1.674 lượt tải tệp; mỗi tệp gọi embedding 1 request vì chưa tệp nào quá 2.048 đoạn. Đoạn dài nhất 286 token.
+- **Đo truy hồi dev**: 1.214 câu × 5 cấu hình (R1, R2, R2 + tiêu đề BM25, R3, R4) = 6.070 lượt embedding câu hỏi. Ước khoảng 300 nghìn token, **dưới 0,01 USD**. Không gọi LLM vì retrieval-test bỏ qua build_context và call_llm; tắt rewrite_query.
+- R0 (fixed-1000 hay cấu hình mặc định cũ) chưa tính, sẽ đếm khi chốt cấu hình R0.
+- **Chưa chạy. Chờ Hùng duyệt** (D1: hơn 10 lượt).
+
