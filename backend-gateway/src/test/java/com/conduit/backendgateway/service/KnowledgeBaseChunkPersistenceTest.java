@@ -221,6 +221,32 @@ class KnowledgeBaseChunkPersistenceTest {
                 .containsExactly("Lan dat, chiem dat, huy hoai dat.");
     }
 
+    // K5: metadata cho man hinh thu truy hoi; md5 cua PostgreSQL phai trung md5 UTF-8 cua Java (tieng Viet co dau).
+    @Test
+    void chunkMetadataLookupMatchesJavaMd5AndStaysInsideTheAgent() {
+        UUID agent = newAgent("I");
+        UUID other = newAgent("J");
+        String text = "Điều 11. Hành vi bị nghiêm cấm: lấn đất, chiếm đất.";
+        UUID kb = newKnowledgeBase(agent, "luat.txt");
+        ingestion(List.of(new ChunkEmbeddingResult.Chunk(4, text, axis(0), "Luật > Chương II > Điều 11",
+                java.util.Map.of("heading_path", List.of("Chương II", "Điều 11")), 432, 669)))
+                .process(kb, "luat.txt", new byte[] {1});
+        UUID kbOther = newKnowledgeBase(other, "luat.txt");
+        ingestion(List.of(new ChunkEmbeddingResult.Chunk(4, text, axis(0), "Bi mat", null, 0, 1)))
+                .process(kbOther, "luat.txt", new byte[] {1});
+
+        List<KnowledgeBaseRepository.ChunkMetadata> found =
+                knowledgeBaseRepository.findChunkMetadata(agent, List.of(4, 7), List.of("luat.txt", "x.txt"));
+
+        assertThat(found).singleElement().satisfies(m -> {
+            assertThat(m.getTextHash()).isEqualTo(RagRetrievalTestService.md5(text));
+            assertThat(m.getContextPrefix()).isEqualTo("Luật > Chương II > Điều 11");
+            assertThat(m.getHeadingPath()).contains("Chương II");
+            assertThat(m.getStartChar()).isEqualTo(432);
+            assertThat(m.getEndChar()).isEqualTo(669);
+        });
+    }
+
     private static List<Double> axis(int dimension) {
         return mix(dimension, 1.0, dimension, 1.0);
     }

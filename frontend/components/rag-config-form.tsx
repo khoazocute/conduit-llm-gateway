@@ -276,7 +276,7 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
       )}
     </form>
     {enabled && <KnowledgeFiles agentId={agentId} token={token} />}
-    {enabled && <RetrievalTest agentId={agentId} token={token} defaultTopK={topK} />}
+    {enabled && <RetrievalTest agentId={agentId} token={token} />}
     </>
   );
 }
@@ -470,25 +470,45 @@ function chunkingLabel(f: KnowledgeBaseFile): string {
 }
 
 interface RetrievalHit {
+  rank?: number;
   source_file: string;
   chunk_index: number;
   distance: number;
   text: string;
+  /** K5: "document title > headings" stored with the chunk (null for files uploaded before it existed). */
+  context?: string | null;
+  heading_path?: string[] | null;
+  start_char?: number | null;
+  end_char?: number | null;
 }
+
+type DistanceKind = "cosine" | "graph" | "rrf";
 
 interface RetrievalTestResult {
   kb_type: KbType;
-  top_k: number;
+  /** null when the saved Retrieve step uses a context budget. */
+  top_k: number | null;
+  context_chars?: number | null;
+  distance_kind?: DistanceKind;
   hits: RetrievalHit[];
 }
+
+const DISTANCE_LABEL: Record<DistanceKind, string> = {
+  cosine: "cosine distance",
+  graph: "graph distance",
+  rrf: "fused rank distance",
+};
 
 /**
  * Retrieval test (idea from Dify): shows which chunks the saved config retrieves for a question.
  * No answer is generated and no credit is charged (one embedding call for vector agents; one gpt-4o-mini
  * call when "Rewrite question" is on), so creators can tune chunking / top-k / kb type before chatting.
  */
-function RetrievalTest({ agentId, token, defaultTopK }: { agentId: string; token: string | null; defaultTopK: string }) {
+function RetrievalTest({ agentId, token }: { agentId: string; token: string | null }) {
   const [question, setQuestion] = useState("");
+  // Empty = run the saved pipeline as is (context budget included). A value makes the backend use top-k and drop
+  // the context budget, so only send it when the creator asks for it (K3: UI must match what chat and the runner use).
+  const [topKOverride, setTopKOverride] = useState("");
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<RetrievalTestResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -501,7 +521,7 @@ function RetrievalTest({ agentId, token, defaultTopK }: { agentId: string; token
       const res = await apiFetch<RetrievalTestResult>(`/agents/${agentId}/rag-config/retrieval-test`, {
         method: "POST",
         token,
-        body: { question, top_k: Number(defaultTopK) || undefined },
+        body: { question, top_k: topKOverride.trim() === "" ? undefined : Number(topKOverride) },
       });
       setResult(res);
     } catch (err) {
@@ -533,6 +553,17 @@ function RetrievalTest({ agentId, token, defaultTopK }: { agentId: string; token
           onChange={(e) => setQuestion(e.target.value)}
           required
         />
+        <input
+          className="input"
+          style={{ width: 130 }}
+          type="number"
+          min={1}
+          max={20}
+          placeholder="top-k: saved"
+          title="Leave empty to use the saved pipeline (context budget). A number tests top-k instead."
+          value={topKOverride}
+          onChange={(e) => setTopKOverride(e.target.value)}
+        />
         <button type="submit" className="btn" disabled={running || question.trim() === ""}>
           {running ? "Searching..." : "Test"}
         </button>
@@ -541,18 +572,28 @@ function RetrievalTest({ agentId, token, defaultTopK }: { agentId: string; token
       {result && (
         <div className="stack-sm">
           <div className="faint mono" style={{ fontSize: "var(--t-1)" }}>
-            {result.kb_type} - top {result.top_k} - {result.hits.length} chunk(s)
+            {result.kb_type} -{" "}
+            {result.context_chars != null ? `context budget ${result.context_chars} chars` : `top ${result.top_k}`} -{" "}
+            {result.hits.length} chunk(s), {result.hits.reduce((n, h) => n + h.text.length, 0)} chars
           </div>
           {result.hits.length === 0 && <p className="faint" style={{ margin: 0 }}>No chunk found.</p>}
           {result.hits.map((h, i) => (
             <div key={`${h.source_file}-${h.chunk_index}-${i}`} className="card">
               <div className="row mono faint" style={{ fontSize: "var(--t-1)" }}>
                 <span>
-                  #{i + 1} {h.source_file} / chunk {h.chunk_index}
+                  #{h.rank ?? i + 1} {h.source_file} / chunk {h.chunk_index}
+                  {h.start_char != null && h.end_char != null && ` / chars ${h.start_char}-${h.end_char}`}
                 </span>
                 <span className="spacer" />
-                <span>distance {h.distance.toFixed(3)}</span>
+                <span>
+                  {DISTANCE_LABEL[result.distance_kind ?? "cosine"]} {h.distance.toFixed(3)}
+                </span>
               </div>
+              {(h.context || (h.heading_path && h.heading_path.length > 0)) && (
+                <div className="mono dim" style={{ fontSize: "var(--t-1)", marginTop: 4 }}>
+                  {h.context ?? h.heading_path?.join(" > ")}
+                </div>
+              )}
               <p style={{ margin: "6px 0 0", whiteSpace: "pre-wrap", fontSize: "var(--t-2)" }}>
                 {h.text.length > 400 ? `${h.text.slice(0, 400)}...` : h.text}
               </p>

@@ -3,6 +3,7 @@ package com.conduit.backendgateway.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -39,8 +40,10 @@ class RagRetrievalTestServiceTest {
     private final KnowledgeRetrievalService vector = mock(KnowledgeRetrievalService.class);
     private final GraphRetrievalService graph = mock(GraphRetrievalService.class);
     private final AiServiceClient ai = mock(AiServiceClient.class);
+    private final com.conduit.backendgateway.repository.KnowledgeBaseRepository kbRepository =
+            mock(com.conduit.backendgateway.repository.KnowledgeBaseRepository.class);
     private final RagRetrievalTestService service =
-            new RagRetrievalTestService(agentRepository, new RagPipeline(vector, graph, ai));
+            new RagRetrievalTestService(agentRepository, new RagPipeline(vector, graph, ai), kbRepository);
 
     private final UUID ownerId = UUID.randomUUID();
     private final Agent agent = agentOwnedBy(ownerId);
@@ -116,6 +119,7 @@ class RagRetrievalTestServiceTest {
 
         assertThat(response.kbType()).isEqualTo("graph");
         assertThat(response.topK()).isEqualTo(3);
+        assertThat(response.distanceKind()).isEqualTo("graph");
         assertThat(response.hits()).hasSize(1);
         verify(vector, never()).retrieve(any(), anyString(), any());
     }
@@ -131,6 +135,7 @@ class RagRetrievalTestServiceTest {
                 new RetrievalTestRequest("q", null));
 
         assertThat(response.kbType()).isEqualTo("hybrid");
+        assertThat(response.distanceKind()).isEqualTo("rrf");
         assertThat(response.hits()).extracting(h -> h.sourceFile()).containsExactly("a.txt", "b.txt");
         assertThat(response.hits().get(0).distance()).isEqualTo(0.0);
     }
@@ -146,6 +151,66 @@ class RagRetrievalTestServiceTest {
 
         assertThat(response.kbType()).isEqualTo("vector");
         assertThat(response.hits()).isEmpty();
+    }
+
+    // ---- K5: thu hang, tieu de, vi tri; ngan sach ky tu -----------------------------------------------------------
+
+    private static com.conduit.backendgateway.repository.KnowledgeBaseRepository.ChunkMetadata meta(
+            String file, int index, String text, String prefix, String headingJson, Integer start, Integer end) {
+        return new com.conduit.backendgateway.repository.KnowledgeBaseRepository.ChunkMetadata() {
+            public String getSourceFile() { return file; }
+            public Integer getChunkIndex() { return index; }
+            public String getTextHash() { return RagRetrievalTestService.md5(text); }
+            public String getContextPrefix() { return prefix; }
+            public String getHeadingPath() { return headingJson; }
+            public Integer getStartChar() { return start; }
+            public Integer getEndChar() { return end; }
+        };
+    }
+
+    @Test
+    void savedContextBudgetIsReportedInsteadOfTopKAndHitsCarryRankHeadingsAndOffsets() {
+        agent.setRagConfig(new RagConfig(KbType.vector, new RagConfig.Chunking("structure", Map.of()), 5,
+                List.of(new RagConfig.PipelineStep("retrieve", true, Map.of("context_chars", 5000)))));
+        when(agentRepository.findById(agent.getId())).thenReturn(Optional.of(agent));
+        when(vector.retrieve(agent.getId(), "dieu 11?", RagPipeline.MAX_BUDGET_CHUNKS)).thenReturn(List.of(
+                chunk("Lan dat, chiem dat.", "luat.txt", 2, 0.2), chunk("Khac noi dung", "luat.txt", 0, 0.3)));
+        // Doan #0 cung tep, cung so doan nhung noi dung khac (tep trung ten) -> khong ghep nham metadata.
+        when(kbRepository.findChunkMetadata(eq(agent.getId()), any(), any())).thenReturn(List.of(
+                meta("luat.txt", 2, "Lan dat, chiem dat.", "Luat > Chuong II > Dieu 11", "[\"Chuong II\", \"Dieu 11\"]", 432, 669),
+                meta("luat.txt", 0, "noi dung cua tep trung ten", "Khac", null, 0, 10)));
+
+        RetrievalTestResponse response = service.test(agent.getId(), principal(ownerId, UserRole.creator),
+                new RetrievalTestRequest("dieu 11?", null));
+
+        assertThat(response.topK()).isNull();
+        assertThat(response.contextChars()).isEqualTo(5000);
+        assertThat(response.distanceKind()).isEqualTo("cosine");
+        assertThat(response.hits()).extracting(RetrievalTestResponse.Hit::rank).containsExactly(1, 2);
+        RetrievalTestResponse.Hit first = response.hits().get(0);
+        assertThat(first.context()).isEqualTo("Luat > Chuong II > Dieu 11");
+        assertThat(first.headingPath()).containsExactly("Chuong II", "Dieu 11");
+        assertThat(first.startChar()).isEqualTo(432);
+        assertThat(first.endChar()).isEqualTo(669);
+        assertThat(first.text()).isEqualTo("Lan dat, chiem dat.");
+        RetrievalTestResponse.Hit second = response.hits().get(1);
+        assertThat(second.context()).isNull();
+        assertThat(second.headingPath()).isNull();
+        assertThat(second.startChar()).isNull();
+    }
+
+    @Test
+    void anExplicitTopKReplacesTheBudget() {
+        agent.setRagConfig(new RagConfig(KbType.vector, new RagConfig.Chunking("structure", Map.of()), 5,
+                List.of(new RagConfig.PipelineStep("retrieve", true, Map.of("context_chars", 5000)))));
+        when(agentRepository.findById(agent.getId())).thenReturn(Optional.of(agent));
+        when(vector.retrieve(agent.getId(), "x", 4)).thenReturn(List.of());
+
+        RetrievalTestResponse response = service.test(agent.getId(), principal(ownerId, UserRole.creator),
+                new RetrievalTestRequest("x", 4));
+
+        assertThat(response.topK()).isEqualTo(4);
+        assertThat(response.contextChars()).isNull();
     }
 
     @Test

@@ -210,3 +210,23 @@ Kho R3/R4 của Qasper khoảng 0,036 × 1,33 ≈ 0,048 USD. Số token chính x
 - R0 (fixed-1000 hay cấu hình mặc định cũ) chưa tính, sẽ đếm khi chốt cấu hình R0.
 - **Chưa chạy. Chờ Hùng duyệt** (D1: hơn 10 lượt).
 
+## 26/12 - Sửa form thử truy hồi (K3), màn hình xem đoạn (K5), tên chương xuống dòng (K4)
+
+**Chi phí API: 0 USD.**
+
+| Việc | Kết quả | File | Hùng cần làm |
+|---|---|---|---|
+| K3: form thử truy hồi luôn gửi `top_k` | **Lỗi có thật.** Form lấy ô Top-k của cấu hình gửi kèm mọi lần thử, nên backend bỏ `context_chars`: giao diện thử theo top-k, còn chat và runner chạy theo ngân sách 5.000 ký tự. Nay có ô "top-k: saved" để trống mặc định, chỉ gửi khi creator tự ghi đè | [rag-config-form.tsx](../../../frontend/components/rag-config-form.tsx) | Không ảnh hưởng runner (runner đã không gửi top_k) |
+| K5: thông tin từng đoạn khi thử truy hồi | Phản hồi thêm `rank`, `context` (tên tài liệu > tiêu đề), `heading_path`, `start_char`, `end_char`. Đầu phản hồi thêm `context_chars` (`top_k` null khi dùng ngân sách) và `distance_kind` (`cosine` / `graph` / `rrf`). Giao diện hiện thứ hạng, tệp, số đoạn, vị trí, loại khoảng cách và đường dẫn tiêu đề | [RagRetrievalTestService.java](../../../backend-gateway/src/main/java/com/conduit/backendgateway/service/RagRetrievalTestService.java), [RetrievalTestResponse.java](../../../backend-gateway/src/main/java/com/conduit/backendgateway/dto/agent/RetrievalTestResponse.java), openapi | Có thể dùng `start_char`/`end_char` để định vị bằng chứng thay vì tìm chuỗi (đoạn nạp từ V17) |
+| K4: tên chương ở dòng kế tiếp | "Chương II" + dòng "QUYỀN CỦA NHÀ NƯỚC" thành tiêu đề "Chương II. QUYỀN CỦA NHÀ NƯỚC". Chỉ gộp dòng kế tiếp ngắn (≤150 ký tự), toàn IN HOA, không phải đầu mục | [chunking.py](../../../ai-service/chunking.py) | - |
+
+- Metadata của đoạn lấy bằng **một truy vấn phụ** cho tối đa 20 đoạn, ghép theo tệp + số đoạn + md5 nội dung. Hai tệp trùng tên có cùng số đoạn vẫn không bị ghép nhầm. Đoạn từ đồ thị hoặc nạp trước V17 thì các trường này null.
+- Ranh giới đoạn không đổi: đếm lại ba kho K1 ra đúng 28.013 / 5.257 / 5.546 đoạn và cùng số token, nên ước lượng chi phí K3 giữ nguyên. Thay đổi chỉ ảnh hưởng tiêu đề của văn bản luật.
+- Kiểm thử:
+  - Backend **331 test, 0 lỗi**. Mới có 3 test:
+    - ngân sách được báo thay `top_k`, đoạn có thứ hạng, tiêu đề, vị trí, và đoạn trùng tệp + số đoạn nhưng khác nội dung không nhận metadata;
+    - `top_k` ghi đè ngân sách;
+    - test trên PostgreSQL thật: md5 của PostgreSQL trùng md5 UTF-8 của Java với tiếng Việt có dấu, và chỉ lấy đoạn của đúng agent.
+  - ai-service **199 test, 0 lỗi**.
+  - Frontend: eslint và `tsc --noEmit` sạch.
+

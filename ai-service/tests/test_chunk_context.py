@@ -77,10 +77,25 @@ class StructureMetadataTest(unittest.TestCase):
             self.assertNotIn(" > ", c.text)
         art12 = [p for c, p in zip(chunks, prefixes) if "Lấn đất" in c.text]
         self.assertTrue(art12)
-        self.assertTrue(all(p == "Luật Đất đai 2024 > Chương II > Điều 12. Những hành vi bị nghiêm cấm"
+        self.assertTrue(all(p == "Luật Đất đai 2024 > Chương II. QUYỀN CỦA NHÀ NƯỚC > Điều 12. Những hành vi bị nghiêm cấm"
                             for p in art12), art12)
         # Phần mở đầu trước "Chương I" không có tiêu đề -> chỉ còn tên tài liệu.
         self.assertEqual(prefixes[0].split(" > ")[0], "Luật Đất đai 2024")
+
+    def test_chapter_name_on_the_next_line_joins_the_chapter_heading(self):
+        # K4: "Chương II" rồi dòng tên IN HOA -> một tiêu đề; dòng thường hay đầu mục kế tiếp thì không gộp.
+        text = normalize(LAW)
+        chunks = chunk_structure(text, size=500, min_size=200)
+        paths = [c.metadata["heading_path"] for c in chunks]
+        self.assertIn(["Chương I. QUY ĐỊNH CHUNG", "Điều 1. Phạm vi điều chỉnh"], paths)
+        self.assertIn(["Chương II. QUYỀN CỦA NHÀ NƯỚC", "Điều 12. Những hành vi bị nghiêm cấm"], paths)
+        for c in chunks:
+            self.assertEqual(text[c.start_char:c.end_char], c.text)
+        other = normalize("Chương III\nĐiều 20. Giá đất\n" + "Giá đất do Nhà nước quy định. " * 10
+                          + "\n\nChương IV\nmột dòng chữ thường\n" + "Nội dung. " * 30)
+        paths = [c.metadata["heading_path"] for c in chunk_structure(other, size=500, min_size=100)]
+        self.assertIn(["Chương III", "Điều 20. Giá đất"], paths)
+        self.assertIn(["Chương IV"], paths)
 
     def test_chunk_spanning_two_sections_takes_the_section_holding_most_of_its_text(self):
         text = normalize("# Doc\n\n## A\n" + "alpha " * 5 + "\n\n## B\n" + "beta " * 60 + "\n")

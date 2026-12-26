@@ -156,6 +156,36 @@ public interface KnowledgeBaseRepository extends JpaRepository<KnowledgeBase, UU
             @Param("queryEmbedding") String queryEmbedding,
             @Param("limit") int limit);
 
+    // K5: metadata cua cac doan vua truy hoi (man hinh thu truy hoi). Ghep o Java theo tep + so doan + md5 noi dung
+    // (tep trung ten van phan biet duoc). Loc agent_id, khong lay tep dinh kem hoi thoai (tenant isolation).
+    @Query(value = "SELECT c.source_file AS sourceFile, c.chunk_index AS chunkIndex, md5(c.chunk_text) AS textHash,"
+            + " c.context_prefix AS contextPrefix, CAST(c.chunk_metadata -> 'heading_path' AS text) AS headingPath,"
+            + " c.start_char AS startChar, c.end_char AS endChar"
+            + " FROM kb_chunks c WHERE c.agent_id = :agentId AND c.conversation_id IS NULL"
+            + " AND c.chunk_index IN (:indexes) AND c.source_file IN (:files)",
+            nativeQuery = true)
+    List<ChunkMetadata> findChunkMetadata(
+            @Param("agentId") UUID agentId,
+            @Param("indexes") java.util.Collection<Integer> indexes,
+            @Param("files") java.util.Collection<String> files);
+
+    interface ChunkMetadata {
+        String getSourceFile();
+
+        Integer getChunkIndex();
+
+        String getTextHash();
+
+        String getContextPrefix();
+
+        /** Mang JSON heading_path, vd. ["Chuong II", "Dieu 11. ..."]; null neu khong co. */
+        String getHeadingPath();
+
+        Integer getStartChar();
+
+        Integer getEndChar();
+    }
+
     interface RetrievedChunk {
         String getChunkText();
 

@@ -423,6 +423,23 @@ def _heading(line: str) -> tuple[int, str] | None:
     return None
 
 
+_LEGAL_BARE = re.compile(r"^(Phần|PHẦN|Chương|CHƯƠNG|Mục|MỤC) +(\d+[a-z]?|[IVXLCDM]+)[.:]?$")
+
+
+def _legal_name_on_next_line(line: str, next_line: str) -> str | None:
+    """K4: văn bản luật VN thường ghi "Chương II" rồi xuống dòng ghi tên chương IN HOA ("QUYỀN CỦA NHÀ NƯỚC").
+    Trả về tên đó để ghép vào tiêu đề ("Chương II. QUYỀN CỦA NHÀ NƯỚC"), ngược lại None. Chỉ nhận dòng kế tiếp
+    ngắn, toàn chữ in hoa và không phải đầu mục (để không nuốt "Điều 1." hay đoạn nội dung)."""
+    if not _LEGAL_BARE.match(line.strip()):
+        return None
+    name = next_line.strip()
+    if not name or len(name) > 150 or _heading(name):
+        return None
+    if not any(ch.isalpha() for ch in name) or name != name.upper():
+        return None
+    return name
+
+
 @dataclass
 class _Section:
     start: int  # đầu dòng tiêu đề (hoặc 0 với phần mở đầu không có tiêu đề)
@@ -436,10 +453,18 @@ def _sections(text: str) -> list[_Section]:
     sections = [_Section(0, 0, len(text), [])]  # phần mở đầu trước đầu mục đầu tiên
     stack: list[tuple[int, str]] = []
     in_code_fence = False
+    lines = text.split("\n")
+    starts = []
     pos = 0
-    for line in text.split("\n"):
-        line_start, line_end = pos, pos + len(line)
-        pos = line_end + 1
+    for line in lines:
+        starts.append(pos)
+        pos += len(line) + 1
+    skip_next = False
+    for i, line in enumerate(lines):
+        line_start, line_end = starts[i], starts[i] + len(line)
+        if skip_next:  # dòng tên chương đã gộp vào tiêu đề ở vòng trước
+            skip_next = False
+            continue
         if line.startswith("```"):
             in_code_fence = not in_code_fence  # "# comment" trong khối code không phải tiêu đề
             continue
@@ -449,11 +474,17 @@ def _sections(text: str) -> list[_Section]:
         if not found:
             continue
         level, title = found
+        body_start = line_end
+        name = _legal_name_on_next_line(line, lines[i + 1] if i + 1 < len(lines) else "")
+        if name:
+            title = f"{line.strip()}. {name}"
+            body_start = line_end + 1 + len(lines[i + 1])
+            skip_next = True
         while stack and stack[-1][0] >= level:
             stack.pop()
         stack.append((level, title))
         sections[-1].end = line_start
-        sections.append(_Section(line_start, line_end, len(text), [t for _, t in stack]))
+        sections.append(_Section(line_start, body_start, len(text), [t for _, t in stack]))
     return [s for s in sections if _span_length(text, s.start, s.end) > 0]
 
 

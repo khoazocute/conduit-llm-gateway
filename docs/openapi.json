@@ -199,16 +199,23 @@
         "type": "object",
         "properties": {
           "kb_type": { "type": "string", "enum": ["vector", "graph", "hybrid"] },
-          "top_k": { "type": "integer", "nullable": true },
+          "top_k": { "type": "integer", "nullable": true, "description": "null khi buoc retrieve dung ngan sach context_chars" },
+          "context_chars": { "type": "integer", "nullable": true, "description": "K5: ngan sach ky tu dang dung (khong gui top_k)" },
+          "distance_kind": { "type": "string", "enum": ["cosine", "graph", "rrf"], "description": "K5: vector (ke ca khi bat BM25) = cosine that; graph = 1/(1+diem); hybrid = 1 - rrf/rrf_max" },
           "hits": {
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
+                "rank": { "type": "integer", "description": "K5: thu hang, bat dau tu 1" },
                 "source_file": { "type": "string" },
                 "chunk_index": { "type": "integer" },
                 "distance": { "type": "number", "description": "Cang nho cang gan" },
-                "text": { "type": "string" }
+                "text": { "type": "string", "description": "Noi dung goc cua doan (khong kem tien to metadata)" },
+                "context": { "type": "string", "nullable": true, "description": "K5: tien to metadata 'ten tai lieu > tieu de'" },
+                "heading_path": { "type": "array", "items": { "type": "string" }, "nullable": true },
+                "start_char": { "type": "integer", "nullable": true, "description": "Vi tri trong van ban da chuan hoa" },
+                "end_char": { "type": "integer", "nullable": true }
               }
             }
           }
