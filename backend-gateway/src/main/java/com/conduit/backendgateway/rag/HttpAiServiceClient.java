@@ -42,10 +42,19 @@ public class HttpAiServiceClient implements AiServiceClient {
     @Override
     public ChunkEmbeddingResult chunkAndEmbed(
             String fileName, byte[] data, String method, Map<String, Object> params) {
+        return chunkAndEmbed(fileName, data, method, params, false);
+    }
+
+    @Override
+    public ChunkEmbeddingResult chunkAndEmbed(
+            String fileName, byte[] data, String method, Map<String, Object> params, boolean metadataPrefix) {
         MultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
         if (method != null) {
             form.add("method", method);
             form.add("params", toJson(params == null ? Map.of() : params));
+        }
+        if (metadataPrefix) {
+            form.add("metadata_prefix", "true");
         }
         form.add("file", new ByteArrayResource(data) {
             @Override

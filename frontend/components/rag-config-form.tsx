@@ -50,6 +50,7 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
   const [method, setMethod] = useState<ChunkingMethod>("structure");
   const [chunkSize, setChunkSize] = useState("500");
   const [overlap, setOverlap] = useState("0");
+  const [metadataPrefix, setMetadataPrefix] = useState(false);
   const [topK, setTopK] = useState("5");
   const [steps, setSteps] = useState<RagPipelineStep[]>(DEFAULT_PIPELINE);
   const [saving, setSaving] = useState(false);
@@ -61,6 +62,7 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
     setMethod(cfg.chunking.method);
     setChunkSize(String(cfg.chunking.params.chunk_size ?? ""));
     setOverlap(String(cfg.chunking.params.overlap ?? ""));
+    setMetadataPrefix(cfg.chunking.params.metadata_prefix === true);
     setTopK(String(cfg.top_k));
     // Saved pipelines may lack newer modules (old 4-step configs): append them switched off, call_llm kept last.
     const known = new Set<string>(cfg.pipeline.map((s) => s.step));
@@ -100,6 +102,8 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
     if (chunkSize !== "") params.chunk_size = Number(chunkSize);
     // Semantic chunking has no overlap (the backend rejects it).
     if (usesOverlap && overlap !== "") params.overlap = Number(overlap);
+    // Graph knowledge bases do not embed chunks in pgvector (the backend rejects the option there).
+    if (metadataPrefix && kbType !== "graph") params.metadata_prefix = true;
     try {
       const res = await apiFetch<RagConfigResponse>(`/agents/${agentId}/rag-config`, {
         method: "PUT",
@@ -213,6 +217,20 @@ export function RagConfigForm({ agentId, token }: RagConfigFormProps) {
           </div>
         </div>
       </div>
+
+      <label className="row" style={{ gap: 6, fontSize: "var(--t-1)" }}>
+        <input
+          type="checkbox"
+          checked={metadataPrefix && kbType !== "graph"}
+          disabled={kbType === "graph"}
+          onChange={(e) => setMetadataPrefix(e.target.checked)}
+        />
+        <span>Add document title and headings to each chunk before embedding</span>
+        <span className="faint">
+          (e.g. &quot;Land Law &gt; Chapter II &gt; Article 12&quot;; the chunk text itself is unchanged; applies to files
+          uploaded after saving, re-upload to change existing files; vector and hybrid only)
+        </span>
+      </label>
 
       {method === "auto" && (
         <div className="faint" style={{ fontSize: "var(--t-1)" }}>
@@ -448,7 +466,7 @@ function chunkingLabel(f: KnowledgeBaseFile): string {
   if (!used) return "-";
   const requested = used.requested_method ?? "default";
   const method = used.method && used.method !== requested ? `${requested} → ${used.method}` : used.method ?? requested;
-  return `${used.kb_type} · ${method}`;
+  return `${used.kb_type} · ${method}${used.params?.metadata_prefix === true ? " · title+headings" : ""}`;
 }
 
 interface RetrievalHit {

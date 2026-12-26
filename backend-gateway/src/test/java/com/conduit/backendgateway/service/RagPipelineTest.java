@@ -682,7 +682,7 @@ class RagPipelineTest {
     @Test
     void bm25FusesBothListsAtDepthFiftyAndKeepsTheRealCosine() {
         // "k" chi khop tu khoa (cosine 0,8): van vao danh sach gop, distance la cosine that, khong phai diem RRF.
-        when(vector.retrieveHybrid(AGENT, "x", RagPipeline.BM25_DEPTH)).thenReturn(new KnowledgeRetrievalService.HybridCandidates(
+        when(vector.retrieveHybrid(AGENT, "x", RagPipeline.BM25_DEPTH, false)).thenReturn(new KnowledgeRetrievalService.HybridCandidates(
                 List.of(chunkIn("a.txt", 0, 0.3), chunkIn("a.txt", 1, 0.4)), List.of(chunkIn("k.txt", 2, 0.8),
                         chunkIn("a.txt", 0, 0.3))));
 
@@ -696,7 +696,7 @@ class RagPipelineTest {
 
     @Test
     void perChunkFilterJudgesKeywordOnlyChunksByTheirCosineNotByRrf() {
-        when(vector.retrieveHybrid(AGENT, "x", RagPipeline.BM25_DEPTH)).thenReturn(new KnowledgeRetrievalService.HybridCandidates(
+        when(vector.retrieveHybrid(AGENT, "x", RagPipeline.BM25_DEPTH, false)).thenReturn(new KnowledgeRetrievalService.HybridCandidates(
                 List.of(chunkIn("a.txt", 0, 0.3)), List.of(chunkIn("k.txt", 2, 0.8))));
 
         RagPipeline.Result result = pipeline.run(AGENT, withBm25(on("filter_relevance",
@@ -708,7 +708,7 @@ class RagPipelineTest {
 
     @Test
     void gateOnlyRefusesWhenEvenTheBestCosineOfBothListsIsAboveTheThreshold() {
-        when(vector.retrieveHybrid(AGENT, "x", RagPipeline.BM25_DEPTH)).thenReturn(new KnowledgeRetrievalService.HybridCandidates(
+        when(vector.retrieveHybrid(AGENT, "x", RagPipeline.BM25_DEPTH, false)).thenReturn(new KnowledgeRetrievalService.HybridCandidates(
                 List.of(chunkIn("a.txt", 0, 0.9)), List.of(chunkIn("k.txt", 2, 0.8))));
         when(vector.hasDocuments(AGENT)).thenReturn(true);
 
@@ -726,7 +726,23 @@ class RagPipelineTest {
         pipeline.retrieveOnly(AGENT, custom(KbType.vector, on("retrieve", Map.of("context_chars", 5000)),
                 on("build_context"), on("call_llm")), "x", null);
 
-        verify(vector, never()).retrieveHybrid(any(), anyString(), org.mockito.ArgumentMatchers.anyInt());
+        verify(vector, never()).retrieveHybrid(any(), anyString(), org.mockito.ArgumentMatchers.anyInt(),
+                org.mockito.ArgumentMatchers.anyBoolean());
+    }
+
+    @Test
+    void bm25MetadataIsPassedToTheBm25Branch() {
+        // K2b: bm25_metadata = true -> BM25 tim tren tien to metadata + noi dung; RRF va cosine nhu K2a.
+        when(vector.retrieveHybrid(AGENT, "x", RagPipeline.BM25_DEPTH, true)).thenReturn(
+                new KnowledgeRetrievalService.HybridCandidates(List.of(chunkIn("a.txt", 0, 0.3)),
+                        List.of(chunkIn("b.txt", 1, 0.5))));
+
+        List<RetrievedChunk> got = pipeline.retrieveOnly(AGENT, custom(KbType.vector,
+                on("retrieve", Map.of("context_chars", 5000, "bm25", true, "bm25_metadata", true)),
+                on("build_context"), on("call_llm")), "x", null);
+
+        assertThat(got).extracting(RetrievedChunk::getChunkText).containsExactly("a.txt#0", "b.txt#1");
+        verify(vector, never()).retrieveHybrid(AGENT, "x", RagPipeline.BM25_DEPTH, false);
     }
 
     private static RetrievedChunk chunkIn(String file, int index, double distance) {

@@ -17,6 +17,16 @@ public final class ChunkingParams {
     private ChunkingParams() {
     }
 
+    /**
+     * K2b: tuy chon "tien to metadata truoc embedding". Nam trong chunking.params de chunking_used ghi lai (runner so
+     * cau hinh kho bang method + params) nhung KHONG phai tham so cua chunker: gui ai-service o truong rieng.
+     */
+    public static final String METADATA_PREFIX = "metadata_prefix";
+
+    public static boolean metadataPrefix(Map<String, Object> params) {
+        return params != null && Boolean.TRUE.equals(params.get(METADATA_PREFIX));
+    }
+
     public static Map<String, Object> forAiService(String method, Map<String, Object> params) {
         Map<String, Object> out = new LinkedHashMap<>();
         if (params == null) {
@@ -30,6 +40,9 @@ public final class ChunkingParams {
                     if (SIZE_METHODS.contains(method)) {
                         out.put("overlap", entry.getValue());
                     }
+                }
+                case METADATA_PREFIX -> {
+                    // gui rieng (xem metadataPrefix), chunker cua ai-service khong nhan khoa nay
                 }
                 default -> out.put(key, entry.getValue());
             }

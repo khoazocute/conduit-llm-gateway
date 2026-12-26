@@ -65,6 +65,11 @@ public class KnowledgeRetrievalService {
      * cosine cua doan chi khop tu khoa). Loi thi tra rong nhu {@link #retrieve}.
      */
     public HybridCandidates retrieveHybrid(UUID agentId, String question, int depth) {
+        return retrieveHybrid(agentId, question, depth, false);
+    }
+
+    // K2b: withContext = BM25 tim tren tien to metadata + noi dung (retrieve.params.bm25_metadata). Vector khong doi.
+    public HybridCandidates retrieveHybrid(UUID agentId, String question, int depth, boolean withContext) {
         if (agentId == null || question == null || question.isBlank() || depth <= 0) {
             return HybridCandidates.EMPTY;
         }
@@ -79,9 +84,10 @@ public class KnowledgeRetrievalService {
             }
             String vector = KnowledgeBaseIngestionService.toVectorLiteral(query.embedding());
             List<RetrievedChunk> dense = knowledgeBaseRepository.findNearestChunks(agentId, vector, depth);
-            List<RetrievedChunk> bm25 = List.copyOf(knowledgeBaseRepository.findBm25Chunks(agentId, question, vector, depth));
-            log.info("RAG hybrid retrieval: agent={} vector={} bm25={} model={} prompt_tokens={}",
-                    agentId, dense.size(), bm25.size(), query.model(), query.promptTokens());
+            List<RetrievedChunk> bm25 = List.copyOf(knowledgeBaseRepository.findBm25Chunks(agentId, question, vector, depth,
+                    withContext));
+            log.info("RAG hybrid retrieval: agent={} vector={} bm25={} bm25_metadata={} model={} prompt_tokens={}",
+                    agentId, dense.size(), bm25.size(), withContext, query.model(), query.promptTokens());
             return new HybridCandidates(dense, bm25);
         } catch (RuntimeException e) {
             log.warn("RAG hybrid retrieval failed, answering without reference context: agent={}", agentId, e);

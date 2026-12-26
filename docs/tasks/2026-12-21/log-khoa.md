@@ -57,7 +57,7 @@ SHA đầy đủ, nguồn, số câu bị loại theo lý do: `report.json` củ
 
 ### Còn lại
 
-- K2a: xong, xem mục dưới. K2b, K3, K4, K5 chưa bắt đầu.
+- K2a, K2b: xong, xem các mục dưới. K3, K4, K5 chưa bắt đầu.
 - Kiểm tay 50 câu âm MLQA của test.
 
 ## 26/12 - K2a (vector + BM25 qua RRF)
@@ -114,4 +114,83 @@ SHA đầy đủ, nguồn, số câu bị loại theo lý do: `report.json` củ
 ### Cần bàn cùng nhau
 
 1. Runner có cần điểm BM25 hay thứ hạng riêng từng nhánh trong phản hồi retrieval-test không? Hiện chỉ trả thứ tự sau gộp và cosine.
+
+## 26/12 - K2b (tiền tố metadata: tên tài liệu và các cấp tiêu đề)
+
+**Chi phí API: 2 lượt embedding** (1 lần nạp tệp luật mẫu 3 đoạn, 1 câu hỏi retrieval-test, đều chỉ vài trăm token). Không gọi LLM, không sinh mô tả đoạn bằng LLM.
+
+Tên biến thể: **tiền tố metadata** (tên tài liệu + đường dẫn tiêu đề). Không gọi là "contextual retrieval" vì không có ngữ cảnh do LLM sinh.
+
+| Việc | Kết quả | File | Hùng cần làm |
+|---|---|---|---|
+| Tạo tiền tố ở ai-service | `chunk_context.py`: tên tài liệu + `heading_path` của chunker structure, nối bằng " > ", tối đa 300 ký tự. Ví dụ `Luat Dat dai mau > Chương II > Điều 11. Hành vi bị nghiêm cấm...` | [chunk_context.py](../../../ai-service/chunk_context.py), [main.py](../../../ai-service/main.py) | - |
+| Lưu riêng với nội dung gốc | V17 thêm `context_prefix`, `chunk_metadata` (heading, heading_path), `start_char`, `end_char`; `chunk_text` giữ nguyên nên trích dẫn và vị trí không đổi | [V17__add_kb_chunks_metadata.sql](../../../backend-gateway/src/main/resources/db/migration/V17__add_kb_chunks_metadata.sql), [KnowledgeBaseIngestionService.java](../../../backend-gateway/src/main/java/com/conduit/backendgateway/service/KnowledgeBaseIngestionService.java) | - |
+| Bật/tắt trước embedding (lúc nạp) | `chunking.params.metadata_prefix: true`; ai-service embedding chuỗi "tiền tố + dòng trống + nội dung". Chỉ kho vector/hybrid. Ghi trong `chunking_used.params` nên `check_knowledge_base` của runner phân biệt được hai kho | [ChunkingParams.java](../../../backend-gateway/src/main/java/com/conduit/backendgateway/rag/ChunkingParams.java), [rag-config-form.tsx](../../../frontend/components/rag-config-form.tsx) | Thêm khóa này vào cấu hình R3/R4 |
+| Bật/tắt cho BM25 (lúc hỏi) | `retrieve.params.bm25_metadata: true` (cần `bm25: true`): BM25 tìm trên tiền tố + nội dung (cột sinh `lexical_ctx_tsv`). Tiền tố luôn được lưu nên **không cần nạp lại, không tốn phí** | [KnowledgeBaseRepository.java](../../../backend-gateway/src/main/java/com/conduit/backendgateway/repository/KnowledgeBaseRepository.java), [pipeline-editor.tsx](../../../frontend/components/pipeline-editor.tsx) | Dùng cho nhánh "R2 chỉ thêm tiêu đề vào BM25" |
+
+### Nguồn tên tài liệu
+
+1. Dòng đầu văn bản là tiêu đề Markdown cấp 1 (`# Tên bài`): Qasper, ConditionalQA. Tiêu đề này cũng là `heading_path[0]` nên không lặp.
+2. Không có thì lấy tên tệp nếu có chữ cái: MLQA (tên bài Wikipedia). Bỏ tên chỉ gồm số (mã arXiv `1601.02403`) hoặc giống UUID.
+3. Không có cả hai thì tiền tố chỉ còn các cấp tiêu đề.
+
+Chunker khác structure (fixed, recursive, semantic) không có `heading_path`, nên tiền tố chỉ còn tên tài liệu.
+
+### Cấu hình cho runner
+
+| Mã | `chunking.params` | `retrieve.params` |
+|---|---|---|
+| R1 | `{"chunk_size": 500}` | `{"context_chars": 5000}` |
+| R2 | `{"chunk_size": 500}` | `{"context_chars": 5000, "bm25": true}` |
+| R2 + tiêu đề trong BM25 (cùng kho R2) | `{"chunk_size": 500}` | `{"context_chars": 5000, "bm25": true, "bm25_metadata": true}` |
+| R3 | `{"chunk_size": 500, "metadata_prefix": true}` | `{"context_chars": 5000}` |
+| R4 (cùng kho R3) | `{"chunk_size": 500, "metadata_prefix": true}` | `{"context_chars": 5000, "bm25": true, "bm25_metadata": true}` |
+
+Tất cả `"method": "structure"`, kho `vector`. R1 và R2 dùng chung một kho; R3 và R4 dùng chung một kho khác. Vậy chỉ cần **hai lần nạp** cho mỗi bộ.
+
+### Ước lượng thêm chi phí nạp (offline, structure-500, không gọi API)
+
+| Bộ | Số đoạn | Đoạn có tiền tố | Tiền tố trung bình | Ký tự embedding tăng |
+|---|---:|---:|---:|---:|
+| Qasper | 28.013 | 100% | 102 ký tự | +32,7% |
+| ConditionalQA | 5.257 | 100% | 88 ký tự | +27,8% |
+| MLQA | 5.546 | 100% | 16 ký tự | +4,5% |
+
+Kho R3/R4 của Qasper khoảng 0,036 × 1,33 ≈ 0,048 USD. Số token chính xác sẽ đếm bằng tiktoken ở K3 trước khi xin duyệt.
+
+### Kiểm thử
+
+- ai-service: **198 test, 0 lỗi**. Mới có 11 test ở `tests/test_chunk_context.py`:
+  - thiếu tên tài liệu hoặc thiếu tiêu đề;
+  - tên tệp là mã số;
+  - tiền tố quá dài;
+  - đoạn giáp ranh hai mục lấy mục chứa nhiều nội dung hơn;
+  - văn bản luật Chương/Điều;
+  - `text[start_char:end_char] == chunk_text`;
+  - endpoint: bật cờ chỉ đổi chuỗi đưa vào embedding, nội dung trả về giữ nguyên.
+- Backend: **328 test, 0 lỗi**. Mới có 9 test:
+  - Cấu hình (3): `metadata_prefix` nhận ở mọi phương pháp, phải là boolean, kho graph từ chối; `bm25_metadata` cần `bm25`.
+  - Nạp (2): cờ gửi riêng, không lọt vào tham số chunker; metadata và vị trí ghi đúng; thiếu metadata thì ghi NULL.
+  - Truy hồi (2): `bm25_metadata` truyền xuống nhánh BM25.
+  - **Test trên PostgreSQL thật (2)**:
+    - BM25 chỉ thấy đoạn của đúng agent và tệp đã ready, giữ cosine;
+    - cột metadata lưu đúng; BM25 chỉ khớp tiền tố khi bật `bm25_metadata`, và vẫn trả nội dung gốc.
+
+    Test thứ nhất cũng là test cách ly tenant tự động mà K2a còn thiếu.
+- Frontend: eslint và `tsc --noEmit` sạch.
+- **Chạy thật qua toàn hệ thống:** tài khoản creator tạm và agent nháp, cấu hình structure-500 với `metadata_prefix`, tải tệp luật mẫu 3 điều.
+  - 3 đoạn có tiền tố dạng `Luat Dat dai mau > Chương II > Điều 11. ...`, có heading và vị trí 0-221, 223-430, 432-669.
+  - Câu "Chương II có điều nào?" với `bm25` + `bm25_metadata`: đoạn Điều 11 đứng đầu, dù nội dung đoạn không chứa "Chương II" (chỉ khớp qua tiền tố).
+  - Đã xóa tệp và đoạn. Agent nháp và tài khoản `k2b-check-creator@conduit.test` còn trong DB dev local vì chưa có API xóa agent.
+
+### Phát hiện quan trọng
+
+- **Tên chương ở dòng kế tiếp không vào tiêu đề**: "Chương II" rồi xuống dòng "QUYỀN CỦA NHÀ NƯỚC" cho tiền tố chỉ có "Chương II". Đây là cách trình bày phổ biến của văn bản luật Việt Nam. Sửa ở `chunking._heading` khi làm K4, trước khi nạp Luật Đất đai.
+- Tên tệp người dùng tải lên có thể vô nghĩa (vd. "final_v2"). Vì vậy tiền tố là tùy chọn của creator, mặc định tắt.
+- Đoạn nạp trước V17 không có tiền tố: `bm25_metadata` trên các đoạn này không có tác dụng. Kho K3 nạp mới nên không ảnh hưởng.
+- Lỗi có sẵn, ngoài phạm vi: `DELETE /agents/{id}` (chưa có endpoint) trả 500 thay vì 405, vì `GlobalExceptionHandler` không xử lý `HttpRequestMethodNotSupportedException`.
+
+### Cần bàn cùng nhau
+
+1. Đồng ý tách hai công tắc (embedding lúc nạp, BM25 lúc hỏi) như bảng cấu hình trên không? Bảng R0-R4 của tasks.md coi R4 là "trước embedding và BM25", tương ứng bật cả hai.
 

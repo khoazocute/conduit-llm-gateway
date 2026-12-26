@@ -273,6 +273,8 @@ export interface ChunkingParams {
   min_size?: number;
   buffer?: number;
   breakpoint_percentile?: number;
+  /** K2b: embed "document title > headings" before each chunk's text; changing it needs a re-upload. */
+  metadata_prefix?: boolean;
 }
 
 export interface RagConfig {

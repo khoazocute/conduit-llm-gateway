@@ -42,6 +42,12 @@ const MODULES: Record<
     params: [
       { key: "context_chars", label: "Context budget (chars)", kind: "int", min: 500, max: 20000, note: "empty = use top-k" },
       { key: "bm25", label: "Add keyword search (BM25)", kind: "boolean", note: "vector knowledge base only, no extra cost" },
+      {
+        key: "bm25_metadata",
+        label: "Keyword search also matches document title and headings",
+        kind: "boolean",
+        note: "needs BM25, no extra cost, no re-upload",
+      },
     ],
   },
   filter_relevance: {

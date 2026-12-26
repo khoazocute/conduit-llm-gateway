@@ -25,11 +25,13 @@ public final class RagConfigOptions {
      */
     public static final Map<String, Set<String>> CHUNKING_PARAMS = Map.of(
             // auto chi nhan tham so ma CA structure lan fixed deu hieu (ai-service chunking.AUTO_PARAMS).
-            "auto", Set.of("chunk_size", "overlap"),
-            "fixed", Set.of("chunk_size", "overlap"),
-            "recursive", Set.of("chunk_size", "overlap"),
-            "structure", Set.of("chunk_size", "overlap", "min_size"),
-            "semantic", Set.of("chunk_size", "min_size", "breakpoint_percentile", "buffer"));
+            // metadata_prefix (K2b, boolean, moi phuong phap): embedding "ten tai lieu + cac cap tieu de + noi dung";
+            // khong phai tham so chunker (ChunkingParams tach ra), doi gia tri thi phai nap lai tai lieu.
+            "auto", Set.of("chunk_size", "overlap", "metadata_prefix"),
+            "fixed", Set.of("chunk_size", "overlap", "metadata_prefix"),
+            "recursive", Set.of("chunk_size", "overlap", "metadata_prefix"),
+            "structure", Set.of("chunk_size", "overlap", "min_size", "metadata_prefix"),
+            "semantic", Set.of("chunk_size", "min_size", "breakpoint_percentile", "buffer", "metadata_prefix"));
 
     /**
      * Danh muc module cua pipeline (D21 (c)), theo thu tu CHUAN. Creator co the doi thu tu tren giao dien, mien la
@@ -73,11 +75,13 @@ public final class RagConfigOptions {
             "recall_memory", Map.of(
                     "top_k", new ParamSpec(ParamType.INT, 1, 5)),
             // bm25 (K2a): true = kho vector tim lai vector + BM25 Okapi (RRF k = 60, moi nhanh 50 doan); chi voi
-            // kb_type vector (kiem o AgentRagConfigService.normalize).
+            // kb_type vector (kiem o AgentRagConfigService.normalize). bm25_metadata (K2b): BM25 tim tren tien to metadata
+            // (ten tai lieu + tieu de) + noi dung; can bm25 = true; khong ton phi, khong can nap lai (doan tu V17).
             "retrieve", Map.of(
                     "top_k", new ParamSpec(ParamType.INT, 1, 20),
                     "context_chars", new ParamSpec(ParamType.INT, 500, 20000),
-                    "bm25", new ParamSpec(ParamType.BOOLEAN, 0, 0)),
+                    "bm25", new ParamSpec(ParamType.BOOLEAN, 0, 0),
+                    "bm25_metadata", new ParamSpec(ParamType.BOOLEAN, 0, 0)),
             "filter_relevance", Map.of(
                     "max_distance", new ParamSpec(ParamType.NUMBER, 0.01, 2.0),
                     "gate_only", new ParamSpec(ParamType.BOOLEAN, 0, 0)));

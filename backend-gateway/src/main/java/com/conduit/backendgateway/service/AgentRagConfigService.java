@@ -4,6 +4,7 @@ import com.conduit.backendgateway.domain.Agent;
 import com.conduit.backendgateway.domain.enums.UserRole;
 import com.conduit.backendgateway.domain.rag.KbType;
 import com.conduit.backendgateway.domain.rag.RagConfig;
+import com.conduit.backendgateway.rag.ChunkingParams;
 import com.conduit.backendgateway.domain.rag.RagConfigOptions;
 import com.conduit.backendgateway.dto.agent.RagConfigRequest;
 import com.conduit.backendgateway.dto.agent.RagConfigResponse;
@@ -93,6 +94,15 @@ public class AgentRagConfigService {
         if (bm25 && kbType != KbType.vector) {
             throw new InvalidRagConfigException("pipeline step retrieve param bm25 requires kb_type vector");
         }
+        boolean bm25Metadata = pipeline.stream().anyMatch(s -> s.step().equals("retrieve") && s.enabled()
+                && s.params() != null && Boolean.TRUE.equals(s.params().get("bm25_metadata")));
+        if (bm25Metadata && !bm25) {
+            throw new InvalidRagConfigException("pipeline step retrieve param bm25_metadata requires bm25 true");
+        }
+        // K2b: kho graph khong embedding doan qua kb_chunks -> tien to metadata khong co tac dung.
+        if (Boolean.TRUE.equals(params.get(ChunkingParams.METADATA_PREFIX)) && kbType == KbType.graph) {
+            throw new InvalidRagConfigException("chunking.params.metadata_prefix requires kb_type vector or hybrid");
+        }
         return new RagConfig(kbType, new RagConfig.Chunking(method, params), topK, pipeline);
     }
 
@@ -107,6 +117,10 @@ public class AgentRagConfigService {
                 throw new InvalidRagConfigException("chunking.params." + key + " is not supported by method '"
                         + method + "', allowed: " + allowed.stream().sorted().toList());
             }
+        }
+        Object metadataPrefix = params.get(ChunkingParams.METADATA_PREFIX);
+        if (metadataPrefix != null && !(metadataPrefix instanceof Boolean)) {
+            throw new InvalidRagConfigException("chunking.params.metadata_prefix must be a boolean");
         }
         Integer chunkSize = intParam(params, "chunk_size");
         Integer overlap = intParam(params, "overlap");

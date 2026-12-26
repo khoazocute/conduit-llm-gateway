@@ -11,6 +11,12 @@ public interface AiServiceClient {
         return chunkAndEmbed(fileName, data);
     }
 
+    // K2b: nhu tren; metadataPrefix = embedding "tien to metadata + noi dung" (ai-service van tra noi dung goc).
+    default ChunkEmbeddingResult chunkAndEmbed(
+            String fileName, byte[] data, String method, java.util.Map<String, Object> params, boolean metadataPrefix) {
+        return chunkAndEmbed(fileName, data, method, params);
+    }
+
     // TASK-78: nap tai lieu vao do thi (Neo4j): chia doan -> trich thuc the/quan he -> ghi do thi.
     // agentId lay tu dong knowledge_bases (server), khong tu noi dung nguoi dung.
     default GraphIngestResult graphIngest(

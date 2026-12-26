@@ -2,6 +2,7 @@ package com.conduit.backendgateway.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -377,7 +378,7 @@ class RagTenantIsolationTest {
         kb.setFileName(fileName);
         kb.setFileUrl("s3://conduit-kb/test/conversations/" + fileName);
         UUID kbId = knowledgeBaseRepository.saveAndFlush(kb).getId();
-        when(aiServiceClient.chunkAndEmbed(eq(fileName), any(), anyString(), any())).thenReturn(
+        when(aiServiceClient.chunkAndEmbed(eq(fileName), any(), anyString(), any(), anyBoolean())).thenReturn(
                 new ChunkEmbeddingResult("fake", 1, List.of(new ChunkEmbeddingResult.Chunk(0, text, embedding))));
         ingestionService.process(kbId, fileName, new byte[] {1}, KnowledgeBaseService.CONVERSATION_FILE_CONFIG);
         assertThat(knowledgeBaseRepository.countChunks(kbId)).isEqualTo(1);

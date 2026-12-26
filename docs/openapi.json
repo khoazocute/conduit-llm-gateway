@@ -181,7 +181,8 @@
               "overlap": { "type": "integer", "minimum": 0, "description": "Nho hon chunk_size/2 (nhu ai-service). Chi fixed, recursive, structure; semantic khong co overlap" },
               "min_size": { "type": "integer", "minimum": 0, "description": "Chi structure, semantic; khong lon hon chunk_size" },
               "buffer": { "type": "integer", "minimum": 0, "maximum": 5, "description": "Chi semantic" },
-              "breakpoint_percentile": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 100, "description": "Chi semantic" }
+              "breakpoint_percentile": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 100, "description": "Chi semantic" },
+              "metadata_prefix": { "type": "boolean", "description": "K2b, moi phuong phap, kho vector/hybrid: embedding 'ten tai lieu > cac cap tieu de' + noi dung; chunk_text giu nguyen. Doi gia tri phai tai lai file" }
             }
           }
         }

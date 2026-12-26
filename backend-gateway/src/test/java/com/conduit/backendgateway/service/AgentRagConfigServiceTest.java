@@ -295,6 +295,44 @@ class AgentRagConfigServiceTest {
                 .isInstanceOf(InvalidRagConfigException.class).hasMessageContaining("bm25");
     }
 
+    // ---- K2b: metadata ----------------------------------------------------------------------------------------------
+
+    private static RagConfigRequest withMetadata(String kbType, String method, Object prefix, Map<String, Object> retrieve) {
+        return new RagConfigRequest(kbType, new RagConfigRequest.Chunking(method, Map.of("metadata_prefix", prefix)), 5,
+                List.of(step("retrieve", true, retrieve), step("build_context", true), step("call_llm", true)));
+    }
+
+    @Test
+    void metadataPrefixIsAcceptedForEveryChunkingMethodAndKeptInParams() {
+        for (String method : List.of("auto", "fixed", "recursive", "structure", "semantic")) {
+            RagConfig cfg = AgentRagConfigService.normalize(withMetadata("vector", method, true, Map.of()));
+            assertThat(cfg.chunking().params()).containsEntry("metadata_prefix", true);
+        }
+        assertThat(AgentRagConfigService.normalize(withMetadata("hybrid", "structure", true, Map.of())).kbType())
+                .isEqualTo(KbType.hybrid);
+    }
+
+    @Test
+    void metadataPrefixMustBeABooleanAndIsRejectedOnGraph() {
+        assertThatThrownBy(() -> AgentRagConfigService.normalize(withMetadata("vector", "structure", "yes", Map.of())))
+                .isInstanceOf(InvalidRagConfigException.class).hasMessageContaining("metadata_prefix must be a boolean");
+        assertThatThrownBy(() -> AgentRagConfigService.normalize(withMetadata("graph", "structure", true, Map.of())))
+                .isInstanceOf(InvalidRagConfigException.class).hasMessageContaining("metadata_prefix requires");
+        assertThat(AgentRagConfigService.normalize(withMetadata("graph", "structure", false, Map.of())).kbType())
+                .isEqualTo(KbType.graph);
+    }
+
+    @Test
+    void bm25MetadataNeedsBm25() {
+        assertThatThrownBy(() -> AgentRagConfigService.normalize(withMetadata("vector", "structure", false,
+                Map.of("bm25_metadata", true))))
+                .isInstanceOf(InvalidRagConfigException.class).hasMessageContaining("bm25_metadata requires bm25");
+        RagConfig ok = AgentRagConfigService.normalize(withMetadata("vector", "structure", false,
+                Map.of("bm25", true, "bm25_metadata", true)));
+        assertThat(ok.pipeline().stream().filter(s -> s.step().equals("retrieve")).findFirst().orElseThrow().params())
+                .containsEntry("bm25_metadata", true);
+    }
+
     @Test
     void webSearchNeedsFilterRelevanceAndComesAfterIt() {
         assertThatThrownBy(() -> AgentRagConfigService.normalizePipeline(List.of(

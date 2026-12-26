@@ -5,6 +5,7 @@ import os
 
 from fastapi import Body, FastAPI, File, Form, Header, HTTPException, UploadFile
 
+from chunk_context import chunk_prefix, document_title, index_text
 from chunking import AUTO_METHOD, DEFAULT_METHOD, Chunk, chunk, min_semantic_chunks, normalize, resolve_method
 from graph import EXTRACT_MAX_TOKENS_DEFAULT, GraphError, GraphStore, extract_graph
 from ingest import DocumentError, EmbeddingError, embed, extract_text
@@ -178,6 +179,13 @@ def _chunk_document(
             status_code=422, detail=f"File produces {len(chunks)} chunks, {label} is {max_chunks}"
         )
     return chunks, embedder
+
+
+def _chunk_prefixes(filename: str | None, text: str, chunks: list[Chunk]) -> list[str | None]:
+    """K2b: tiền tố metadata từng đoạn (tên tài liệu + heading_path của chunker structure). Chunker khác không có
+    heading_path -> tiền tố chỉ còn tên tài liệu. Luôn trả về (không tốn phí) để backend lưu cho BM25."""
+    title = document_title(filename, normalize(text))
+    return [chunk_prefix(title, c.metadata.get("heading_path")) for c in chunks]
 
 
 @app.post("/embed")
@@ -481,6 +489,7 @@ def chunk_only(
     method_used = _resolve_method(text, method, params)
     parsed = _parse_params(method_used, params)
     chunks, embedder = _chunk_document(text, method_used, parsed)
+    prefixes = _chunk_prefixes(file.filename, text, chunks)
     logger.info("Chunked file=%s method=%s method_used=%s chunks=%d", file.filename, method, method_used, len(chunks))
     return {
         "source": file.filename,
@@ -488,7 +497,7 @@ def chunk_only(
         "method_used": method_used,
         "params": parsed,
         "chunking_prompt_tokens": embedder.prompt_tokens,
-        "chunks": [c.to_dict() for c in chunks],
+        "chunks": [{**c.to_dict(), "context": p} for c, p in zip(chunks, prefixes)],
     }
 
 
@@ -497,9 +506,13 @@ def chunk_embed(
     file: UploadFile = File(...),
     method: str = Form(DEFAULT_METHOD),
     params: str = Form("{}"),
+    metadata_prefix: bool = Form(False),
     x_internal_token: str | None = Header(default=None),
 ) -> dict:
     """Đọc file -> chia đoạn (TASK-75: theo `method`/`params`) -> embedding. Chỉ backend gọi.
+
+    K2b: mỗi đoạn có `context` (tên tài liệu + các cấp tiêu đề, xem chunk_context.py). `metadata_prefix` = true thì
+    embedding chuỗi "context + dòng trống + text"; `text` trả về vẫn là nội dung gốc.
 
     `method` = "auto" (K4): ai-service tự chọn structure/fixed theo tiêu đề của văn bản, trả về ở `method_used`.
     Không gửi `method` thì giữ hành vi cũ: cắt cố định CHUNK_SIZE/CHUNK_OVERLAP (mặc định 1000/0, theo kết quả TASK-76).
@@ -511,12 +524,15 @@ def chunk_embed(
     parsed = _parse_params(method_used, params)
     chunks, embedder = _chunk_document(text, method_used, parsed)
 
-    model, vectors, prompt_tokens, calls = _embed_batched([c.text for c in chunks])
+    prefixes = _chunk_prefixes(file.filename, text, chunks)
+    inputs = [index_text(p, c.text) if metadata_prefix else c.text for c, p in zip(chunks, prefixes)]
+    model, vectors, prompt_tokens, calls = _embed_batched(inputs)
 
     logger.info(
-        "Embedded file=%s method=%s method_used=%s chunks=%d requests=%d model=%s prompt_tokens=%s"
-        " chunking_prompt_tokens=%s",
-        file.filename, method, method_used, len(chunks), calls, model, prompt_tokens, embedder.prompt_tokens,
+        "Embedded file=%s method=%s method_used=%s metadata_prefix=%s chunks=%d requests=%d model=%s"
+        " prompt_tokens=%s chunking_prompt_tokens=%s",
+        file.filename, method, method_used, metadata_prefix, len(chunks), calls, model, prompt_tokens,
+        embedder.prompt_tokens,
     )
     return {
         "model": model,
@@ -526,7 +542,8 @@ def chunk_embed(
         "method": method,
         "method_used": method_used,
         "params": parsed,
+        "metadata_prefix": metadata_prefix,
         "chunks": [
-            {**c.to_dict(), "embedding": vector} for c, vector in zip(chunks, vectors)
+            {**c.to_dict(), "context": p, "embedding": vector} for c, p, vector in zip(chunks, prefixes, vectors)
         ],
     }

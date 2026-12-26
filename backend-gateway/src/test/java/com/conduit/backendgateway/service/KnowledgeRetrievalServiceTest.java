@@ -104,7 +104,7 @@ class KnowledgeRetrievalServiceTest {
         when(aiServiceClient.embedQuery("894 pounds")).thenReturn(query(1536));
         when(repository.findNearestChunks(eq(agentId), anyString(), eq(50)))
                 .thenReturn(List.of(chunk("v", "a.txt", 0, 0.3)));
-        when(repository.findBm25Chunks(eq(agentId), eq("894 pounds"), anyString(), eq(50)))
+        when(repository.findBm25Chunks(eq(agentId), eq("894 pounds"), anyString(), eq(50), eq(false)))
                 .thenReturn(List.of(lexical("405,5 kg (894 lb)", "b.txt", 4, 0.71, 7.2)));
 
         KnowledgeRetrievalService.HybridCandidates got = service.retrieveHybrid(agentId, "894 pounds", 50);
@@ -112,6 +112,21 @@ class KnowledgeRetrievalServiceTest {
         assertThat(got.vector()).extracting(RetrievedChunk::getChunkText).containsExactly("v");
         assertThat(got.bm25()).extracting(RetrievedChunk::getDistance).containsExactly(0.71);
         verify(aiServiceClient, org.mockito.Mockito.times(1)).embedQuery(anyString());
+    }
+
+    @Test
+    void hybridWithMetadataAsksTheBm25QueryForThePrefixedColumns() {
+        // K2b: bm25_metadata chi doi nhanh BM25; nhanh vector va so lan embedding khong doi.
+        when(repository.hasReadyChunks(agentId)).thenReturn(true);
+        when(aiServiceClient.embedQuery("dieu 12")).thenReturn(query(1536));
+        when(repository.findNearestChunks(eq(agentId), anyString(), eq(50))).thenReturn(List.of());
+        when(repository.findBm25Chunks(eq(agentId), eq("dieu 12"), anyString(), eq(50), eq(true)))
+                .thenReturn(List.of(lexical("Lan dat, chiem dat", "luat.txt", 9, 0.5, 3.1)));
+
+        assertThat(service.retrieveHybrid(agentId, "dieu 12", 50, true).bm25())
+                .extracting(RetrievedChunk::getChunkText).containsExactly("Lan dat, chiem dat");
+        verify(repository, org.mockito.Mockito.never())
+                .findBm25Chunks(any(), anyString(), anyString(), org.mockito.ArgumentMatchers.anyInt(), eq(false));
     }
 
     @Test

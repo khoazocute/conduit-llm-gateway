@@ -35,6 +35,7 @@ public final class PipelineState {
     private boolean callLlm = true;
     private boolean relevanceFiltered;
     private boolean bm25;
+    private boolean bm25Metadata;
     private List<RetrievedChunk> filteredOut = List.of();
     private final java.util.Map<String, Double> cosineByKey = new java.util.HashMap<>();
     private final java.util.Set<String> graphKeys = new java.util.HashSet<>();
@@ -190,6 +191,15 @@ public final class PipelineState {
 
     public void setBm25(boolean bm25) {
         this.bm25 = bm25;
+    }
+
+    /** K2b: retrieve dat {@code bm25_metadata = true} - nhanh BM25 tim tren tien to metadata + noi dung. */
+    public boolean bm25Metadata() {
+        return bm25Metadata;
+    }
+
+    public void setBm25Metadata(boolean bm25Metadata) {
+        this.bm25Metadata = bm25Metadata;
     }
 
     /** false khi call_llm tat: ChatService khong goi nha cung cap, chi tra nguon cac doan tim duoc. */

@@ -261,6 +261,7 @@ public class RagPipeline {
         int topK = topKParam != null ? topKParam : config != null && config.topK() != null ? config.topK() : defaultTopK;
         int limit = contextChars != null ? MAX_BUDGET_CHUNKS : topK;
         state.setBm25(Boolean.TRUE.equals(params.get("bm25")));
+        state.setBm25Metadata(Boolean.TRUE.equals(params.get("bm25_metadata")));
 
         List<RetrievedChunk> merged = new ArrayList<>();
         int used = 0;
@@ -319,7 +320,8 @@ public class RagPipeline {
                 if (state.bm25()) {
                     // K2a: vector + BM25 qua RRF. Doan gop giu cosine that lam distance nen KHONG ghi cosineByKey (khoa
                     // file + so doan co the trung giua hai file cung ten); filter_relevance doc thang distance.
-                    KnowledgeRetrievalService.HybridCandidates c = vectorRetrieval.retrieveHybrid(agentId, query, BM25_DEPTH);
+                    KnowledgeRetrievalService.HybridCandidates c = vectorRetrieval.retrieveHybrid(agentId, query, BM25_DEPTH,
+                            state.bm25Metadata());
                     return RrfFusion.fuseKeepingDistance(c.vector(), c.bm25(), limit);
                 }
                 return rememberCosine(state, vectorRetrieval.retrieve(agentId, query, limit));

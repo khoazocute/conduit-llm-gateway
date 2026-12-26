@@ -159,6 +159,68 @@ class KnowledgeBaseChunkPersistenceTest {
         assertThat(knowledgeBaseRepository.deleteChunks(kbA1)).isZero(); // xoa lai: idempotent
     }
 
+    // K2a/K2b: BM25 tinh trong SQL that (V16/V17) - loc agent, file ready; tien to metadata chi dung khi withContext.
+    @Test
+    void bm25SearchesOnlyReadyChunksOfTheAgentAndKeepsTheCosineDistance() {
+        UUID agentA = newAgent("F");
+        UUID agentB = newAgent("G");
+        UUID kbA = newKnowledgeBase(agentA, "a.txt");
+        ingestion(List.of(chunk(0, "Tran dau ket thuc 2-1", axis(0)), chunk(1, "Gia vang hom nay tang", axis(1)),
+                chunk(2, "Thoi tiet mua nhieu", axis(2)))).process(kbA, "a.txt", new byte[] {1});
+        UUID kbB = newKnowledgeBase(agentB, "b.txt");
+        ingestion(List.of(chunk(0, "Gia vang gia vang gia vang bi mat", axis(1)))).process(kbB, "b.txt", new byte[] {1});
+        UUID kbA2 = newKnowledgeBase(agentA, "a2.txt");
+        ingestion(List.of(chunk(0, "Gia vang ban nhap", axis(1)))).process(kbA2, "a2.txt", new byte[] {1});
+        jdbc.update("UPDATE knowledge_bases SET status = 'processing' WHERE id = ?", kbA2);
+
+        String query = KnowledgeBaseIngestionService.toVectorLiteral(axis(1));
+        List<KnowledgeBaseRepository.LexicalChunk> hits =
+                knowledgeBaseRepository.findBm25Chunks(agentA, "GIÁ VÀNG?", query, 10, false);
+
+        // "GIÁ VÀNG" -> "giá", "vàng": khong khop "Gia vang" khong dau (tach tu khong bo dau, nhu offline).
+        assertThat(hits).isEmpty();
+        hits = knowledgeBaseRepository.findBm25Chunks(agentA, "gia VANG", query, 10, false);
+        assertThat(hits).extracting(KnowledgeBaseRepository.RetrievedChunk::getChunkText)
+                .containsExactly("Gia vang hom nay tang");
+        assertThat(hits.get(0).getDistance()).isCloseTo(0.0, org.assertj.core.api.Assertions.within(1e-6));
+        assertThat(hits.get(0).getScore()).isPositive();
+        assertThat(hits.get(0).getSourceFile()).isEqualTo("a.txt");
+        assertThat(knowledgeBaseRepository.findBm25Chunks(agentB, "gia vang", query, 10, false))
+                .extracting(KnowledgeBaseRepository.RetrievedChunk::getChunkText)
+                .containsExactly("Gia vang gia vang gia vang bi mat");
+        assertThat(knowledgeBaseRepository.findBm25Chunks(agentA, "khong co tu nao", query, 10, false)).isEmpty();
+    }
+
+    @Test
+    void metadataIsStoredBesideTheOriginalTextAndBm25UsesThePrefixOnlyWhenAsked() {
+        UUID agent = newAgent("H");
+        UUID kb = newKnowledgeBase(agent, "luat.txt");
+        ingestion(List.of(
+                new ChunkEmbeddingResult.Chunk(0, "Lan dat, chiem dat, huy hoai dat.", axis(0),
+                        "Luat Dat dai > Chuong II > Dieu 12", java.util.Map.of("heading", "Dieu 12",
+                        "heading_path", List.of("Chuong II", "Dieu 12")), 40, 73),
+                new ChunkEmbeddingResult.Chunk(1, "Nha nuoc giao dat.", axis(1), null, null, null, null)))
+                .process(kb, "luat.txt", new byte[] {1});
+
+        java.util.Map<String, Object> row = jdbc.queryForMap("SELECT chunk_text, context_prefix,"
+                + " chunk_metadata->'heading_path'->>1 AS last_heading, start_char, end_char FROM kb_chunks"
+                + " WHERE knowledge_base_id = ? AND chunk_index = 0", kb);
+        assertThat(row).containsEntry("chunk_text", "Lan dat, chiem dat, huy hoai dat.")
+                .containsEntry("context_prefix", "Luat Dat dai > Chuong II > Dieu 12")
+                .containsEntry("last_heading", "Dieu 12").containsEntry("start_char", 40).containsEntry("end_char", 73);
+        assertThat(jdbc.queryForObject("SELECT context_prefix IS NULL AND chunk_metadata IS NULL AND start_char IS NULL"
+                + " AND lexical_ctx_len = lexical_len FROM kb_chunks WHERE knowledge_base_id = ? AND chunk_index = 1",
+                Boolean.class, kb)).isTrue();
+
+        String query = KnowledgeBaseIngestionService.toVectorLiteral(axis(0));
+        assertThat(knowledgeBaseRepository.findBm25Chunks(agent, "dieu 12", query, 10, false)).isEmpty();
+        List<KnowledgeBaseRepository.LexicalChunk> withPrefix =
+                knowledgeBaseRepository.findBm25Chunks(agent, "dieu 12", query, 10, true);
+        // Tra ve noi dung GOC (khong kem tien to) de trich dan.
+        assertThat(withPrefix).extracting(KnowledgeBaseRepository.RetrievedChunk::getChunkText)
+                .containsExactly("Lan dat, chiem dat, huy hoai dat.");
+    }
+
     private static List<Double> axis(int dimension) {
         return mix(dimension, 1.0, dimension, 1.0);
     }

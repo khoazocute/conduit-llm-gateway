@@ -34,15 +34,27 @@ public interface KnowledgeBaseRepository extends JpaRepository<KnowledgeBase, UU
     @Modifying
     @Query(
             value = "INSERT INTO kb_chunks"
-                    + " (knowledge_base_id, agent_id, conversation_id, chunk_text, chunk_index, embedding, source_file)"
+                    + " (knowledge_base_id, agent_id, conversation_id, chunk_text, chunk_index, embedding, source_file,"
+                    + " context_prefix, chunk_metadata, start_char, end_char)"
                     + " SELECT kb.id, kb.agent_id, kb.conversation_id, :chunkText, :chunkIndex,"
-                    + " CAST(:embedding AS vector), kb.file_name FROM knowledge_bases kb WHERE kb.id = :knowledgeBaseId",
+                    + " CAST(:embedding AS vector), kb.file_name,"
+                    + " CAST(:contextPrefix AS text), CAST(:metadata AS jsonb), CAST(:startChar AS integer),"
+                    + " CAST(:endChar AS integer) FROM knowledge_bases kb WHERE kb.id = :knowledgeBaseId",
             nativeQuery = true)
     int insertChunk(
             @Param("knowledgeBaseId") UUID knowledgeBaseId,
             @Param("chunkText") String chunkText,
             @Param("chunkIndex") int chunkIndex,
-            @Param("embedding") String embedding);
+            @Param("embedding") String embedding,
+            @Param("contextPrefix") String contextPrefix,
+            @Param("metadata") String metadata,
+            @Param("startChar") Integer startChar,
+            @Param("endChar") Integer endChar);
+
+    // Doan khong co metadata (test, ai-service cu).
+    default int insertChunk(UUID knowledgeBaseId, String chunkText, int chunkIndex, String embedding) {
+        return insertChunk(knowledgeBaseId, chunkText, chunkIndex, embedding, null, null, null, null);
+    }
 
     @Query(value = "SELECT count(*) FROM kb_chunks WHERE knowledge_base_id = :knowledgeBaseId",
             nativeQuery = true)
@@ -91,12 +103,16 @@ public interface KnowledgeBaseRepository extends JpaRepository<KnowledgeBase, UU
     // nhanh vector duoc xem (agent_id, conversation_id IS NULL, tai lieu ready: tenant isolation, CLAUDE.md muc 7).
     // Tu cua cau hoi tach bang cung ham voi doan (conduit_lexical_terms, V16), moi tu tinh mot lan nhu offline.
     // tf lay tu so vi tri cua tu trong tsvector; setweight + ts_filter giu lai DUNG cac tu cua cau hoi truoc khi unnest.
+    // K2b: withContext = true -> tim tren "tien to metadata + noi dung" (lexical_ctx_*, V17), ca N, df, do dai trung binh.
     // Bo doan diem 0. distance = khoang cach COSINE that cua doan (khong phai diem BM25) de filter_relevance so voi
     // nguong cosine nhu nhanh vector; score = diem BM25.
     @Query(value = "WITH q AS ("
             + " SELECT array_agg(DISTINCT t) AS terms FROM unnest(tsvector_to_array(conduit_lexical_terms(:question))) t),"
             + " docs AS MATERIALIZED ("
-            + " SELECT c.id, c.lexical_tsv, c.lexical_len FROM kb_chunks c JOIN knowledge_bases kb ON kb.id = c.knowledge_base_id"
+            + " SELECT c.id,"
+            + " CASE WHEN :withContext THEN c.lexical_ctx_tsv ELSE c.lexical_tsv END AS lexical_tsv,"
+            + " CASE WHEN :withContext THEN c.lexical_ctx_len ELSE c.lexical_len END AS lexical_len"
+            + " FROM kb_chunks c JOIN knowledge_bases kb ON kb.id = c.knowledge_base_id"
             + " WHERE c.agent_id = :agentId AND c.conversation_id IS NULL AND kb.status = 'ready'),"
             + " stats AS (SELECT CAST(count(*) AS double precision) AS n,"
             + " CAST(NULLIF(avg(lexical_len), 0) AS double precision) AS avgdl FROM docs),"
@@ -116,7 +132,8 @@ public interface KnowledgeBaseRepository extends JpaRepository<KnowledgeBase, UU
             @Param("agentId") UUID agentId,
             @Param("question") String question,
             @Param("queryEmbedding") String queryEmbedding,
-            @Param("limit") int limit);
+            @Param("limit") int limit,
+            @Param("withContext") boolean withContext);
 
     // K3: hoi thoai co file dinh kem san sang khong (khong co thi khong goi embedding cho nguon nay).
     @Query(value = "SELECT EXISTS (SELECT 1 FROM kb_chunks c JOIN knowledge_bases kb ON kb.id = c.knowledge_base_id"

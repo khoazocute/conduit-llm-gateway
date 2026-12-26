@@ -9,6 +9,8 @@ import com.conduit.backendgateway.rag.ChunkEmbeddingResult;
 import com.conduit.backendgateway.rag.ChunkingParams;
 import com.conduit.backendgateway.rag.GraphIngestResult;
 import com.conduit.backendgateway.repository.KnowledgeBaseRepository;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -26,6 +28,7 @@ public class KnowledgeBaseIngestionService {
     static final String AUTO_METHOD = "auto";
 
     private static final Logger log = LoggerFactory.getLogger(KnowledgeBaseIngestionService.class);
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final KnowledgeBaseRepository knowledgeBaseRepository;
     private final AiServiceClient aiServiceClient;
@@ -74,7 +77,8 @@ public class KnowledgeBaseIngestionService {
         return chunking == null
                 ? aiServiceClient.chunkAndEmbed(fileName, data)
                 : aiServiceClient.chunkAndEmbed(fileName, data, chunking.method(),
-                        ChunkingParams.forAiService(chunking.method(), chunking.params()));
+                        ChunkingParams.forAiService(chunking.method(), chunking.params()),
+                        ChunkingParams.metadataPrefix(chunking.params()));
     }
 
     // K4: chunker THAT da chay. ai-service bao method_used (auto -> structure/fixed); ban ai-service cu khong bao thi
@@ -95,7 +99,8 @@ public class KnowledgeBaseIngestionService {
         transactionTemplate.executeWithoutResult(status -> {
             for (ChunkEmbeddingResult.Chunk chunk : chunks) {
                 int inserted = knowledgeBaseRepository.insertChunk(
-                        knowledgeBaseId, chunk.text(), chunk.index(), toVectorLiteral(chunk.embedding()));
+                        knowledgeBaseId, chunk.text(), chunk.index(), toVectorLiteral(chunk.embedding()),
+                        chunk.context(), metadataJson(chunk.metadata()), chunk.startChar(), chunk.endChar());
                 if (inserted != 1) {
                     throw new IllegalStateException("Knowledge base row disappeared: " + knowledgeBaseId);
                 }
@@ -214,6 +219,18 @@ public class KnowledgeBaseIngestionService {
     }
 
     // Dang van ban pgvector: [0.1,-0.2,...]
+    // K2b: metadata cua doan (heading, heading_path) -> jsonb. Khong co -> NULL.
+    static String metadataJson(java.util.Map<String, Object> metadata) {
+        if (metadata == null || metadata.isEmpty()) {
+            return null;
+        }
+        try {
+            return JSON.writeValueAsString(metadata);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Chunk metadata is not serializable", e);
+        }
+    }
+
     static String toVectorLiteral(List<Double> embedding) {
         StringBuilder sb = new StringBuilder(embedding.size() * 12).append('[');
         for (int i = 0; i < embedding.size(); i++) {
