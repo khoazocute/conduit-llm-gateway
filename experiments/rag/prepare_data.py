@@ -113,8 +113,13 @@ def _strip_html(fragment: str) -> str:
     return html.unescape(_TAG.sub(" ", fragment))
 
 
-def load_conditionalqa():
-    dev_path, docs_path = RAW / "conditionalqa" / "dev.json", RAW / "conditionalqa" / "documents.json"
+def load_conditionalqa(path: pathlib.Path | None = None, full: bool = False):
+    """Mặc định dev.json, chỉ câu có bằng chứng, chỉ qid/doc_id/question/evidence (TASK-76/76b, giữ nguyên).
+
+    full=True (K1, tuần 21/12): giữ thêm `scenario`, `answers` (chuỗi đáp án), `conditions` (điều kiện đi kèm
+    từng đáp án, cùng thứ tự), `answerable`, và GIỮ câu not_answerable (evidence rỗng). `question` vẫn là câu gốc;
+    nơi gọi tự ghép scenario. `path` khác (train.json) để dựng tập test vì dev đã dùng hết."""
+    dev_path, docs_path = path or RAW / "conditionalqa" / "dev.json", RAW / "conditionalqa" / "documents.json"
     dev = json.loads(dev_path.read_text(encoding="utf-8"))
     pages = json.loads(docs_path.read_text(encoding="utf-8"))
     by_url = {p["url"]: p for p in pages}
@@ -154,6 +159,11 @@ def load_conditionalqa():
             continue
         if url not in docs:
             docs[url] = render(by_url[url])
+        if full and q.get("not_answerable"):
+            questions.append({"qid": q["id"], "doc_id": url, "question": q["question"],
+                              "scenario": q.get("scenario", ""), "evidence": [], "answers": [], "conditions": [],
+                              "answerable": False})
+            continue
         if q.get("not_answerable") or not q.get("evidences"):
             drop("unanswerable_or_no_evidence")
             continue
@@ -161,8 +171,14 @@ def load_conditionalqa():
         if any(s is None for s in spans):
             drop("evidence_not_found")
             continue
-        questions.append({"qid": q["id"], "doc_id": url, "question": q["question"],
-                          "evidence": [{"start": s, "end": e} for s, e in sorted(set(spans))]})
+        item = {"qid": q["id"], "doc_id": url, "question": q["question"],
+                "evidence": [{"start": s, "end": e} for s, e in sorted(set(spans))]}
+        if full:
+            # answers gốc: [[đáp án, [điều kiện dạng HTML]], ...]. Điều kiện giữ dạng chữ để chấm đúng ý.
+            item.update(scenario=q.get("scenario", ""), answers=[a[0] for a in q["answers"]],
+                        conditions=[[" ".join(_strip_html(c).split()) for c in a[1]] for a in q["answers"]],
+                        answerable=True)
+        questions.append(item)
     return docs, questions, dropped, len(dev), [dev_path, docs_path]
 
 

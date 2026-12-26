@@ -509,7 +509,7 @@ function RetrievalTest({ agentId, token, defaultTopK }: { agentId: string; token
         <input
           className="input"
           style={{ flex: 1 }}
-          maxLength={500}
+          maxLength={2000}
           placeholder="Type a question your users might ask"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}

@@ -190,7 +190,7 @@
         "type": "object",
         "required": ["question"],
         "properties": {
-          "question": { "type": "string", "maxLength": 500 },
+          "question": { "type": "string", "maxLength": 2000 },
           "top_k": { "type": "integer", "minimum": 1, "maximum": 20, "description": "Bo trong = dung top_k cua agent" }
         }
       },
