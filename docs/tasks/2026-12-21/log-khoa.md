@@ -273,3 +273,84 @@ Ghi chú:
 
 **Chờ Hùng duyệt:** nạp `plain` + `meta` (0,14 USD), có thêm `r0` không (0,06 USD), rồi đo truy hồi dev (dưới 0,01 USD).
 
+
+## 26/12 - K4: dữ liệu case study Luật Đất đai (offline, chưa chạy qua sản phẩm)
+
+**Chi phí API: 0 USD.**
+
+| Việc | Kết quả | File | Hùng cần làm |
+|---|---|---|---|
+| Kho và bộ câu hỏi | Văn bản luật và câu hỏi theo đúng định dạng runner, chia `dev/` và `test/` giống K1 | [prepare_k4.py](../../../experiments/rag/prepare_k4.py) | Kiểm chéo đáp án (mục "Cần bàn") |
+| Tên chương dài nhiều dòng | Nối tối đa 5 dòng IN HOA liền sau "Chương X" thành một tiêu đề. Cả 13 chương có tên đầy đủ, ví dụ "Chương X. ĐIỀU TRA, ĐÁNH GIÁ ĐẤT ĐAI; ... VÀ CƠ SỞ DỮ LIỆU QUỐC GIA VỀ ĐẤT ĐAI" (4 dòng). Bản trước chỉ nối một dòng | [chunking.py](../../../ai-service/chunking.py) | - |
+| Kiểm thử | [test_prepare_k4.py](../../../experiments/rag/test_prepare_k4.py) 8 test trên luật tự soạn: tách điều dừng ở chương kế tiếp, khoản/điểm có "và", điểm "đ", dòng mở đầu khoản, căn cứ không tồn tại thì dừng, chia tập ổn định theo seed | | - |
+
+### Nguồn (ngoài repo, script ghim SHA-256 và dừng nếu khác)
+
+- Văn bản: **Luật Đất đai số 47/2026/QH16**, bản .docx `luat-47-2026-qh16_0612091542.docx`, tải ngày 19/12/2026. SHA-256 `008eec73a82596cc8ab95996ba4d02d3b4712ec59ea15dcf2ff907b564956bf7`. Phạm vi: toàn văn 13 chương, 112 điều, 233.423 ký tự sau khi bỏ dòng gạch "____".
+- Câu hỏi: `golden_dataset_luat_dat_dai_2026.jsonl`, 120 câu nhóm soạn với trợ giúp AI ngày 08/12/2026, **chưa kiểm tay**. SHA-256 `fcc0b8e49ad13ccfe1c964249d7ebd29a0107a191576af86808717d4a2312468`.
+- Chạy lại: `python prepare_k4.py --law <docx> --golden <jsonl>`. Đầu ra `experiments/rag/data/prepared-k4/luat-dat-dai/` (gitignore).
+
+### Cách tách chương, điều, khoản
+
+- Kho: một tệp `Luật Đất đai 47-2026-QH16.txt`, chunker `structure` của ai-service. Tiêu đề có dạng "Chương II. ... > Mục 1. ... > Điều 15. ...". Có 1 đoạn không có tiêu đề (phần mở đầu trước Chương I).
+- Bằng chứng (`evidence`) lấy theo căn cứ trong câu hỏi gốc:
+  - "Điều N": cả điều, đến đầu điều, chương hoặc mục kế tiếp;
+  - "khoản 1, 3, 4 và 5 Điều 90": từng khoản;
+  - "điểm a, b khoản 1 Điều 54": từng điểm, kèm dòng mở đầu của khoản (dòng này mang chủ thể mà các điểm không nhắc lại);
+  - căn cứ không tìm thấy thì script dừng. 82/82 câu tìm đủ.
+
+### Luật chọn câu
+
+| Nhóm | Số câu | Xử lý |
+|---|---:|---|
+| `answer`, chỉ dẫn Luật 47/2026 | 75 | Câu có đáp án |
+| `out_of_scope` | 4 | Câu âm, đúng là phải từ chối |
+| `insufficient_legal_source` | 3 | Câu âm |
+| `clarify` | 16 | Loại: sản phẩm chưa có hành vi hỏi lại |
+| `reject_false_premise` | 3 | Loại: đúng là phải sửa tiền đề chứ không từ chối; chấm tay riêng nếu cần |
+| Cần nghị định hoặc luật khác | 19 | Loại: kho chỉ có Luật 47 |
+
+Chia tập (seed 42, phân tầng theo nhóm câu):
+
+| Tập | Câu | Tra cứu điều | Tình huống | Hiệu lực, chuyển tiếp | Câu âm |
+|---|---:|---:|---:|---:|---:|
+| test | 50 | 14 | 21 | 8 | 7 |
+| dev | 32 | 11 | 15 | 6 | 0 |
+
+- Trong 43 câu test có đáp án, 7 câu dẫn từ hai căn cứ trở lên.
+- Câu dài nhất 256 ký tự, dưới giới hạn 500 của runner.
+- SHA-256 đầu ra: `test/questions.jsonl` `8f06c153...49ecf`, `dev/questions.jsonl` `b1a4a036...7a264b`, `test/docs.jsonl` `5e66c46c...224db0`.
+
+### Ước lượng chi phí nạp (offline, tiktoken `cl100k_base`)
+
+| Cách cắt | Đoạn | Không tiền tố | Có tiền tố |
+|---|---:|---:|---:|
+| structure-300 | 1.257 | 116.074 token, 0,0023 USD | 271.163 token, 0,0054 USD |
+| structure-500 | 696 | 116.081 token, 0,0023 USD | 202.443 token, 0,0040 USD |
+| structure-1000 | 328 | 116.092 token, 0,0023 USD | 156.491 token, 0,0031 USD |
+
+- Tiền tố làm số token tăng mạnh hơn ba bộ K1 (+74% ở structure-500) vì tên chương luật dài (tối đa 300 ký tự).
+- Nạp đủ R0, R1, R3 cho luật dưới 0,01 USD. **Vẫn chờ Hùng duyệt cùng đợt K3.**
+- Đếm lại ba kho K1 sau khi sửa tên chương: vẫn 28.013 / 5.257 / 5.546 đoạn, cùng số token. Ước lượng K3 giữ nguyên.
+
+### Kiểm thử
+
+- ai-service **200 test, 0 lỗi** (thêm 1 test tên chương hai dòng).
+- experiments: test_prepare_k4 + test_k3_index + test_h3_quality + test_eval_rag_product + test_eval_rag_e2e **84 test, 0 lỗi**.
+- `eval_rag_product.load_dataset` nạp được `test/` (50 câu, 43 có đáp án) và `dev/` (32 câu).
+
+### Phát hiện quan trọng
+
+- **Bộ câu hỏi do AI soạn, chưa ai kiểm tay.** Đọc thử: 21 câu có đáp án trùng dưới 60% từ với đoạn bằng chứng. Đọc LDD-006, LDD-008, LDD-031: là diễn đạt lại, căn cứ đúng. Các câu còn lại chưa đọc. Mỗi câu có `manual_check: "pending"`.
+- LDD-083 dẫn Điều 110-112, bằng chứng dài 11.312 ký tự, vượt ngân sách ngữ cảnh 5.000 ký tự. Context Recall của câu này không thể đạt 100%; nên ghi riêng hoặc thay câu.
+- Bản cũ chỉ nối một dòng tên chương, nên 7/13 chương bị cắt tên (Chương II, V, VI, VIII, X, XI, XII). Đã sửa trước khi nạp.
+
+### Cần bàn cùng nhau
+
+- **Lệch với tasks.md mục 4.** tasks.md muốn 5 nhóm x 10 câu: tra cứu trực tiếp, diễn đạt lại, áp dụng có điều kiện, nhiều điều khoản, ngoài phạm vi. Bộ hiện có theo nhóm của tệp golden:
+  - chỉ có 7 câu âm (cần 10);
+  - không có nhãn "diễn đạt lại", chỉ có 7 câu nhiều căn cứ;
+  - tập dev không có câu âm nên không chỉnh được ngưỡng từ chối trên dev.
+  - Đề xuất: giữ bộ này để chạy thử. Muốn đúng 5x10 thì cần soạn thêm và kiểm tay khoảng 3 câu âm cho test và vài câu âm cho dev. Hùng quyết.
+- Hùng kiểm chéo đáp án 43 câu test có đáp án, ưu tiên 21 câu trùng từ thấp.
+- Có nên commit văn bản luật (văn bản pháp luật, không có bản quyền) và tệp golden vào repo để người khác chạy lại được không? Hiện cả hai nằm ngoài repo.

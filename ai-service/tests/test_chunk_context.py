@@ -97,6 +97,17 @@ class StructureMetadataTest(unittest.TestCase):
         self.assertIn(["Chương III", "Điều 20. Giá đất"], paths)
         self.assertIn(["Chương IV"], paths)
 
+    def test_chapter_name_wrapped_over_two_lines_is_joined(self):
+        # Luật Đất đai 2026: tên chương dài xuống dòng ("... QUẢN LÝ" / "VÀ KHAI THÁC QUỸ ĐẤT").
+        text = normalize("Chương V\nTHU HỒI ĐẤT, TRƯNG DỤNG ĐẤT; PHÁT TRIỂN, QUẢN LÝ \nVÀ KHAI THÁC QUỸ ĐẤT\n"
+                         "Điều 78. Thu hồi đất vì mục đích quốc phòng, an ninh\n" + "Nhà nước thu hồi đất. " * 20)
+        chunks = chunk_structure(text, size=500, min_size=100)
+        title = "Chương V. THU HỒI ĐẤT, TRƯNG DỤNG ĐẤT; PHÁT TRIỂN, QUẢN LÝ VÀ KHAI THÁC QUỸ ĐẤT"
+        self.assertIn([title, "Điều 78. Thu hồi đất vì mục đích quốc phòng, an ninh"],
+                      [c.metadata["heading_path"] for c in chunks])
+        for c in chunks:
+            self.assertEqual(text[c.start_char:c.end_char], c.text)
+
     def test_chunk_spanning_two_sections_takes_the_section_holding_most_of_its_text(self):
         text = normalize("# Doc\n\n## A\n" + "alpha " * 5 + "\n\n## B\n" + "beta " * 60 + "\n")
         chunks = chunk_structure(text, size=1000, min_size=200)
