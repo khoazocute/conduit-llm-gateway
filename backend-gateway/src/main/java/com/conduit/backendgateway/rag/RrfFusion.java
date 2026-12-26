@@ -65,7 +65,46 @@ public final class RrfFusion {
         return out;
     }
 
+    /**
+     * K2a: gop vector + BM25 (cung kho, cung bang kb_chunks). Khac {@link #fuse}:
+     * <ul>
+     *   <li>khoa gop = (file, so doan, NOI DUNG): hai file trung ten cung so doan la hai doan khac nhau, khong gop nham;
+     *       cung mot doan o hai nhanh thi noi dung trung nhau nen van gop dung;</li>
+     *   <li>distance GIU khoang cach cosine that cua doan (ca hai nhanh deu tra cosine), KHONG doi sang diem RRF: nguong
+     *       cua filter_relevance va so lieu thi nghiem deu la cosine.</li>
+     * </ul>
+     * Thu tu: diem RRF giam dan, hoa thi doan xuat hien truoc (nhanh vector truoc) - nhu eval_retrieval_combo.rrf.
+     */
+    public static List<RetrievedChunk> fuseKeepingDistance(List<RetrievedChunk> first, List<RetrievedChunk> second,
+            int limit) {
+        Map<String, double[]> scores = new LinkedHashMap<>();
+        Map<String, RetrievedChunk> byKey = new LinkedHashMap<>();
+        add(first, scores, byKey, RrfFusion::contentKey);
+        add(second, scores, byKey, RrfFusion::contentKey);
+        List<String> keys = new ArrayList<>(scores.keySet());
+        keys.sort(Comparator.<String>comparingDouble(k -> -scores.get(k)[0]).thenComparingDouble(k -> scores.get(k)[1]));
+        List<RetrievedChunk> out = new ArrayList<>();
+        for (String key : keys.subList(0, Math.min(limit, keys.size()))) {
+            RetrievedChunk c = byKey.get(key);
+            out.add(new Fused(c.getChunkText(), c.getSourceFile(), c.getChunkIndex(), c.getDistance(), scores.get(key)[0]));
+        }
+        return out;
+    }
+
+    private static String fileKey(RetrievedChunk c) {
+        return c.getSourceFile() + "\u0000" + c.getChunkIndex();
+    }
+
+    private static String contentKey(RetrievedChunk c) {
+        return fileKey(c) + "\u0000" + c.getChunkText();
+    }
+
     private static void add(List<RetrievedChunk> list, Map<String, double[]> scores, Map<String, RetrievedChunk> byKey) {
+        add(list, scores, byKey, RrfFusion::fileKey);
+    }
+
+    private static void add(List<RetrievedChunk> list, Map<String, double[]> scores, Map<String, RetrievedChunk> byKey,
+            java.util.function.Function<RetrievedChunk, String> keyOf) {
         if (list == null) {
             return;
         }
@@ -74,7 +113,7 @@ public final class RrfFusion {
         // o hang cao nhat: neu khong diem RRF vuot muc toi da 2/(K+1) va distance am.
         java.util.Set<String> seen = new java.util.HashSet<>();
         for (RetrievedChunk c : list) {
-            String key = c.getSourceFile() + "\u0000" + c.getChunkIndex();
+            String key = keyOf.apply(c);
             if (!seen.add(key)) {
                 continue;
             }

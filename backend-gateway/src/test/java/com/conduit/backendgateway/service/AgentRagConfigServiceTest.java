@@ -263,6 +263,38 @@ class AgentRagConfigServiceTest {
         return new RagConfigRequest.PipelineStep(name, on, params);
     }
 
+    // ---- K2a: retrieve.bm25 ------------------------------------------------------------------------------------------
+
+    private static RagConfigRequest withBm25(String kbType, Object bm25) {
+        return new RagConfigRequest(kbType, new RagConfigRequest.Chunking("structure", Map.of("chunk_size", 500)), 5,
+                List.of(step("retrieve", true, Map.of("context_chars", 5000, "bm25", bm25)), step("build_context", true),
+                        step("call_llm", true)));
+    }
+
+    @Test
+    void bm25IsAcceptedOnAVectorKnowledgeBaseAndKeptInTheRetrieveStep() {
+        RagConfig cfg = AgentRagConfigService.normalize(withBm25("vector", true));
+
+        assertThat(cfg.pipeline().stream().filter(s -> s.step().equals("retrieve")).findFirst().orElseThrow().params())
+                .containsEntry("bm25", true).containsEntry("context_chars", 5000);
+    }
+
+    @Test
+    void bm25IsRejectedOnGraphAndVectorGraphHybridKnowledgeBases() {
+        for (String kb : List.of("graph", "hybrid")) {
+            assertThatThrownBy(() -> AgentRagConfigService.normalize(withBm25(kb, true)))
+                    .isInstanceOf(InvalidRagConfigException.class).hasMessageContaining("bm25 requires kb_type vector");
+        }
+        // Tat bm25 thi kho nao cung duoc.
+        assertThat(AgentRagConfigService.normalize(withBm25("graph", false)).kbType()).isEqualTo(KbType.graph);
+    }
+
+    @Test
+    void bm25MustBeABoolean() {
+        assertThatThrownBy(() -> AgentRagConfigService.normalize(withBm25("vector", "yes")))
+                .isInstanceOf(InvalidRagConfigException.class).hasMessageContaining("bm25");
+    }
+
     @Test
     void webSearchNeedsFilterRelevanceAndComesAfterIt() {
         assertThatThrownBy(() -> AgentRagConfigService.normalizePipeline(List.of(

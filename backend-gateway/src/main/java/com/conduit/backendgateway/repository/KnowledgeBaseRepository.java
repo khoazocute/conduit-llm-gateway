@@ -86,6 +86,38 @@ public interface KnowledgeBaseRepository extends JpaRepository<KnowledgeBase, UU
             @Param("queryEmbedding") String queryEmbedding,
             @Param("limit") int limit);
 
+    // K2a: top doan theo BM25 Okapi (k1 = 1,2, b = 0,75, IDF = ln(1 + (N - df + 0,5) / (df + 0,5))) tren kho cua MOT
+    // agent - cung cong thuc experiments/rag/eval_retrieval_combo.py. N, df, do dai trung binh tinh tren dung tap doan ma
+    // nhanh vector duoc xem (agent_id, conversation_id IS NULL, tai lieu ready: tenant isolation, CLAUDE.md muc 7).
+    // Tu cua cau hoi tach bang cung ham voi doan (conduit_lexical_terms, V16), moi tu tinh mot lan nhu offline.
+    // tf lay tu so vi tri cua tu trong tsvector; setweight + ts_filter giu lai DUNG cac tu cua cau hoi truoc khi unnest.
+    // Bo doan diem 0. distance = khoang cach COSINE that cua doan (khong phai diem BM25) de filter_relevance so voi
+    // nguong cosine nhu nhanh vector; score = diem BM25.
+    @Query(value = "WITH q AS ("
+            + " SELECT array_agg(DISTINCT t) AS terms FROM unnest(tsvector_to_array(conduit_lexical_terms(:question))) t),"
+            + " docs AS MATERIALIZED ("
+            + " SELECT c.id, c.lexical_tsv, c.lexical_len FROM kb_chunks c JOIN knowledge_bases kb ON kb.id = c.knowledge_base_id"
+            + " WHERE c.agent_id = :agentId AND c.conversation_id IS NULL AND kb.status = 'ready'),"
+            + " stats AS (SELECT CAST(count(*) AS double precision) AS n,"
+            + " CAST(NULLIF(avg(lexical_len), 0) AS double precision) AS avgdl FROM docs),"
+            + " hits AS (SELECT d.id, d.lexical_len, u.lexeme, cardinality(u.positions) AS tf FROM docs d CROSS JOIN q"
+            + " CROSS JOIN LATERAL unnest(ts_filter(setweight(d.lexical_tsv, 'A', q.terms), CAST('{a}' AS \"char\"[]))) u"
+            + " WHERE q.terms IS NOT NULL),"
+            + " df AS (SELECT lexeme, CAST(count(*) AS double precision) AS df FROM hits GROUP BY lexeme),"
+            + " scored AS (SELECT h.id, sum(ln(1 + (s.n - f.df + 0.5) / (f.df + 0.5))"
+            + " * h.tf * 2.2 / (h.tf + 1.2 * (0.25 + 0.75 * h.lexical_len / s.avgdl))) AS score"
+            + " FROM hits h JOIN df f ON f.lexeme = h.lexeme CROSS JOIN stats s GROUP BY h.id),"
+            + " top AS MATERIALIZED (SELECT id, score FROM scored WHERE score > 0 ORDER BY score DESC, id LIMIT :limit)"
+            + " SELECT c.chunk_text AS chunkText, c.source_file AS sourceFile, c.chunk_index AS chunkIndex,"
+            + " (c.embedding <=> CAST(:queryEmbedding AS vector)) AS distance, t.score AS score"
+            + " FROM top t JOIN kb_chunks c ON c.id = t.id ORDER BY t.score DESC, c.id",
+            nativeQuery = true)
+    List<LexicalChunk> findBm25Chunks(
+            @Param("agentId") UUID agentId,
+            @Param("question") String question,
+            @Param("queryEmbedding") String queryEmbedding,
+            @Param("limit") int limit);
+
     // K3: hoi thoai co file dinh kem san sang khong (khong co thi khong goi embedding cho nguon nay).
     @Query(value = "SELECT EXISTS (SELECT 1 FROM kb_chunks c JOIN knowledge_bases kb ON kb.id = c.knowledge_base_id"
             + " WHERE c.conversation_id = :conversationId AND kb.status = 'ready')",
@@ -115,5 +147,10 @@ public interface KnowledgeBaseRepository extends JpaRepository<KnowledgeBase, UU
         Integer getChunkIndex();
 
         Double getDistance();
+    }
+
+    /** K2a: doan tim bang BM25; distance van la cosine, score la diem BM25. */
+    interface LexicalChunk extends RetrievedChunk {
+        Double getScore();
     }
 }

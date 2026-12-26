@@ -34,6 +34,7 @@ public final class PipelineState {
     private Boolean grounded;
     private boolean callLlm = true;
     private boolean relevanceFiltered;
+    private boolean bm25;
     private List<RetrievedChunk> filteredOut = List.of();
     private final java.util.Map<String, Double> cosineByKey = new java.util.HashMap<>();
     private final java.util.Set<String> graphKeys = new java.util.HashSet<>();
@@ -180,6 +181,15 @@ public final class PipelineState {
     /** Doan do phia graph tim thay (khop thuc the): coi la lien quan, khong ap nguong cosine. */
     public java.util.Set<String> graphKeys() {
         return graphKeys;
+    }
+
+    /** K2a: retrieve dat {@code bm25 = true} - kho vector tim lai vector + BM25 (RRF). */
+    public boolean bm25() {
+        return bm25;
+    }
+
+    public void setBm25(boolean bm25) {
+        this.bm25 = bm25;
     }
 
     /** false khi call_llm tat: ChatService khong goi nha cung cap, chi tra nguon cac doan tim duoc. */

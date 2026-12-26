@@ -69,4 +69,41 @@ class RrfFusionTest {
         assertThat(fused).allMatch(f -> f.getDistance() >= 0.0);
         assertThat(((RrfFusion.Fused) fused.get(1)).rrf()).isCloseTo(1.0 / 62, org.assertj.core.data.Offset.offset(1e-12));
     }
+
+    // ---- K2a: vector + BM25 ---------------------------------------------------------------------------------------
+
+    private static RetrievedChunk d(String text, String file, int index, double cosine) {
+        return new RrfFusion.Fused(text, file, index, cosine, 0.0);
+    }
+
+    @Test
+    void vectorBm25FusionKeepsTheRealCosineDistanceInsteadOfAnRrfDistance() {
+        // a#0: hang 2 vector + hang 1 BM25 -> 1/62 + 1/61, dung dau; k#5 chi co o BM25 (doan chi khop tu khoa).
+        List<RetrievedChunk> fused = RrfFusion.fuseKeepingDistance(
+                List.of(d("v", "b.txt", 0, 0.30), d("a", "a.txt", 0, 0.40)),
+                List.of(d("a", "a.txt", 0, 0.40), d("k", "k.txt", 5, 0.82)), 10);
+
+        assertThat(fused).extracting(RetrievedChunk::getChunkText).containsExactly("a", "v", "k");
+        assertThat(fused).extracting(RetrievedChunk::getDistance).containsExactly(0.40, 0.30, 0.82);
+        assertThat(((RrfFusion.Fused) fused.get(0)).rrf())
+                .isCloseTo(1.0 / 62 + 1.0 / 61, org.assertj.core.data.Offset.offset(1e-12));
+    }
+
+    @Test
+    void vectorBm25FusionDoesNotMergeTwoFilesWithTheSameNameAndIndex() {
+        // Hai tai lieu khac nhau cung ten "quy-che.txt", cung doan so 0: phai la hai doan, khong gop diem RRF.
+        List<RetrievedChunk> fused = RrfFusion.fuseKeepingDistance(
+                List.of(d("ban 2024", "quy-che.txt", 0, 0.2)), List.of(d("ban 2025", "quy-che.txt", 0, 0.5)), 10);
+
+        assertThat(fused).extracting(RetrievedChunk::getChunkText).containsExactly("ban 2024", "ban 2025");
+    }
+
+    @Test
+    void vectorBm25FusionRespectsTheLimitAndTiesGoToTheVectorList() {
+        List<RetrievedChunk> fused = RrfFusion.fuseKeepingDistance(
+                List.of(d("v1", "a.txt", 0, 0.1), d("v2", "a.txt", 1, 0.2)),
+                List.of(d("b1", "b.txt", 0, 0.9), d("b2", "b.txt", 1, 0.9)), 3);
+
+        assertThat(fused).extracting(RetrievedChunk::getChunkText).containsExactly("v1", "b1", "v2");
+    }
 }

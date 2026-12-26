@@ -672,6 +672,63 @@ class RagPipelineTest {
         assertThat(result.grounded()).isNull();
     }
 
+    // ---- K2a: vector + BM25 -------------------------------------------------------------------------------------------
+
+    private static RagConfig withBm25(RagConfig.PipelineStep filter) {
+        return custom(KbType.vector, on("retrieve", Map.of("context_chars", 5000, "bm25", true)), filter,
+                on("build_context"), on("call_llm"));
+    }
+
+    @Test
+    void bm25FusesBothListsAtDepthFiftyAndKeepsTheRealCosine() {
+        // "k" chi khop tu khoa (cosine 0,8): van vao danh sach gop, distance la cosine that, khong phai diem RRF.
+        when(vector.retrieveHybrid(AGENT, "x", RagPipeline.BM25_DEPTH)).thenReturn(new KnowledgeRetrievalService.HybridCandidates(
+                List.of(chunkIn("a.txt", 0, 0.3), chunkIn("a.txt", 1, 0.4)), List.of(chunkIn("k.txt", 2, 0.8),
+                        chunkIn("a.txt", 0, 0.3))));
+
+        List<RetrievedChunk> got = pipeline.retrieveOnly(AGENT, withBm25(on("filter_relevance",
+                Map.of("max_distance", 0.67, "gate_only", true))), "x", null);
+
+        assertThat(got).extracting(RetrievedChunk::getChunkText).containsExactly("a.txt#0", "k.txt#2", "a.txt#1");
+        assertThat(got).extracting(RetrievedChunk::getDistance).containsExactly(0.3, 0.8, 0.4);
+        verify(vector, never()).retrieve(any(), anyString(), any());
+    }
+
+    @Test
+    void perChunkFilterJudgesKeywordOnlyChunksByTheirCosineNotByRrf() {
+        when(vector.retrieveHybrid(AGENT, "x", RagPipeline.BM25_DEPTH)).thenReturn(new KnowledgeRetrievalService.HybridCandidates(
+                List.of(chunkIn("a.txt", 0, 0.3)), List.of(chunkIn("k.txt", 2, 0.8))));
+
+        RagPipeline.Result result = pipeline.run(AGENT, withBm25(on("filter_relevance",
+                Map.of("max_distance", 0.67, "gate_only", false))), "x");
+
+        assertThat(result.chunks()).extracting(RetrievedChunk::getChunkText).containsExactly("a.txt#0");
+        assertThat(result.nearestLow()).extracting(RetrievedChunk::getChunkText).containsExactly("k.txt#2");
+    }
+
+    @Test
+    void gateOnlyRefusesWhenEvenTheBestCosineOfBothListsIsAboveTheThreshold() {
+        when(vector.retrieveHybrid(AGENT, "x", RagPipeline.BM25_DEPTH)).thenReturn(new KnowledgeRetrievalService.HybridCandidates(
+                List.of(chunkIn("a.txt", 0, 0.9)), List.of(chunkIn("k.txt", 2, 0.8))));
+        when(vector.hasDocuments(AGENT)).thenReturn(true);
+
+        RagPipeline.Result result = pipeline.run(AGENT, withBm25(on("filter_relevance",
+                Map.of("max_distance", 0.67, "gate_only", true))), "x");
+
+        assertThat(result.chunks()).isEmpty();
+        assertThat(result.grounded()).isFalse();
+    }
+
+    @Test
+    void withoutBm25TheVectorPathIsUnchanged() {
+        when(vector.retrieve(AGENT, "x", RagPipeline.MAX_BUDGET_CHUNKS)).thenReturn(List.of(chunkIn("a.txt", 0, 0.3)));
+
+        pipeline.retrieveOnly(AGENT, custom(KbType.vector, on("retrieve", Map.of("context_chars", 5000)),
+                on("build_context"), on("call_llm")), "x", null);
+
+        verify(vector, never()).retrieveHybrid(any(), anyString(), org.mockito.ArgumentMatchers.anyInt());
+    }
+
     private static RetrievedChunk chunkIn(String file, int index, double distance) {
         return new RetrievedChunk() {
             @Override

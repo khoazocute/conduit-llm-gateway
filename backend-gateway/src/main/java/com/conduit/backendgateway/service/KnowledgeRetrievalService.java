@@ -55,6 +55,40 @@ public class KnowledgeRetrievalService {
         return ReferenceContext.format(retrieve(agentId, question, null), hardenedContext);
     }
 
+    /** K2a: ung vien hai nhanh cho truy hoi lai, xep hang rieng (chua gop). */
+    public record HybridCandidates(List<RetrievedChunk> vector, List<RetrievedChunk> bm25) {
+        static final HybridCandidates EMPTY = new HybridCandidates(List.of(), List.of());
+    }
+
+    /**
+     * K2a: {@code depth} doan dau cua nhanh vector va cua nhanh BM25, embedding cau hoi MOT lan (dung cho ca khoang cach
+     * cosine cua doan chi khop tu khoa). Loi thi tra rong nhu {@link #retrieve}.
+     */
+    public HybridCandidates retrieveHybrid(UUID agentId, String question, int depth) {
+        if (agentId == null || question == null || question.isBlank() || depth <= 0) {
+            return HybridCandidates.EMPTY;
+        }
+        try {
+            if (!knowledgeBaseRepository.hasReadyChunks(agentId)) {
+                return HybridCandidates.EMPTY;
+            }
+            QueryEmbedding query = aiServiceClient.embedQuery(question);
+            if (query == null || query.embedding() == null
+                    || query.embedding().size() != KnowledgeBaseIngestionService.EMBEDDING_DIMENSIONS) {
+                throw new IllegalStateException("ai-service returned an invalid query embedding");
+            }
+            String vector = KnowledgeBaseIngestionService.toVectorLiteral(query.embedding());
+            List<RetrievedChunk> dense = knowledgeBaseRepository.findNearestChunks(agentId, vector, depth);
+            List<RetrievedChunk> bm25 = List.copyOf(knowledgeBaseRepository.findBm25Chunks(agentId, question, vector, depth));
+            log.info("RAG hybrid retrieval: agent={} vector={} bm25={} model={} prompt_tokens={}",
+                    agentId, dense.size(), bm25.size(), query.model(), query.promptTokens());
+            return new HybridCandidates(dense, bm25);
+        } catch (RuntimeException e) {
+            log.warn("RAG hybrid retrieval failed, answering without reference context: agent={}", agentId, e);
+            return HybridCandidates.EMPTY;
+        }
+    }
+
     // TASK-80: truy hoi top-k doan (topKOverride = rag_config.top_k cua agent, null -> app.rag.top-k).
     // Rong khi khong co tai lieu san sang hoac truy hoi loi; chat van chay, chi khong co ngu canh.
     public List<RetrievedChunk> retrieve(UUID agentId, String question, Integer topKOverride) {

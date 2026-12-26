@@ -57,5 +57,61 @@ SHA đầy đủ, nguồn, số câu bị loại theo lý do: `report.json` củ
 
 ### Còn lại
 
-- K2a, K2b, K3, K4, K5 chưa bắt đầu.
+- K2a: xong, xem mục dưới. K2b, K3, K4, K5 chưa bắt đầu.
 - Kiểm tay 50 câu âm MLQA của test.
+
+## 26/12 - K2a (vector + BM25 qua RRF)
+
+**Chi phí API: 2 lượt embedding, 25 token** (kiểm thử retrieval-test thật trên agent dev). Không gọi LLM.
+
+| Việc | Kết quả | File | Hùng cần làm |
+|---|---|---|---|
+| BM25 Okapi tính trong PostgreSQL | Cột sinh tự động `lexical_tsv` (từ + vị trí) và `lexical_len` trên `kb_chunks`; điểm BM25 tính trong truy vấn, không dùng `ts_rank` | [V16__add_kb_chunks_bm25.sql](../../../backend-gateway/src/main/resources/db/migration/V16__add_kb_chunks_bm25.sql), [KnowledgeBaseRepository.java](../../../backend-gateway/src/main/java/com/conduit/backendgateway/repository/KnowledgeBaseRepository.java) | Flyway tự chạy V16 khi khởi động, không cần lập chỉ mục lại |
+| Lựa chọn trong pipeline | `retrieve.params.bm25: true`, chỉ nhận khi `kb_type = vector` (graph/hybrid bị từ chối 400). `hybrid` cũ (vector + graph) giữ nguyên | [RagPipeline.java](../../../backend-gateway/src/main/java/com/conduit/backendgateway/service/RagPipeline.java), [AgentRagConfigService.java](../../../backend-gateway/src/main/java/com/conduit/backendgateway/service/AgentRagConfigService.java) | Dùng cấu hình R2 bên dưới |
+| Gộp RRF giữ cosine thật | `RrfFusion.fuseKeepingDistance`: thứ tự theo RRF, `distance` của mỗi đoạn vẫn là cosine thật nên `filter_relevance` (0,67) so đúng ngưỡng cosine; khóa gộp = tệp + chỉ số đoạn + nội dung (tệp trùng tên không bị gộp) | [RrfFusion.java](../../../backend-gateway/src/main/java/com/conduit/backendgateway/rag/RrfFusion.java) | - |
+| Giao diện | Công tắc "Add keyword search (BM25)" ở bước Retrieve | [pipeline-editor.tsx](../../../frontend/components/pipeline-editor.tsx) | - |
+| Đối chiếu với offline | Script so điểm SQL với công thức Python trên đoạn K1 dev (structure-500), chạy trong transaction rồi rollback | [check_bm25_sql.py](../../../experiments/rag/check_bm25_sql.py) | Có thể chạy lại, không tốn phí |
+
+### Giao diện cho runner (R2)
+
+```json
+{"kb_type": "vector",
+ "chunking": {"method": "structure", "params": {"chunk_size": 500}},
+ "pipeline": [
+   {"step": "retrieve", "enabled": true, "params": {"context_chars": 5000, "bm25": true}},
+   {"step": "filter_relevance", "enabled": true, "params": {"max_distance": 0.67, "gate_only": true}},
+   {"step": "build_context", "enabled": true, "params": {}},
+   {"step": "call_llm", "enabled": true, "params": {}}]}
+```
+
+- Mỗi nhánh lấy 50 ứng viên (`BM25_DEPTH`), RRF k = 60, hòa điểm giữ thứ tự xuất hiện (vector trước), giống `eval_retrieval_combo.py`. Sau gộp áp ngân sách 5000 ký tự, tối đa 20 đoạn (quy tắc 76b).
+- Tách từ: chuẩn hóa NFC, chữ thường, chuỗi `[[:alnum:]_]+` (tương đương `\w+` của script). Từ trong câu hỏi tính một lần. k1 = 1,2; b = 0,75; IDF = ln(1 + (N - df + 0,5)/(df + 0,5)). N, df, độ dài trung bình tính trên kho của chính agent (tài liệu ready, không tính tệp đính kèm hội thoại). Bỏ đoạn điểm 0.
+- API trả `distance` = cosine thật; điểm BM25 không trả ra. Truyền `top_k` khi gọi retrieval-test thì bỏ `context_chars` như trước.
+- Chế độ đo truy hồi thuần (tasks.md mục 6): tắt `filter_relevance` hoặc đặt `gate_only` tùy R; nhớ ghi rõ khi báo cáo.
+
+### Kiểm thử
+
+- Toàn bộ test backend: **319 test, 0 lỗi** (`./mvnw -o test`). Mới: RrfFusionTest 3, RagPipelineTest 4 (gộp ở độ sâu 50 giữ cosine; lọc từng đoạn bỏ đoạn chỉ khớp từ khóa có cosine 0,8; `gate_only` từ chối khi cosine tốt nhất > 0,67; không bật bm25 thì không gọi nhánh BM25), AgentRagConfigServiceTest 3, KnowledgeRetrievalServiceTest 2. Frontend: eslint và `tsc --noEmit` sạch.
+- **Khớp với công thức offline** (`check_bm25_sql.py`, 30 câu dev mỗi bộ, top-50):
+
+| Bộ | Top-50 trùng hoàn toàn | Top-10 trùng hoàn toàn | Lệch điểm lớn nhất |
+|---|---:|---:|---:|
+| Qasper | 30/30 | 30/30 | 1,9e-4 |
+| ConditionalQA | 30/30 | 30/30 | 7e-15 |
+| MLQA | 28/30 | 30/30 | 0,04 |
+
+  Lệch còn lại ở MLQA: ký tự ½ ² ³ là `\w` trong Python nhưng không là `[[:alnum:]]` trong PostgreSQL. Không ảnh hưởng top-10.
+- **Chạy thật qua Hibernate** (agent dev "Agent Research", 11 đoạn tiếng Việt): câu "Phiếu nhận xét thực tập tải ở đâu?" cho vector 11, BM25 10 ứng viên; đoạn đúng (mục 2. PHIẾU NHẬN XÉT) đứng đầu, cosine 0,416. Câu tiếng Anh trên cùng kho cho BM25 0 ứng viên (đúng, không có từ chung). Cấu hình agent đã trả về như cũ sau khi thử.
+- **Cách ly tenant trên SQL thật:** chạy đúng truy vấn của repository với agent A và từ khóa chỉ có trong kho agent B: A ra 0 đoạn, B ra 7. Unit test mock repository nên không phủ được điều này; chưa có test tích hợp DB tự động.
+
+### Phát hiện quan trọng
+
+- **Phiên bản đầu dùng `to_tsvector('simple', ...)` sai lệch nhiều**: parser của PostgreSQL tách `_` (Qasper có `x_a`, `__start__`) và không chuẩn hóa NFC (câu hỏi MLQA ở dạng NFD), Qasper chỉ 3/30 câu khớp top-50. Đã thay bằng hàm tách từ riêng `conduit_lexical_terms` để khớp script.
+- Đoạn chỉ khớp từ khóa (cosine xa) vẫn bị bước lọc theo cosine loại nếu bật lọc từng đoạn; với `gate_only` thì giữ lại miễn đoạn tốt nhất qua ngưỡng. Đây là đúng thiết kế (review-rag mục gate 0,67), cần ghi khi so R1 và R2.
+- Tồn tại từ trước: `PipelineState` lưu cosine theo khóa tệp + chỉ số đoạn, hai tệp trùng tên có thể ghi đè cosine của nhau ở nhánh hybrid vector + graph. Nhánh bm25 không dùng bảng này.
+- Không thêm chỉ mục GIN: BM25 quét toàn bộ đoạn của một agent (cần N, df). Kho Qasper (1,8 triệu token) có thể tới hàng chục nghìn đoạn; đo thời gian truy vấn ở K3, chậm thì mới tính chỉ mục hoặc bảng thống kê df riêng.
+
+### Cần bàn cùng nhau
+
+1. Runner có cần điểm BM25 hay thứ hạng riêng từng nhánh trong phản hồi retrieval-test không? Hiện chỉ trả thứ tự sau gộp và cosine.
+

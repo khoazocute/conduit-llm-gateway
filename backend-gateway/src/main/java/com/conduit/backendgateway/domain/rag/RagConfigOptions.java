@@ -72,9 +72,12 @@ public final class RagConfigOptions {
                     "history_turns", new ParamSpec(ParamType.INT, 1, 10)),
             "recall_memory", Map.of(
                     "top_k", new ParamSpec(ParamType.INT, 1, 5)),
+            // bm25 (K2a): true = kho vector tim lai vector + BM25 Okapi (RRF k = 60, moi nhanh 50 doan); chi voi
+            // kb_type vector (kiem o AgentRagConfigService.normalize).
             "retrieve", Map.of(
                     "top_k", new ParamSpec(ParamType.INT, 1, 20),
-                    "context_chars", new ParamSpec(ParamType.INT, 500, 20000)),
+                    "context_chars", new ParamSpec(ParamType.INT, 500, 20000),
+                    "bm25", new ParamSpec(ParamType.BOOLEAN, 0, 0)),
             "filter_relevance", Map.of(
                     "max_distance", new ParamSpec(ParamType.NUMBER, 0.01, 2.0),
                     "gate_only", new ParamSpec(ParamType.BOOLEAN, 0, 0)));

@@ -66,6 +66,67 @@ class KnowledgeRetrievalServiceTest {
                 eq(KnowledgeBaseIngestionService.toVectorLiteral(query(1536).embedding())), eq(4));
     }
 
+    // ---- K2a: vector + BM25 ------------------------------------------------------------------------------------------
+
+    private static KnowledgeBaseRepository.LexicalChunk lexical(String text, String source, int index, double cosine,
+            double score) {
+        return new KnowledgeBaseRepository.LexicalChunk() {
+            @Override
+            public String getChunkText() {
+                return text;
+            }
+
+            @Override
+            public String getSourceFile() {
+                return source;
+            }
+
+            @Override
+            public Integer getChunkIndex() {
+                return index;
+            }
+
+            @Override
+            public Double getDistance() {
+                return cosine;
+            }
+
+            @Override
+            public Double getScore() {
+                return score;
+            }
+        };
+    }
+
+    @Test
+    void hybridEmbedsTheQuestionOnceAndSearchesBothListsOfTheSameAgent() {
+        when(repository.hasReadyChunks(agentId)).thenReturn(true);
+        when(aiServiceClient.embedQuery("894 pounds")).thenReturn(query(1536));
+        when(repository.findNearestChunks(eq(agentId), anyString(), eq(50)))
+                .thenReturn(List.of(chunk("v", "a.txt", 0, 0.3)));
+        when(repository.findBm25Chunks(eq(agentId), eq("894 pounds"), anyString(), eq(50)))
+                .thenReturn(List.of(lexical("405,5 kg (894 lb)", "b.txt", 4, 0.71, 7.2)));
+
+        KnowledgeRetrievalService.HybridCandidates got = service.retrieveHybrid(agentId, "894 pounds", 50);
+
+        assertThat(got.vector()).extracting(RetrievedChunk::getChunkText).containsExactly("v");
+        assertThat(got.bm25()).extracting(RetrievedChunk::getDistance).containsExactly(0.71);
+        verify(aiServiceClient, org.mockito.Mockito.times(1)).embedQuery(anyString());
+    }
+
+    @Test
+    void hybridWithoutDocumentsOrOnErrorReturnsEmptyListsAndNeverEmbedsForAnEmptyAgent() {
+        when(repository.hasReadyChunks(agentId)).thenReturn(false);
+        assertThat(service.retrieveHybrid(agentId, "x", 50).vector()).isEmpty();
+        verifyNoInteractions(aiServiceClient);
+
+        when(repository.hasReadyChunks(agentId)).thenReturn(true);
+        when(aiServiceClient.embedQuery(anyString())).thenThrow(new IllegalStateException("ai-service down"));
+        KnowledgeRetrievalService.HybridCandidates failed = service.retrieveHybrid(agentId, "x", 50);
+        assertThat(failed.vector()).isEmpty();
+        assertThat(failed.bm25()).isEmpty();
+    }
+
     @Test
     void noMatchingChunkGivesNoContext() {
         when(repository.hasReadyChunks(agentId)).thenReturn(true);

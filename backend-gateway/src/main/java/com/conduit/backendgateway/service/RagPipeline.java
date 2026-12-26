@@ -260,6 +260,7 @@ public class RagPipeline {
         RagConfig config = state.config();
         int topK = topKParam != null ? topKParam : config != null && config.topK() != null ? config.topK() : defaultTopK;
         int limit = contextChars != null ? MAX_BUDGET_CHUNKS : topK;
+        state.setBm25(Boolean.TRUE.equals(params.get("bm25")));
 
         List<RetrievedChunk> merged = new ArrayList<>();
         int used = 0;
@@ -315,9 +316,18 @@ public class RagPipeline {
                 List<RetrievedChunk> graph = rememberGraph(state, graphRetrieval.retrieve(agentId, query, HYBRID_DEPTH));
                 return RrfFusion.fuse(vector, graph, limit);
             default:
+                if (state.bm25()) {
+                    // K2a: vector + BM25 qua RRF. Doan gop giu cosine that lam distance nen KHONG ghi cosineByKey (khoa
+                    // file + so doan co the trung giua hai file cung ten); filter_relevance doc thang distance.
+                    KnowledgeRetrievalService.HybridCandidates c = vectorRetrieval.retrieveHybrid(agentId, query, BM25_DEPTH);
+                    return RrfFusion.fuseKeepingDistance(c.vector(), c.bm25(), limit);
+                }
                 return rememberCosine(state, vectorRetrieval.retrieve(agentId, query, limit));
         }
     }
+
+    /** K2a: do sau moi nhanh khi gop vector + BM25, nhu eval_retrieval_combo.py (DEPTH = 50, RRF k = 60). */
+    static final int BM25_DEPTH = 50;
 
     private static List<RetrievedChunk> rememberCosine(PipelineState state, List<RetrievedChunk> chunks) {
         if (chunks != null) {

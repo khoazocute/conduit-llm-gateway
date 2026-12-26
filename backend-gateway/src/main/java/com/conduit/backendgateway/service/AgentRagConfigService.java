@@ -85,8 +85,15 @@ public class AgentRagConfigService {
                     + RagConfigOptions.TOP_K_MIN + " and " + RagConfigOptions.TOP_K_MAX);
         }
 
-        return new RagConfig(kbType, new RagConfig.Chunking(method, params), topK,
-                normalizePipeline(request.pipeline()));
+        List<RagConfig.PipelineStep> pipeline = normalizePipeline(request.pipeline());
+        // K2a: BM25 tinh tren bang kb_chunks (kho vector). Kho graph khong co doan trong kb_chunks; kho "hybrid" da la
+        // vector + graph (RRF) - chua ho tro gop ba nhanh, bao loi thay vi am tham bo qua.
+        boolean bm25 = pipeline.stream().anyMatch(s -> s.step().equals("retrieve") && s.enabled()
+                && s.params() != null && Boolean.TRUE.equals(s.params().get("bm25")));
+        if (bm25 && kbType != KbType.vector) {
+            throw new InvalidRagConfigException("pipeline step retrieve param bm25 requires kb_type vector");
+        }
+        return new RagConfig(kbType, new RagConfig.Chunking(method, params), topK, pipeline);
     }
 
     private static Map<String, Object> normalizeParams(String method, Map<String, Object> raw) {

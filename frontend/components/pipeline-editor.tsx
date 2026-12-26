@@ -36,9 +36,13 @@ const MODULES: Record<
   },
   retrieve: {
     label: "Retrieve from knowledge base",
-    help: "Finds passages in the knowledge base. Top-k is set above; a context budget takes passages by total characters instead.",
+    help:
+      "Finds passages in the knowledge base. Top-k is set above; a context budget takes passages by total characters instead. Keyword search adds a BM25 ranking (exact words: names, numbers, rare terms) and merges it with the vector ranking (RRF); relevance is still judged by the vector distance.",
     ready: true,
-    params: [{ key: "context_chars", label: "Context budget (chars)", kind: "int", min: 500, max: 20000, note: "empty = use top-k" }],
+    params: [
+      { key: "context_chars", label: "Context budget (chars)", kind: "int", min: 500, max: 20000, note: "empty = use top-k" },
+      { key: "bm25", label: "Add keyword search (BM25)", kind: "boolean", note: "vector knowledge base only, no extra cost" },
+    ],
   },
   filter_relevance: {
     label: "Filter by relevance",
