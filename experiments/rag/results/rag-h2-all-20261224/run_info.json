@@ -1,0 +1,34 @@
+{
+  "mode": "offline",
+  "stage": "all",
+  "model": "gpt-4o-mini",
+  "jobs": 836,
+  "scored": 836,
+  "missing_from_cache": 0,
+  "paid_calls": 0,
+  "cached": 836,
+  "stopped": null,
+  "usd": 0.0,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "ledger": null,
+  "request_overrides": null,
+  "A4_rule": "3. Trước khi kết luận là không có, đọc lại từng đoạn trích: đáp án có thể được diễn đạt khác câu hỏi, chỉ nằm trong một câu của một đoạn, hoặc cần nối đại từ với câu đứng trước. Chỉ khi không đoạn nào có đáp án mới nói rõ là tài liệu không có thông tin này.",
+  "sizes": {
+    "qasper": {
+      "D": 12,
+      "C": 12,
+      "R": 40,
+      "W": 0,
+      "N": 40
+    },
+    "mlqa": {
+      "D": 20,
+      "C": 20,
+      "R": 60,
+      "W": 10,
+      "N": 0
+    }
+  },
+  "seed": 42
+}

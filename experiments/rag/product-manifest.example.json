@@ -1,0 +1,20 @@
+{
+  "api": "http://localhost:8081/api",
+  "model": "gpt-4o-mini",
+  "datasets": {
+    "qasper": {
+      "data": ["data/prepared-83/qasper", "data/prepared-83/qasper_unanswerable"],
+      "question_mode": "title+question",
+      "agents": {"R0": "THAY-UUID", "R1": "THAY-UUID"}
+    },
+    "conditionalqa": {
+      "data": ["data/prepared-k1/conditionalqa"],
+      "agents": {"R0": "THAY-UUID", "R1": "THAY-UUID"}
+    },
+    "mlqa": {
+      "data": ["data/prepared-83/mlqa"],
+      "agents": {"R0": "THAY-UUID", "R1": "THAY-UUID"}
+    }
+  },
+  "rag_config": {}
+}
