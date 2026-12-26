@@ -386,3 +386,53 @@ Test: `python -m unittest test_h3_quality test_eval_rag_product test_eval_rag_e2
 - H3 thử 5 câu dev mỗi bộ qua backend thật (cần K1, agent, tài khoản), chạy `h3_preflight.py --live` trước; chi phí trình duyệt riêng.
 - Chờ Khoa: K1 (ConditionalQA có đáp án), K2a/K2b (tên tham số, cách nhận ra kho contextual).
 - Sau K3: khóa R5, cỡ mẫu, chạy ba bảng, rồi chấm trên mẫu.
+
+## Review — Khoa (26/12)
+
+Review H2 và H3 (K6). Đọc tasks.md mục H2/H3, toàn bộ log này, mã runner, rồi tự chạy lại phần offline. **Chi phí API: 0 USD.** Không sửa file nào của Hùng.
+
+### Đã kiểm và khớp
+
+| Nội dung | Cách kiểm | Kết quả |
+|---|---|---|
+| H2: bảng R (Answer Recall, tỷ lệ từ chối A1-A5) | Script riêng đọc `results/rag-h2-all-20261224/per_question.csv` (836 dòng), không dùng `h2_report*.py` | Chênh lệch, tỷ lệ từ chối, KTC 95% khớp đến chữ số thứ ba |
+| H2: luật giữ 2 và 3 | Đếm lại trên N (Qasper) và C | A3 mất 5/12 (Qasper C) và 2/20 (MLQA C); A5 làm Qasper N giảm 3/40, MLQA C mất 3/20; A4 đạt cả hai. Khớp. **Kết luận "không nhánh nào được giữ" đúng** |
+| H2: bảng A2 (D, X) | Đếm lại | 2/0, 5/3, 4/4. Khớp |
+| `content_refused` so với STATUS | Gọi `rag_secondary.content_refused` trên 836 câu trả lời | 811 khớp, 25 lệch (20 + 5). Khớp |
+| Test | `test_h3_quality test_eval_rag_product test_eval_rag_e2e test_k3_index test_prepare_k4` | 84 OK (70 của Hùng + 14 của Khoa) |
+| Preflight tĩnh | Manifest giả do `k3_index.manifest` sinh (UUID giả, tập dev) | R0-R4 ĐẠT cả ba bộ; TRƯỢT duy nhất: 8 câu ConditionalQA dev dài quá 500 ký tự (xem dưới) |
+| Tương thích API sau K5 | So khóa runner đọc với `RetrievalTestResponse.Hit` | Vẫn có `source_file`, `chunk_index`, `text`, `distance` (cosine thật kể cả khi bật BM25). Trường mới không làm runner lỗi |
+
+Không kiểm được: sổ `cache/h2-ledger.json` và cache sqlite chỉ có trên máy Hùng (gitignore), nên chi phí 0,1950 USD và việc sinh lại `per_question.csv` từ cache chưa được đối chiếu độc lập.
+
+### Lỗi cần sửa trước khi chạy K3/H3
+
+1. **Runner dừng ở R3/R4.** `locate()` cắt lại tài liệu bằng `chunking.params` của cấu hình. Manifest K3 có `metadata_prefix: true` trong R3/R4, nên `chunk()` của ai-service ném `ValueError: Unknown parameter(s) for 'structure': ['metadata_prefix']`. Đã tái hiện bằng lệnh gọi trực tiếp `eval_rag_product.locate`.
+   - Lỗi xảy ra sau khi đã truy hồi mọi câu của R3 (tốn embedding câu hỏi, dưới 0,01 USD), trước lượt chat đầu tiên, nên không mất tiền chat.
+   - `ValueError` không nằm trong `except` của `run()`, nên runner dừng hẳn. `finally` vẫn trả lại cấu hình agent.
+   - Preflight tĩnh không bắt được.
+   - Đề xuất: `params.pop("metadata_prefix", None)` trước khi gọi `chunk()`. `chunk_text` của kho có tiền tố giống hệt kho không tiền tố, vì tiền tố nằm ở cột `context_prefix` riêng. Thêm một test R3 cho `locate`.
+2. **`MAX_QUESTION_CHARS = 500` đã cũ.** Backend nhận 2.000 (`RetrievalTestRequest.MAX_QUESTION_CHARS`). Hiện 8 câu ConditionalQA dev (dài nhất 697 ký tự) bị ghi lỗi `question_too_long_for_retrieval_test`. Tập test cả ba bộ và tập K4 không có câu nào quá 500.
+
+### Nhận định thống kê cần sửa
+
+- **"A4 giảm từ chối trên MLQA có ý nghĩa (p Holm 0,014)" không vững.**
+  - Trên MLQA R có 6 câu hết từ chối và 0 câu mới bị từ chối.
+  - `rag_stats.paired` lấy p là tỷ lệ bootstrap rơi về phía bên kia số 0. Khi mọi câu lệch cùng một chiều, phía bên kia chỉ còn các mẫu không chứa câu lệch nào, nên p rất nhỏ.
+  - Phép McNemar chính xác cho 6 câu lệch cùng chiều: p = 0,031, Holm qua ba nhánh = **0,094**, tức không có ý nghĩa.
+  - Các p khác của chỉ số từ chối cũng lớn hơn khi dùng McNemar (Qasper A3 0,086 thành 0,196), nhưng vẫn cùng kết luận.
+  - Answer Recall A3 vẫn giảm có ý nghĩa theo cả hai cách.
+- Kết luận giữ hay bỏ **không đổi**, vì luật giữ dùng Answer Recall. Chỉ cần sửa câu chữ ở log này (bảng H2 đợt 2 và mục "Kết luận H2") và [h2-report.md](h2-report.md) (đoạn A4 và bảng). Ví dụ: "từ chối giảm 6/60 câu, chưa đủ bằng chứng sau Holm", hoặc nêu rõ phép kiểm đang dùng.
+- Đề xuất: với chỉ số nhị phân ghép cặp (từ chối, Negative Rejection) ở H3, dùng McNemar chính xác hoặc ghi rõ hạn chế của p bootstrap.
+
+### Góp ý khác
+
+- Dùng manifest do `k3_index.py` ghi, không dùng `CONFIGS`. Với `CONFIGS`, `check_knowledge_base` để R3 chạy trên kho không tiền tố mà không báo; manifest K3 chặn được (có test trong `test_k3_index.py`).
+- **Qasper `title+question` với R3/R4:** tiền tố đoạn có tên bài, câu hỏi cũng có tên bài. Phần lớn chênh R3-R1 trên Qasper có thể đến từ khớp tên bài, không phải từ tiêu đề mục. Nên nói rõ khi diễn giải, và nếu kịp thì so thêm trên MLQA/ConditionalQA.
+- `locate()` cắt lại bằng chunker trong máy chạy runner, nên phụ thuộc phiên bản ai-service. K4 vừa đổi cách ghép tên chương: không đổi ranh giới đoạn ba bộ K1 (đã đếm lại), chỉ đổi tiêu đề văn bản luật. Kho nạp từ V17 có sẵn `start_char`/`end_char` trong phản hồi retrieval-test, nên runner có thể dùng trực tiếp, đỡ phải cắt lại.
+- Chưa có: `h3_preflight.py --live`, R5, tài khoản buyer, agent publish và mua, credit. Các việc này cùng phụ thuộc lượt nạp K3 đang chờ duyệt.
+
+### Kết luận
+
+- H2: **đạt.** Số liệu tái lập được từ dữ liệu từng câu và kết luận đúng theo luật đã đăng ký. Cần sửa một nhận định về ý nghĩa thống kê.
+- H3: runner, preflight và chấm đã dựng kỹ, kiểm tĩnh đạt. **Chưa chạy được R3/R4** cho tới khi sửa lỗi 1. Nên sửa luôn lỗi 2 trước lượt chạy đầu.
