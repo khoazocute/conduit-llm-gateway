@@ -230,3 +230,46 @@ Kho R3/R4 của Qasper khoảng 0,036 × 1,33 ≈ 0,048 USD. Số token chính x
   - ai-service **199 test, 0 lỗi**.
   - Frontend: eslint và `tsc --noEmit` sạch.
 
+## 26/12 - K3: script nạp kho và ghi manifest (chưa chạy thật)
+
+**Chi phí API: 0 USD.**
+
+[k3_index.py](../../../experiments/rag/k3_index.py) có hai chế độ.
+
+`count` (mặc định, không mạng) đếm token. Ba chỉ mục trên ba bộ:
+
+| Chỉ mục | Mã dùng | Qasper | ConditionalQA | MLQA |
+|---|---|---:|---:|---:|
+| `r0` fixed-1000 | R0 | 0,0364 USD | 0,0072 USD | 0,0188 USD |
+| `plain` structure-500 | R1, R2 | 0,0363 USD | 0,0072 USD | 0,0188 USD |
+| `meta` structure-500 + `metadata_prefix` | R3, R4 | 0,0473 USD | 0,0091 USD | 0,0196 USD |
+
+- `plain` + `meta`: **0,14 USD**, 1.674 lượt tải.
+- Thêm `r0`: **0,20 USD**, 2.511 lượt tải, 10,0 triệu token.
+
+`real` cần `--confirm-cost` và `--max-usd`, dừng nếu ước lượng vượt trần. Các bước:
+1. Mỗi (bộ, chỉ mục) một agent tên `K3 eval <bộ> <chỉ mục>`.
+2. Đặt cấu hình trước khi tải lên, vì `chunking_used` được chốt lúc tải lên.
+3. Tải tệp, giữ tối đa 4 tệp đang processing. Hàng đợi backend đầy thì tệp failed ngay, không tốn phí.
+4. Tệp failed được xóa rồi tải lại, tối đa 2 lần.
+5. Dừng nếu kho có tệp lạ hoặc tệp nạp bằng cách cắt khác.
+6. Ghi `product-manifest.json` (gitignore) cho runner: tệp → doc_id, agent của từng mã, `rag_config` R0-R4.
+
+Chạy lại được: tệp đã ready thì bỏ qua.
+
+Ghi chú:
+
+- **Runner của Hùng dễ chạy R3 nhầm trên kho R1.** `check_knowledge_base` chỉ kiểm params của cấu hình là tập con của `chunking_used.params`, mà `CONFIGS` trong runner không có `metadata_prefix`.
+  - Manifest do script ghi đặt `metadata_prefix: true` trong `rag_config.R3/R4.chunking.params`, nên runner từ chối R3/R4 trên kho không có tiền tố. Có test gọi đúng hàm của runner.
+  - Hùng nên dùng manifest này thay vì `CONFIGS`.
+- Runner còn `MAX_QUESTION_CHARS = 500`; backend đã nhận 2.000 (K1).
+- Tên tệp tiếng Việt (MLQA) giữ nguyên qua upload multipart. Đã kiểm **miễn phí**: tải tệp chỉ có khoảng trắng tên `Chiến dịch Guadalcanal.txt`, ai-service trả 422 trước khi embedding, `file_name` trả về đúng từng ký tự. Đã xóa tệp thử.
+- Test: [test_k3_index.py](../../../experiments/rag/test_k3_index.py), 6 test, dùng backend giả:
+  - cấu hình R1-R4 và manifest;
+  - runner từ chối R3 trên kho plain;
+  - giới hạn số tệp đang processing, nạp lại tệp lỗi;
+  - dừng khi có tệp lạ hoặc tệp lỗi mãi.
+- Còn thiếu cho phần chat của runner: tài khoản buyer, agent published và đã mua, credit. Các bước này cần admin duyệt agent và thanh toán giả lập; chưa làm.
+
+**Chờ Hùng duyệt:** nạp `plain` + `meta` (0,14 USD), có thêm `r0` không (0,06 USD), rồi đo truy hồi dev (dưới 0,01 USD).
+

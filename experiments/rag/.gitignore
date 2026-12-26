@@ -9,3 +9,5 @@ data/prepared-83/
 data/prepared-final/
 data/prepared-k1/
 raw/
+# Manifest K3 (k3_index.py): UUID agent cua may local, khong dung chung.
+product-manifest.json
