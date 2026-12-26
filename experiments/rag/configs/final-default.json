@@ -1,0 +1,17 @@
+{
+  "name": "default",
+  "_note": "Cấu hình mặc định hiện tại của sản phẩm (frontend rag-config-form.tsx + DEFAULT_PIPELINE, backend gate 0,67 sau commit 922e367). web_search tắt: chỉ chạy khi người dùng bấm nút, tắt để chắc không gọi Tavily. instructions = lượt system của TASK-83; Hùng sửa ở bước 0b thì cập nhật file này TRƯỚC khi đăng ký test cuối.",
+  "instructions": "Trả lời cùng ngôn ngữ với câu hỏi, ngắn gọn (một cụm từ hoặc một câu).",
+  "rag_config": {
+    "kb_type": "vector",
+    "chunking": {"method": "structure", "params": {"chunk_size": 500, "overlap": 0}},
+    "top_k": 5,
+    "pipeline": [
+      {"step": "retrieve", "enabled": true, "params": {"context_chars": 5000}},
+      {"step": "filter_relevance", "enabled": true, "params": {"max_distance": 0.67, "gate_only": true}},
+      {"step": "build_context", "enabled": true, "params": {}},
+      {"step": "web_search", "enabled": false, "params": {}},
+      {"step": "call_llm", "enabled": true, "params": {}}
+    ]
+  }
+}

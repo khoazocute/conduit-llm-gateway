@@ -65,8 +65,9 @@ def locate(doc: str, evidence: str, hint: int | None = None) -> tuple[int, int] 
 # ---------------------------------------------------------------------------------------------
 
 
-def load_qasper():
-    path = RAW / "qasper" / "qasper-test-v0.3.json"
+def load_qasper(path: pathlib.Path | None = None):
+    """Mặc định tập test v0.3. `path` khác (dev/train v0.3) chỉ dùng cho tập test cuối (prepare_final.py)."""
+    path = path or RAW / "qasper" / "qasper-test-v0.3.json"
     data = json.loads(path.read_text(encoding="utf-8"))
     docs, questions, dropped, total = {}, [], {}, 0
 

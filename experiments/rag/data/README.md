@@ -12,6 +12,7 @@ Kiểm mã SHA-256 trước khi dùng: khác mã = khác dữ liệu so với l�
 | Bộ | Nguồn chính thức | File → `raw/<bộ>/` | SHA-256 | Giấy phép |
 |---|---|---|---|---|
 | Qasper (NAACL 2021) | `https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-test-and-evaluator-v0.3.tgz` | giải nén ra `qasper-test-v0.3.json` | `6e29ad41…aa884e5` (json), `72a52a41…02fb7c7` (tgz) | CC BY 4.0 |
+| Qasper train-dev, chỉ cho tập test cuối (`prepare_final.py`, 19/12) | `https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-train-dev-v0.3.tgz` | giải nén `qasper-dev-v0.3.json`, `qasper-train-v0.3.json` vào `raw/qasper-dev/` | `a28fdf96…1bdb5a` (tgz), `2ae7ee62…1af93` (dev json), `9458bfe7…bc88bf4` (train json) | CC BY 4.0 |
 | ConditionalQA (ACL 2022) | `https://raw.githubusercontent.com/haitian-sun/ConditionalQA/master/v1_0/{dev,documents}.json` | `dev.json`, `documents.json` | `a06cfe3e…71bb`… xem `prepared/conditionalqa/report.json` | theo repo tác giả |
 | Natural Questions (TACL 2019) | Hugging Face `google-research-datasets/natural_questions`, `default/validation-0000{0..6}-of-00007.parquet` (kho `storage.googleapis.com` cũ trả 403) | 7 file parquet | xem `prepared/nq/report.json` | CC BY-SA 3.0 |
 | BEIR-FiQA (NeurIPS 2021 D&B) | `https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets/fiqa.zip` | giải nén ra `fiqa/` | `32c7df99…ad02` (zip) | theo BEIR |
